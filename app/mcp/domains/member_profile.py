@@ -88,8 +88,8 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     ref_code = profile_data.get("referral_code") or "MEMBER"
     crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
     encoded_data = urllib.parse.quote(str(crm_qr), safe="")
-    # High-resolution scannable barcode card
-    qr_image_url = f"https://api.qrserver.com/v1/create-qr-code/?size=350x350&data={encoded_data}"
+    # Universal Branded Pass Card URL
+    qr_image_url = f"/api/member_qr/{actual_uid}.png"
 
     # Extract real card status and expiry from CRM user profile and cards endpoint
     card_status = profile_data.get("card_status") or card.get("card_status") or profile_data.get("status") or "active"
