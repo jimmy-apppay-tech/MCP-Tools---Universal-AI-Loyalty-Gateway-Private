@@ -88,20 +88,22 @@ async def execute(
                 break
 
         if matched_user:
-            # Also enrich with live points and vouchers for zero-latency n8n agent routing!
+            # Parallel enrichment for maximum speed (asyncio.gather)
+            import asyncio
             user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
             points = 0
             vouchers_count = 0
+            
             try:
-                pt_res = await driver.call_and_map("point_history", path_params={"user_id": user_uid})
-                points = int(pt_res.get("balance") or 0)
-            except Exception:
-                pass
-
-            try:
-                vc_res = await driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
-                raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-                vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+                pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
+                vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
+                pt_res, vc_res = await asyncio.gather(pt_task, vc_task, return_exceptions=True)
+                
+                if isinstance(pt_res, dict):
+                    points = int(pt_res.get("balance") or 0)
+                if isinstance(vc_res, dict):
+                    raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
+                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("status", "")).lower() in ("active", "valid", "available")])
             except Exception:
                 pass
 
