@@ -7,6 +7,7 @@ FastAPI Routes for:
 
 import json
 import time
+import httpx
 import logging
 from typing import Dict, Any, Optional
 from fastapi import APIRouter, Request, HTTPException, Depends, Response
@@ -69,21 +70,54 @@ async def get_visual_stamp_card(user_id: str):
 
     member_name = profile_data.get("fullname") or "Valued Member"
 
-    # 2. Fetch live stamp progress from CRM (strictly dynamic: 0 if 0)
+    # 2. Fetch live stamp progress and photo from CRM (strictly dynamic)
     current_stamps = 0
+    stamp_img_data = None
     try:
         stamps_res = await driver.call_and_map("stamp_card", query_params={"user_id": actual_uid, "status": "available"})
         raw_stamps = stamps_res.get("stamps", []) if isinstance(stamps_res, dict) else []
         if isinstance(raw_stamps, list):
             current_stamps = len(raw_stamps)
+            # Fetch photo from first available stamp
+            for s in raw_stamps:
+                if isinstance(s, dict) and s.get("filename"):
+                    fn = s["filename"]
+                    img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
+                    try:
+                        async with httpx.AsyncClient(timeout=6.0) as client:
+                            resp = await client.get(img_url)
+                            if resp.status_code == 200:
+                                stamp_img_data = resp.content
+                                break
+                    except Exception as img_err:
+                        logger.warning(f"Failed to fetch stamp image {img_url}: {img_err}")
     except Exception as e:
         logger.warning(f"Could not query stamp counts: {e}")
+
+    # Fallback to general stamp reward photo if member has 0 stamps yet
+    if not stamp_img_data:
+        try:
+            gen_res = await driver.call_endpoint("stamp_card", query_params={"status": "available"})
+            gen_stamps = gen_res.get("rewards", {}).get("data", []) if isinstance(gen_res, dict) else []
+            for s in gen_stamps:
+                if isinstance(s, dict) and s.get("filename"):
+                    fn = s["filename"]
+                    img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
+                    try:
+                        async with httpx.AsyncClient(timeout=6.0) as client:
+                            resp = await client.get(img_url)
+                            if resp.status_code == 200:
+                                stamp_img_data = resp.content
+                                break
+                    except Exception:
+                        pass
+        except Exception as e:
+            logger.warning(f"Could not query general stamp image: {e}")
 
     # 3. Pull brand theming & reward settings dynamically from tenant settings (Zero hardcoding)
     brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name", "Loyalty")
     primary_color = driver.get_setting("brand_color_primary", "#064e3b")
     accent_color = driver.get_setting("brand_color_accent", "#f59e0b")
-    card_bg = driver.get_setting("brand_card_bg", "#064e3b")
     reward_text = driver.get_setting("stamp_reward_text", "COLLECT 10 STAMPS FOR A SPECIAL GIFT")
     target_stamps = int(driver.get_setting("stamp_target_count", 10))
 
@@ -96,7 +130,8 @@ async def get_visual_stamp_card(user_id: str):
         reward_text=reward_text,
         primary_color_hex=primary_color,
         accent_color_hex=accent_color,
-        card_bg_hex=card_bg
+        card_bg_hex="#FFFFFF",
+        stamp_img_data=stamp_img_data
     )
 
     return Response(content=img_buffer.getvalue(), media_type="image/png")

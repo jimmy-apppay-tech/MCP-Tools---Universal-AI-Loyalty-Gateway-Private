@@ -103,7 +103,7 @@ async def execute(
                     points = int(pt_res.get("balance") or 0)
                 if isinstance(vc_res, dict):
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
             except Exception:
                 pass
 

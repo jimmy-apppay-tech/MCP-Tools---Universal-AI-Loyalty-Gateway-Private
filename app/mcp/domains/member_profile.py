@@ -60,6 +60,8 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     active_vouchers = []
     for v in raw_vouchers:
         if isinstance(v, dict):
+            if str(v.get("type") or "").strip().lower() == "stamp":
+                continue
             st = str(v.get("status") or "active").lower()
             if st in ("active", "valid", "available"):
                 active_vouchers.append({

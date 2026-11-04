@@ -52,6 +52,11 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
     for v in vouchers:
         if not isinstance(v, dict):
             continue
+        # Strictly isolate Vouchers: Exclude stamps (type == 'stamp')
+        r_type = str(v.get("type") or "").strip().lower()
+        if r_type == "stamp":
+            continue
+
         v_status = v.get("status") or "Active"
         if status != "all" and str(v_status).lower() != status.lower():
             continue
