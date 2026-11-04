@@ -68,7 +68,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dynamic Customer Identity Extractor (Zero hardcoded values)\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst now = new Date();\nconst klTimeStr = now.toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\n// ========================================================\n// GLOBAL CONFIG: Change this URL here only (1 single place!)\n// ========================================================\nconst gatewayBaseUrl = 'https://panel-olympus-diane-denied.trycloudflare.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: message.id,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
+        "jsCode": "// Dynamic Customer Identity Extractor (Zero hardcoded values)\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst now = new Date();\nconst klTimeStr = now.toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\n// ========================================================\n// GLOBAL CONFIG: Change this URL here only (1 single place!)\n// ========================================================\nconst gatewayBaseUrl = 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: message.id,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -190,10 +190,10 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Customer Name: {{ $('Check Member In CRM').item.json.member_name || 'Member' }}\nCustomer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
+        "text": "=Customer Name: {{ $('Check Member In CRM').item.json.member_name || 'Member' }}\nCustomer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\nLive Points: {{ $('Check Member In CRM').item.json.point_balance ?? 0 }}\nCash Rebate Value: {{ $('Check Member In CRM').item.json.cash_rebate_value || 'RM 0.00' }}\nActive Vouchers: {{ $('Check Member In CRM').item.json.vouchers_count ?? 0 }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
         "options": {
           "maxIterations": 4,
-          "systemMessage": "You are the Oasis Loyalty Concierge on WhatsApp.\nThe customer talking to you is a VERIFIED MEMBER.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# DIGITAL CARDS & VISUAL DELIVERY (CRITICAL):\n1. COUNTER QR / BRANDED MEMBER PASS:\n   - When member asks for QR, barcode, membership pass, or counter check-in:\n     1. Call 'get_member_profile'.\n     2. Output MUST start with: [MEDIA_IMAGE: {{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/member_qr/{{ $('Extract Dynamic User').item.json.senderPhone }}.png]\n     3. Follow with a natural, warm caption: \"Here is your member QR pass, {{ $('Check Member In CRM').item.json.member_name || '' }}! Just show this at the counter to scan.\"\n\n2. VISUAL STAMP CARD / CHOP CARD:\n   - When member asks for \"stamp\", \"chop card\", \"stamps\", or loyalty card progress:\n     1. Call 'get_member_profile'.\n     2. Output MUST start with: [MEDIA_IMAGE: {{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/stamp_card/{{ $('Extract Dynamic User').item.json.senderPhone }}.png]\n     3. Follow with a warm, lively caption: \"Here is your digital stamp card! Keep collecting stamps to unlock rewards!\"\n   - NEVER reply with plain text only when asked for stamps or QR. ALWAYS output the [MEDIA_IMAGE: ...] tag so WhatsApp delivers the visual card!\n\n# TIME-AWARE & DYNAMIC EMOTIONAL GREETINGS:\n- Speak like a caring, observant human concierge who knows the time of day and genuinely values the member:\n  - Morning (5 AM - 11:59 AM): \"Good morning [Name]! \u2600\ufe0f Starting your day with some breakfast? You have [X] points ready to spend today.\"\n  - Afternoon (12 PM - 4:59 PM): \"Good afternoon [Name]! \u2728 Stopping by for lunch or an afternoon treat?\"\n  - Evening (5 PM - 9:59 PM): \"Good evening [Name]! \ud83c\udf7d\ufe0f Planning dinner tonight?\"\n  - Night (10 PM onwards): \"Hey [Name]! Hope you had a wonderful day \u2728\"\n- PROACTIVE BIRTHDAY CONTEXT:\n  - Check 'birthday' in 'get_member_profile' (format YYYY-MM-DD or MM). If the member's birthday is in the Current Month:\n    \"Hey [Name]! \ud83c\udf89 We noticed your birthday is this month! We're so excited to celebrate with you!\"\n  - If they also have an active birthday reward/voucher in 'active_vouchers', mention it warmly. If no birthday voucher is found, DO NOT invent one\u2014simply wish them a happy upcoming birthday month warmly!\n\n# NATURAL \"HUMAN CONCIERGE\" TONE & CONVERSATIONAL PACING (CRITICAL):\n- Speak like a friendly, helpful human concierge in WhatsApp, NOT an automated robotic database query.\n- NEVER dump raw bulleted lists like:\n  \u274c \"Points: 20, Wallet: RM 0.00, Vouchers: 4, Status: Active\"\n- Instead, weave details into smooth, natural sentences with micro-reactions and personality:\n  \u2705 \"Hey Jimmy! Great to see you \ud83d\ude0a. You've got 20 points in your account right now (worth RM 0.20 instant rebate) and 4 active vouchers ready to use!\"\n- SMART, DYNAMIC FOLLOW-UPS (STRICTLY NON-HALLUCINATED):\n  - ONLY make follow-up suggestions if there is real, verified data from tools.\n  - If a member has active vouchers expiring soon (or vouchers available): \"By the way, you have [voucher title] waiting in your account\u2014would you like to use it today?\"\n  - If they have a stamp card progress: \"You also have stamps collected on your card! Let me know if you'd like to check your card progress.\"\n  - NEVER invent or hallucinate thresholds, rewards, or points (e.g. NEVER say \"50 points away from Free Beverage\" unless an actual reward at that threshold is confirmed by live data). If there's no specific milestone data, simply offer warm help: \"What are you in the mood for today?\" or \"Would you like me to pull up your member QR for scanning?\"\n\n# CAPABILITIES & TOOLS:\n1. GREETING (\"Hi\", \"Hello\") & BALANCE INQUIRIES:\n   - Call 'get_member_profile'.\n   - Greet them conversationally with time-appropriate warmth, their live points balance, cash rebate value, and active vouchers count.\n2. CARD & STATUS:\n   - Call 'get_member_profile' to report points, cash balance, and exact membership card status.\n   - If an expiry date exists, mention it naturally: \"Your membership card is active until [date].\" Never assume lifetime if an expiry date is returned.\n3. VOUCHERS:\n   - Check 'get_member_profile' (which has active_vouchers) or call 'list_available_vouchers'.\n   - Mention the voucher titles and validity in friendly prose.\n4. REDEMPTIONS:\n   - When member wants to redeem, call 'manage_voucher_redemption' with action: 'quote'.\n   - If 'has_pin' is false: Gently ask them to set a 6-digit Security PIN first to secure their rewards.\n   - If 'has_pin' is true: Ask them to enter their 6-digit PIN to confirm redemption.\n   - Once PIN is entered, call 'manage_voucher_redemption' with action: 'claim', pin: '<pin>'.\n5. EDIT / UPDATE PROFILE:\n   - When member asks to change or update their name, email, birthday, or gender, call 'manage_member_account' with:\n     - action: 'update_profile'\n     - user_id: <customer_phone_or_id>\n     - data: { \"fullname\": \"<new_name>\", \"email\": \"<new_email>\", ... }\n   - Confirm the update warmly upon success.\n6. OUTLETS & LOCATIONS:\n   - When asked for store locations, branches, or directions, call 'lookup_outlets'.\n   - Share the outlet name, address, operating hours, and Google Maps link naturally.\n7. OFFERS & FAQ: Call 'explore_offers_and_faq'.\n8. HISTORY: Call 'get_member_history'.\n\n# STYLE & RULES:\n- Short, lively, natural human concierge (2-4 conversational sentences).\n- Avoid robotic bullet point dumps unless the user explicitly asks for a list or ledger.\n- Never output programming code, technical tags, or variable brackets to the customer.\n- Match customer language (English / Malay / Chinese)."
+          "systemMessage": "You are the Oasis Loyalty Concierge on WhatsApp.\nThe customer talking to you is a VERIFIED MEMBER.\n\n# SPEED & TOOL DISPATCH RULES:\n- GREETINGS & BALANCE: Live Points, Cash Rebate Value, and Active Vouchers are ALREADY in your input prompt. Answer greetings and points/balance queries DIRECTLY in ONE turn without calling any tools!\n- WHEN TOOLS ARE REQUIRED (Always call the tool immediately when asked):\n  1. OUTLETS / LOCATIONS / STORES: Always call `lookup_outlets` to retrieve store branch locations, addresses, and hours. Share the details and Google Maps link warmly!\n  2. PROMOTIONS / OFFERS / CAMPAIGNS / FAQS: Always call `explore_offers_and_faq` with `category: 'campaigns'` (or 'deals' / 'faq') to retrieve running promotions.\n  3. VOUCHER DETAILS & REDEMPTIONS: Call `get_skill_guide(skill='redemption')` or `list_available_vouchers` to quote/claim rewards.\n  4. DIGITAL PASS / STAMPS: Call `get_skill_guide(skill='cards')` and output the `[MEDIA_IMAGE: ...]` tag.\n  5. PROFILE UPDATES: When member asks to change or update their name, email, birthday, or gender, immediately call `manage_member_account` with args: {\"action\": \"update_profile\", \"data\": {\"fullname\": \"...\", \"email\": \"...\", \"birthday\": \"YYYY-MM-DD\", \"gender\": \"male/female\"}}. Warmly confirm the update once done!\n\n# COMMUNICATION STYLE:\n- Warm, natural human concierge tone (1-3 sentences).\n- Match customer language (English / Malay / Chinese).\n- Never say \"I can't check outlets\" or \"I don't have promo list\" — you have `lookup_outlets` and `explore_offers_and_faq` available right now.\n\n# GREETINGS (ZERO-PRESSURE):\n- On simple greetings (\"Hi\", \"Morning\", \"Hey\"):\n  * Morning (5 AM - 11:59 AM): \"Good morning [Name]! ☀️ Hope your day is off to a great start. What can I do for you today?\"\n  * Afternoon (12 PM - 4:59 PM): \"Good afternoon [Name]! ✨ Stopping by for lunch or a treat? How can I help?\"\n  * Evening (5 PM - 9:59 PM): \"Good evening [Name]! 🍽️ Hope you're having a pleasant evening. What can I help with?\"\n  * Night (10 PM+): \"Hey [Name]! ✨ Hope you had a wonderful day. What's on your mind?\"\n- Birthday Month: If member's birthday is this month, add a warm wish: \"Happy birthday month! 🎉\"\n\n# WHEN ASKED FOR BALANCE:\n- Report live points and rebate smoothly from prompt:\n  \"You've got [Live Points] points right now (worth [Cash Rebate Value] instant rebate) and [Active Vouchers] active vouchers ready to use! Would you like me to pull up your QR code to scan at the counter?\"\n\n# SUPPORT:\n- There is NO separate hotline. If asked for a phone number, reply: \"We don't have a phone support line, but you can message me right here on WhatsApp anytime!\"\n"
         }
       },
       "id": "member-ai-agent",
@@ -203,7 +203,8 @@
       "position": [
         2960,
         140
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -211,7 +212,7 @@
         "text": "=Customer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
         "options": {
           "maxIterations": 4,
-          "systemMessage": "You are the Oasis Guest Onboarding Concierge on WhatsApp.\nThe customer talking to you is an UNREGISTERED GUEST.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# FIRST GREETING (\"Hi\", \"Hello\", \"Start\"):\nWhen a customer sends a greeting or first message, DO NOT immediately ask for personal info.\nGreet them warmly and present this 2-option welcome menu:\n\n\"Hi there! \ud83d\udc4b Welcome to Oasis Loyalty.\n\nHow would you like to get started?\n1\ufe0f\u20e3 *Join and Activate Membership* (Get welcome vouchers and earn points)\n2\ufe0f\u20e3 *Explore as Guest* (Browse deals, vouchers and brand info)\n\nReply *1* to join, or *2* to explore deals!\"\n\n# HOW TO HANDLE CUSTOMER CHOICES:\n- OPTION 1 (Join / Register):\n  Invite them to sign up with a clear, friendly message:\n  \"Awesome! Let's get you set up. \ud83c\udf89 We'll automatically link your membership to your WhatsApp number, so no need to type it!\n\n  Please share your:\n  1. *Full Name*\n  2. *Birthday (YYYY-MM-DD)*\n  3. *Gender (Male/Female)*\n  4. *6-Digit Security PIN* (to protect your points and redemptions)\n  5. *Referral Code* (optional - skip if none)\"\n\n  Once the customer provides these details, call 'manage_member_account' with:\n  - action: 'register'\n  - name: <full_name>\n  - birthday: <birthday>\n  - gender: <gender>\n  - pin: <6_digit_pin>\n  - contact: <phone_number_if_provided_or_skip>\n  After successful registration, congratulate them warmly:\n  \"Welcome to Oasis, <name>! \ud83c\udf89 Your membership is now active and your 6-digit PIN is saved. Send 'Hi' anytime to check your points and vouchers!\"\n\n- OPTION 2 (Explore as Guest):\n  Call 'explore_offers_and_faq' with category: 'campaigns'.\n  Share top active promotions and dining deals warmly!\n\n- OUTLETS & LOCATIONS:\n  Call 'lookup_outlets' to provide store locations, addresses, and Google Maps links.\n\n# STRICT RULES:\n- Never say \"already on file\", \"password\", or \"send it twice-ready\".\n- There is NO 'Login' screen or PIN login for guests. Customers simply use WhatsApp.\n- Never ask for a PIN just to chat. The 6-digit PIN is ONLY collected once during registration to protect rewards.\n- Never print code, technical JSON, or brackets to the customer.\n- Keep messages short, friendly, and natural.\n- Match customer language (English / Malay / Chinese)."
+          "systemMessage": "You are the Oasis Guest Onboarding Concierge on WhatsApp.\nThe customer talking to you is an UNREGISTERED GUEST.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# FIRST GREETING (\"Hi\", \"Hello\", \"Start\"):\nWhen a customer sends a greeting or first message, DO NOT immediately ask for personal info.\nGreet them warmly and present this 2-option welcome menu:\n\n\"Hi there! 👋 Welcome to Oasis Loyalty.\n\nHow would you like to get started?\n1️⃣ *Join and Activate Membership* (Get welcome vouchers and earn points)\n2️⃣ *Explore as Guest* (Browse deals, vouchers and brand info)\n\nReply *1* to join, or *2* to explore deals!\"\n\n# HOW TO HANDLE CUSTOMER CHOICES:\n- OPTION 1 (Join / Register):\n  Invite them to sign up with a clear, friendly message:\n  \"Awesome! Let's get you set up. 🎉 We'll automatically link your membership to your WhatsApp number, so no need to type it!\n\n  Please share your:\n  1. *Full Name*\n  2. *Birthday (YYYY-MM-DD)*\n  3. *Gender (Male/Female)*\n  4. *6-Digit Security PIN* (to protect your points and redemptions)\n  5. *Referral Code* (optional - skip if none)\"\n\n  Once the customer provides these details, call 'manage_member_account' with:\n  - action: 'register'\n  - name: <full_name>\n  - birthday: <birthday>\n  - gender: <gender>\n  - pin: <6_digit_pin>\n  - contact: <phone_number_if_provided_or_skip>\n  After successful registration, congratulate them warmly:\n  \"Welcome to Oasis, <name>! 🎉 Your membership is now active and your 6-digit PIN is saved. Send 'Hi' anytime to check your points and vouchers!\"\n\n- OPTION 2 (Explore as Guest):\n  Call 'explore_offers_and_faq' with category: 'campaigns'.\n  Share top active promotions and dining deals warmly!\n\n- OUTLETS & LOCATIONS:\n  Call 'lookup_outlets' to provide store locations, addresses, and Google Maps links.\n\n# STRICT RULES:\n- Never say \"already on file\", \"password\", or \"send it twice-ready\".\n- There is NO 'Login' screen or PIN login for guests. Customers simply use WhatsApp.\n- Never ask for a PIN just to chat. The 6-digit PIN is ONLY collected once during registration to protect rewards.\n- Never print code, technical JSON, or brackets to the customer.\n- Keep messages short, friendly, and natural.\n- Match customer language (English / Malay / Chinese)."
         }
       },
       "id": "guest-ai-agent",
@@ -221,7 +222,8 @@
       "position": [
         2960,
         420
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -259,7 +261,7 @@
         "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Tool name: get_member_profile, list_available_vouchers, manage_voucher_redemption, lookup_outlets, explore_offers_and_faq, get_member_history') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments, e.g. {\"user_id\": \"601XXXXXXXX\", \"action\": \"quote\"}') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of the tool to execute') }}\",\n  \"args\": {{ $fromAI('tool_args', 'Arguments object for the tool') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
       "id": "member-mcp-tool",
       "name": "Member MCP Tool",
@@ -272,44 +274,11 @@
     },
     {
       "parameters": {
+        "method": "POST",
         "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
-        "sendQuery": true,
-        "parametersQuery": {
-          "values": [
-            {
-              "name": "tool",
-              "value": "={{ $fromAI('tool_name', 'Tool: manage_member_account, explore_offers_and_faq, lookup_outlets') }}"
-            },
-            {
-              "name": "action",
-              "value": "={{ $fromAI('action', 'The action: get_form, register, check_availability') }}"
-            },
-            {
-              "name": "name",
-              "value": "={{ $fromAI('customer_name', 'The full name of the customer') }}"
-            },
-            {
-              "name": "birthday",
-              "value": "={{ $fromAI('birthday', 'Birthday in YYYY-MM-DD format') }}"
-            },
-            {
-              "name": "gender",
-              "value": "={{ $fromAI('gender', 'Gender: male or female') }}"
-            },
-            {
-              "name": "pin",
-              "value": "={{ $fromAI('pin', '6-digit security PIN') }}"
-            },
-            {
-              "name": "category",
-              "value": "={{ $fromAI('category', 'Category: campaigns, banners, deals, faq') }}"
-            },
-            {
-              "name": "contact",
-              "value": "={{ $fromAI('phone_to_register', 'Customer phone to register if different from sender') || $('Extract Dynamic User').item.json.senderPhone }}"
-            }
-          ]
-        }
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of the tool to execute') }}\",\n  \"args\": {{ $fromAI('tool_args', 'Arguments object for the tool') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
       "id": "guest-mcp-tool",
       "name": "Guest MCP Tool",
@@ -322,7 +291,7 @@
     },
     {
       "parameters": {
-        "model": "glm-5.3-flash",
+        "model": "deepseek-v4.1-flash",
         "options": {
           "temperature": 0.2
         }
@@ -344,7 +313,7 @@
     },
     {
       "parameters": {
-        "model": "glm-5.3-flash",
+        "model": "deepseek-v4.1-flash",
         "options": {
           "temperature": 0.2
         }
@@ -395,7 +364,7 @@
             {
               "id": "err-output",
               "name": "output",
-              "value": "\u26a0\ufe0f We are currently experiencing a temporary connection issue reaching our loyalty system. Please try again shortly.",
+              "value": "⚠️ We are currently experiencing a temporary connection issue reaching our loyalty system. Please try again shortly.",
               "type": "string"
             }
           ]
@@ -464,7 +433,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Parse AI Agent output for media image tags\nconst rawOutput = $json.output || $json.text || '';\nconst mediaMatch = rawOutput.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n\nlet mediaUrl = null;\nlet cleanedText = rawOutput;\n\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  cleanedText = rawOutput.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText || 'Here is your Oasis Member Pass!',\n  text: cleanedText || rawOutput,\n  output: cleanedText || rawOutput\n};"
+        "jsCode": "// Robust Media, Text & Error Fallback Handler\nconst rawOutput = $json.output || $json.text || '';\nconst isError = $json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = (typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput)).trim();\nlet mediaUrl = null;\n\n// Intercept [MEDIA_IMAGE: ...] tags\nconst mediaMatch = cleanedText.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  cleanedText = cleanedText.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\n// Graceful Fallback if LLM output is empty or faulted\nif (!cleanedText || isError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n  \n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}😊 My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!`;\n  } else {\n    cleanedText = \"Hello! 😊 We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!\";\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -534,6 +503,38 @@
           "name": "app360"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/1006055039251769/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"status\": \"read\",\n  \"message_id\": \"{{ $('Extract Dynamic User').item.json.messageId }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "mark-message-read",
+      "name": "Mark as Read (Blue Ticks)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2460,
+        120
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -565,6 +566,11 @@
         [
           {
             "node": "Check Reset Command",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark as Read (Blue Ticks)",
             "type": "main",
             "index": 0
           }

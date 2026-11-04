@@ -230,7 +230,13 @@ async def execute(
 
         # Oasis CRM requires userid as an HTTP header
         headers = {"userid": str(uid)}
-        res = await driver.call_endpoint("update_member", json_body=data, custom_headers=headers)
+        # Support both nested data (data: {fullname: ...}) and flat kwargs (fullname: ...)
+        update_payload = dict(data) if data else {}
+        for k, v in kwargs.items():
+            if k not in ("action", "user_id", "form_id", "data"):
+                update_payload[k] = v
+
+        res = await driver.call_endpoint("update_member", json_body=update_payload, custom_headers=headers)
         if isinstance(res, dict) and res.get("code") == "000":
             return {
                 "status": "success",
