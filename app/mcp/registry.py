@@ -13,8 +13,9 @@ import app.mcp.domains.marketing as marketing
 import app.mcp.domains.loyalty_rules as loyalty_rules
 import app.mcp.domains.outlets as outlets
 import app.mcp.domains.account_lifecycle as account_lifecycle
+import app.mcp.domains.skill_loader as skill_loader
 
-# Aggregated 8 Enterprise Tool Schemas
+# Aggregated 9 Enterprise Tool Schemas
 CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     member_profile.SCHEMA,
     ledger_history.SCHEMA,
@@ -24,6 +25,7 @@ CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     loyalty_rules.SCHEMA,
     outlets.SCHEMA,
     account_lifecycle.SCHEMA,
+    skill_loader.SCHEMA,
 ]
 
 # Dispatcher mapping for instantaneous routing without nested layers
@@ -36,6 +38,7 @@ TOOL_DISPATCH_MAP = {
     "get_program_rules_and_tiers": loyalty_rules.execute,
     "lookup_outlets": outlets.execute,
     "manage_member_account": account_lifecycle.execute,
+    "get_skill_guide": skill_loader.execute,
 }
 
 async def execute_consolidated_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
