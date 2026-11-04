@@ -110,11 +110,23 @@ async def execute(
             rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
             rebate_val = f"RM {round(float(points) * rebate_ratio, 2):.2f}"
 
+            # Extract birthday month (1-12) if available
+            raw_bday = str(matched_user.get("birthday") or "")
+            bday_month = None
+            if len(raw_bday) >= 7 and "-" in raw_bday:
+                try:
+                    parts = raw_bday.split("-")
+                    bday_month = int(parts[1])
+                except Exception:
+                    pass
+
             return {
                 "status": "already_registered",
                 "is_available": False,
                 "user_id": user_uid,
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
+                "birthday": raw_bday or None,
+                "birthday_month": bday_month,
                 "contact": matched_user.get("contact") or phone_or_keyword,
                 "point_balance": points,
                 "cash_rebate_value": rebate_val,
