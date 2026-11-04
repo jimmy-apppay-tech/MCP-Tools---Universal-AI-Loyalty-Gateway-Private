@@ -88,14 +88,37 @@ async def execute(
                 break
 
         if matched_user:
+            # Also enrich with live points and vouchers for zero-latency n8n agent routing!
+            user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
+            points = 0
+            vouchers_count = 0
+            try:
+                pt_res = await driver.call_and_map("point_history", path_params={"user_id": user_uid})
+                points = int(pt_res.get("balance") or 0)
+            except Exception:
+                pass
+
+            try:
+                vc_res = await driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
+                raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
+                vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+            except Exception:
+                pass
+
+            rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+            rebate_val = f"RM {round(float(points) * rebate_ratio, 2):.2f}"
+
             return {
                 "status": "already_registered",
                 "is_available": False,
-                "user_id": matched_user.get("id") or matched_user.get("user_id"),
+                "user_id": user_uid,
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
                 "contact": matched_user.get("contact") or phone_or_keyword,
+                "point_balance": points,
+                "cash_rebate_value": rebate_val,
+                "vouchers_count": vouchers_count,
                 "session_epoch": epoch,
-                "message": f"Member is already registered under ID #{matched_user.get('id')} ({matched_user.get('fullname')})."
+                "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
             }
         else:
             return {
