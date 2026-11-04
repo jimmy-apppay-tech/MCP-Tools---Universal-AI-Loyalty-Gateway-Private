@@ -1,0 +1,178 @@
+# ==============================================================================
+# Universal CRM Connector Configuration Template
+# Duplicate this file to connect ANY new CRM system (Shopify, Salesforce, Custom REST CRM)
+# No Python code changes needed! Just set CRM_CONFIG_PATH=config/crm/your_crm.yaml in .env
+# ==============================================================================
+
+provider:
+  name: "My Custom Loyalty CRM"
+  description: "Generic CRM loyalty provider template"
+  base_url: "https://api.example.com/v1"
+  auth:
+    # Supported types: 'header', 'bearer', 'basic'
+    type: "bearer"
+    header_name: "Authorization"
+    token_env: "CUSTOM_CRM_TOKEN"
+    default_token: "replace-with-your-token"
+
+settings:
+  brand_name: "Brand"
+  program_name: "Loyalty Rewards"
+  earn_rate: "1 point for every $1.00 spent"
+  cash_rebate_rate: "100 points = $1.00 instant rebate"
+  points_to_cash_ratio: 0.01  # Multiply points by this ratio to get currency equivalent
+  qr_code_prefix: "MEMBER-"
+
+endpoints:
+  # --------------------------------------------------------------------------
+  # Member Identity & Availability (Used by Resolver & Check Availability)
+  # --------------------------------------------------------------------------
+  search_user:
+    method: "GET"
+    path: "/users/search"
+    query_param_key: "keyword"
+    response_mapping:
+      users: "data.users"
+
+  # --------------------------------------------------------------------------
+  # Tool 1: Member Profile & Balance
+  # --------------------------------------------------------------------------
+  member_profile:
+    method: "GET"
+    path: "/members/{user_id}"
+    response_mapping:
+      user_id: "id"
+      fullname: "name"
+      contact: "phone"
+      email: "email"
+      point_balance: "points"
+      balance: "wallet_balance"
+      referral_code: "referral_code"
+      registered_date: "created_at"
+      card_expiry: "card_expiry"
+      qr_code: "qr_code"
+      tier_name: "tier.name"
+      status: "status"
+
+  member_card:
+    method: "GET"
+    path: "/members/{user_id}/cards"
+    response_mapping:
+      cards: "cards"
+
+  # --------------------------------------------------------------------------
+  # Tool 2: Transaction & Points Ledgers
+  # --------------------------------------------------------------------------
+  point_history:
+    method: "GET"
+    path: "/members/{user_id}/points_ledger"
+    response_mapping:
+      records: "history"
+
+  spend_history:
+    method: "GET"
+    path: "/members/{user_id}/transactions"
+    response_mapping:
+      records: "orders"
+
+  # --------------------------------------------------------------------------
+  # Tools 3 & 4: Vouchers & Redemptions
+  # --------------------------------------------------------------------------
+  user_vouchers:
+    method: "GET"
+    path: "/members/{user_id}/vouchers"
+    response_mapping:
+      records: "vouchers"
+
+  campaign_details:
+    method: "GET"
+    path: "/campaigns/{campaign_id}"
+    response_mapping:
+      campaign: "data"
+
+  voucher_claim:
+    method: "POST"
+    path: "/vouchers/claim"
+    response_mapping:
+      result: "data"
+
+  # --------------------------------------------------------------------------
+  # Tool 5: Marketing Discovery, Banners & FAQs
+  # --------------------------------------------------------------------------
+  campaign_search:
+    method: "GET"
+    path: "/promotions"
+    response_mapping:
+      campaigns: "data"
+
+  banners:
+    method: "GET"
+    path: "/banners"
+    response_mapping:
+      banners: "banners"
+
+  categories:
+    method: "GET"
+    path: "/categories"
+    response_mapping:
+      categories: "categories"
+
+  faq_and_info:
+    method: "GET"
+    path: "/faqs"
+    response_mapping:
+      posts: "items"
+
+  # --------------------------------------------------------------------------
+  # Tool 6: Loyalty Rules, VIP Tier Criteria & Stamps
+  # --------------------------------------------------------------------------
+  tiers:
+    method: "GET"
+    path: "/tiers"
+    response_mapping:
+      tiers: "tiers"
+
+  stamp_card:
+    method: "GET"
+    path: "/members/{user_id}/stamps"
+    response_mapping:
+      stamps: "stamps"
+
+  # --------------------------------------------------------------------------
+  # Tool 7: Brand Outlets & Physical Stores
+  # --------------------------------------------------------------------------
+  outlets:
+    method: "GET"
+    path: "/stores"
+    response_mapping:
+      outlets: "stores"
+
+  # --------------------------------------------------------------------------
+  # Tool 8: Dynamic Form Discovery, Registration & Profile Updates
+  # --------------------------------------------------------------------------
+  dynamic_form:
+    method: "GET"
+    path: "/forms/{form_id}"
+    response_mapping:
+      form: "form"
+      columns: "fields"
+
+  register_member:
+    method: "POST"
+    path: "/members/register"
+    response_mapping:
+      user_id: "user_id"
+      code: "code"
+      message: "message"
+
+  update_member:
+    method: "POST"
+    path: "/members/{user_id}/update"
+    response_mapping:
+      message: "message"
+
+  topup_wallet:
+    method: "POST"
+    path: "/members/{user_id}/topup"
+    response_mapping:
+      message: "message"

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Universal Loyalty MCP Server — Implementation Plan</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1e293b;
+      max-width: 1000px;
+      margin: 40px auto;
+      padding: 0 20px;
+      background: #f8fafc;
+    }
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 36px;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+      margin-bottom: 28px;
+    }
+    h1 {
+      font-size: 26px;
+      color: #0f172a;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 12px;
+      margin-top: 0;
+    }
+    h2 {
+      font-size: 20px;
+      color: #1e293b;
+      margin-top: 28px;
+      margin-bottom: 12px;
+    }
+    h3 {
+      font-size: 16px;
+      color: #334155;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 600;
+      color: #334155;
+    }
+    tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-success { background: #dcfce7; color: #15803d; }
+    .badge-warning { background: #fef9c3; color: #854d0e; }
+    .badge-info { background: #e0f2fe; color: #0369a1; }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #0f172a;
+    }
+    .callout {
+      border-left: 4px solid #3b82f6;
+      background: #eff6ff;
+      padding: 14px 18px;
+      border-radius: 0 8px 8px 0;
+      margin: 18px 0;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Universal Loyalty MCP Server — Implementation Plan</h1>
+    <p><strong>Model Context Protocol Gateway & Consolidated 8 Production Tools Suite (Oasis App360)</strong></p>
+
+    <h2>1. Executive Summary & Value Proposition</h2>
+    <p>
+      The <strong>Universal Loyalty MCP Server</strong> exposes standardized Model Context Protocol (MCP) tools for the Oasis App360 CRM directly to AI agents (Claude Desktop, Cursor, OpenAI Agents, custom AI concierges, WhatsApp & Telegram bots). It provides <strong>8 High-Performance Production Tools</strong> (consolidating 25 whitelisted CRM endpoints) while strictly isolating 23 destructive cashier POS and back-office administrative endpoints behind a security firewall.
+    </p>
+
+    <div class="callout">
+      <strong>Key Architecture Highlight:</strong> The 25 whitelisted APIs are consolidated into <strong>8 Domain MCP Tools</strong> to minimize LLM token consumption, eliminate tool-selection hallucinations, and deliver sub-1.5s conversational latency on WhatsApp.
+    </div>
+
+    <h2>2. Consolidated 8 Production MCP Tools Suite (Agent Runtime Suite)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 5%;">#</th>
+          <th style="width: 20%;">MCP Tool Name</th>
+          <th style="width: 25%;">Underlying Oasis CRM APIs</th>
+          <th style="width: 15%;">Category</th>
+          <th style="width: 35%;">Agent Capability & Business Rules</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><code>get_member_profile</code></td>
+          <td>GET /client/details/user/{id}<br>GET /client/user/card/{id}<br>GET /client/search/user</td>
+          <td><span class="badge badge-info">Identity & Pass</span></td>
+          <td><strong>Unified Profile & Balance:</strong> Resolves phone or User ID to full profile, points, wallet cash (RM), digital pass QR, and Lifetime validity. Accurately reports <code>has_physical_card: false</code> for online members.</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><code>get_member_history</code></td>
+          <td>GET /client/user/point/{id}<br>GET /client/user/transaction/{id}</td>
+          <td><span class="badge badge-info">Audit & Ledgers</span></td>
+          <td><strong>Ledger Receipts:</strong> Itemized past transactions, spend receipts, and credit/debit points history with pagination.</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><code>list_available_vouchers</code></td>
+          <td>GET /client/user/reward/{id}<br>GET /client/member/rewards/voucher</td>
+          <td><span class="badge badge-info">Reward Wallet</span></td>
+          <td><strong>Voucher Wallet:</strong> Active, unclaimed, or used reward vouchers with discount values and expiry warnings.</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><code>manage_voucher_redemption</code></td>
+          <td>POST /client/campaign/claim<br>POST /client/member/voucher/redeem</td>
+          <td><span class="badge badge-warning">Redemption / PIN</span></td>
+          <td><strong>Two-Phase Redemption:</strong> (1) <code>quote</code> to check point shortfall, (2) <code>barcode</code> to generate single-use 15-minute optical barcodes for cashier scanners.</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><code>explore_offers_and_faq</code></td>
+          <td>GET /client/post/promo<br>GET /client/post/banner<br>GET /client/post/info</td>
+          <td><span class="badge badge-success">Marketing & FAQ</span></td>
+          <td><strong>Marketing & Support:</strong> 14 active marketing hero banners, seasonal dining promotions, and customer support FAQs.</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td><code>get_program_rules_and_tiers</code></td>
+          <td>GET /client/tiers<br>GET /client/member/types<br>GET /client/member/rewards/stamp</td>
+          <td><span class="badge badge-success">Rules & Loyalty</span></td>
+          <td><strong>VIP Rules & Stamp Cards:</strong> Earn rates (1 pt / RM 1), VIP upgrade tiers (Basic, Duke, Super Duke), and chop-chop stamp collection.</td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td><code>lookup_outlets</code></td>
+          <td>GET /client/outlet</td>
+          <td><span class="badge badge-success">Directory</span></td>
+          <td><strong>Store Directory:</strong> Physical store locations, street addresses, opening hours, contact numbers, and Google Maps links.</td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td><code>manage_member_account</code></td>
+          <td>GET /client/form/details/{id}<br>POST /client/register<br>POST /client/profile/update<br>POST /client/topup</td>
+          <td><span class="badge badge-info">Lifecycle & Onboarding</span></td>
+          <td><strong>Dynamic Account Manager:</strong><br>• <code>check_availability</code>: Fast phone lookup.<br>• <code>get_form</code>: Dynamic form schema discovery.<br>• <code>register</code>: In-chat registration with <code>card_status: inactive</code>.<br>• <code>update_profile</code>: Demographic updates.<br>• <code>topup</code>: Payment gateway reload links.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Security Firewall (23 Strictly Excluded CRM Endpoints)</h2>
+    <p>The following 23 endpoints are physically omitted from tool registries to prevent unauthorized financial tampering and cashier operations:</p>
+    <ul>
+      <li><strong>Counter POS Hardware (3 APIs):</strong> <code>POST /client/spend</code>, <code>POST /client/void</code>, <code>POST /client/voucher/redeem</code></li>
+      <li><strong>Administrative Mutations (6 APIs):</strong> <code>DELETE /client/delete/user/{id}</code>, <code>POST /client/user/adjust/tier/{id}</code>, <code>POST /client/user/add/card/{id}</code>, <code>POST /client/staff/login</code>, <code>GET /client/details/staff/{id}</code>, <code>POST /client/member/voucher/create</code></li>
+      <li><strong>Bulk Marketing Blasts (3 APIs):</strong> <code>POST /client/message/sms</code>, <code>POST /client/message/email</code>, <code>POST /client/message/notification</code></li>
+      <li><strong>Legacy CMS Trees & Dropdowns (11 APIs):</strong> <code>POST /client/user/login</code>, <code>GET /client/transaction/view</code>, <code>GET /client/member</code>, <code>GET /client/member/voucher/view</code>, <code>GET /client/user/info/{id}</code>, <code>GET /client/post/details/{id}</code>, <code>GET /client/campaign/gift</code>, <code>GET /client/stamp/redeem</code>, <code>GET /client/country</code>, <code>GET /client/state</code>, <code>GET /client/location</code></li>
+    </ul>
+
+    <h2>4. Architectural Clarifications from Live Production Testing</h2>
+    <div class="callout">
+      <strong>1. Digital Accounts vs. Physical POS Cards:</strong><br>
+      Members registered via WhatsApp are digital accounts (<code>has_physical_card: false</code>, <code>card_number: None</code>). Their primary identifier is their verified mobile phone and referral code. Physical cards are paired strictly at in-store counter POS hardware.
+    </div>
+    <div class="callout">
+      <strong>2. In-Chat Dynamic Registration:</strong><br>
+      The agent calls <code>manage_member_account(action='get_form')</code> to inspect mandatory fields dynamically, prompts the customer conversationally in WhatsApp, and submits the registration with <code>card_status: inactive</code> to prevent unauthorized card generation.
+    </div>
+    <div class="callout">
+      <strong>3. Dual-Mode Topology:</strong><br>
+      Incoming messages are bifurcated into <strong>Guest Mode</strong> (onboarding only) and <strong>Member VIP Mode</strong> (loyalty queries), powered by <strong>glm-5.3-flash</strong> for sub-1.2s response times.
+    </div>
+  </div>
+</body>
+</html>

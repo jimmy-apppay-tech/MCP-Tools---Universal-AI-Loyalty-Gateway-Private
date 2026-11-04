@@ -1,0 +1,64 @@
+--- Page 1 ---
+Universal AI Loyalty Gateway (MCP) — Implementation Plan
+Complete Technical Architecture & Commercial Roadmap (Oasis App360)
+1. Executive Summary & Product Vision
+Universal AI Loyalty Gateway (MCP-as-a-Service) connects conversational AI (WhatsApp, Telegram, WebChat) directly into Oasis App360 CRM. It
+provides standardized, high-level Model Context Protocol (MCP) tools for customer loyalty while physically isolating administrative and POS
+back-office operations behind a firewall.
+2. System Architecture & Multi-Tier Topology
+The architecture follows a pluggable model where the core MCP Engine interacts directly with Oasis CRM, while client-facing channels (WhatsApp
+Cloud API, Telegram Bot, WebChat) connect as pluggable sidecars. Security is enforced via session tokens and a 15-minute inactivity soft-lock.
+3. Used APIs & MCP Tools List (Whitelisted Customer Suite)
+Summary list of customer-facing MCP tools mapped to whitelisted Oasis CRM endpoints:
+# MCP Tool Name Underlying Oasis CRM API Category
+1 browse_campaigns GET /client/campaign/search · GET /client/campaign/details/{id} Discovery
+2 view_promotions
+GET /client/post/promo · GET /client/post/banner · GET
+/post/category/promo Discovery
+3 get_tier_rules GET /client/tiers · GET /client/member/types Discovery
+4 lookup_outlets GET /client/outlet Discovery
+5 browse_faq_and_info GET /client/post/info · GET /client/post/category/info Discovery
+6 register_member
+POST /client/register · POST /client/send/tac · POST
+/client/verify/tac Identity
+7 get_member_card GET /client/details/user/{id} · GET /client/user/card/{id} Identity
+8 update_member_profile POST /client/profile/update Identity
+9 check_points_balance GET /client/details/user/{id} Points
+10 get_point_history GET /client/user/point/{id} Points
+11 get_transaction_history GET /client/user/transaction/{id} Ledger
+12 list_available_vouchers GET /client/user/reward/{id} · GET /member/rewards/voucher Rewards
+13 claim_reward_voucher POST /client/campaign/claim Rewards
+14 get_voucher_barcode In-App Optical Barcode Token (Valid 15 mins) Counter Scan
+15 get_stamp_card_progress GET /client/member/rewards/stamp Rewards
+16 request_wallet_topup POST /client/topup Wallet
+4. Excluded CRM APIs List (28 Endpoints — Security Firewall)
+Endpoints physically excluded from customer AI chat to prevent unauthorized mutations and financial fraud:
+Group Excluded CRM Endpoints
+Counter POS Hardware (3) POST /client/spend, POST /client/void, POST /client/voucher/redeem
+Administrative Mutations (6) DELETE /client/delete/user/{id}, POST /client/user/adjust/tier/{id}, POST
+/client/user/add/card/{id}, POST /client/staff/login, GET /client/details/staff/{id},
+POST /client/member/voucher/create
+Bulk Marketing Blasts (3) POST /client/message/sms, POST /client/message/email, POST
+/client/message/notification
+Legacy, Internal CMS & Dropdowns
+(16)
+POST /client/user/login, GET /client/transaction/view, GET /client/member, GET
+/client/member/voucher/view, GET /client/user/info/{id}, GET
+/client/form/details/{id}, GET /client/post/details/{id}, GET
+/client/post/category/info, GET /client/campaign/gift, GET /client/stamp/redeem, GET
+/client/search/user, GET /client/country, GET /client/state, GET /client/location
+--- Page 2 ---
+5. Implementation Roadmap (4-Phase Plan)
+Phase Scope & Deliverables Status
+Phase 1 Core Universal MCP Gateway: Whitelisted tools, live Oasis CRM integration, security firewall, and Postman
+testing suite.
+Completed
+Phase 2 Channel Integration & Onboarding: Telegram Bot with in-app keypad webview, Two-Tier Soft Lock, and cashier
+1-Tap registration token linkage.
+Completed
+Phase 3 WhatsApp Cloud API & Mobile Wallet: Official Meta Cloud API webhook, Apple Wallet / Google Pay pass
+generation, and automated PDF receipt dispatch.
+Scheduled
+Phase 4 Autonomous Marketing & Multi-Brand: AI churn prediction, automated re-engagement broadcasts, and
+cross-franchise multi-tenant partitioning.
+Backlog

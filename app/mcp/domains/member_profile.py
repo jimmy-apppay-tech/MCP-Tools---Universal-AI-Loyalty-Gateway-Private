@@ -1,0 +1,130 @@
+"""
+Domain Module: Member Profile, Digital Pass & Real-Time Balance (Tool #1)
+100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
+"""
+
+import urllib.parse
+from typing import Dict, Any, Optional
+from app.services.tenant_manager import tenant_manager
+from app.mcp.utils.resolver import resolve_user_id
+
+SCHEMA = {
+    "name": "get_member_profile",
+    "description": "Unified Member Profile & Wallet Status. Returns full member identity, tier, real-time points balance, cash rebate equivalent, official CRM QR scanner code, referral code, physical card status, active vouchers count, and wallet balance.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "user_id": {
+                "type": "string",
+                "description": "Member CRM User ID, mobile phone number (e.g. 601130516004), or referral code"
+            }
+        },
+        "required": ["user_id"]
+    }
+}
+
+async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
+    if not user_id:
+        return {
+            "status": "error",
+            "message": "user_id is required to fetch member profile."
+        }
+    actual_uid = await resolve_user_id(user_id)
+    if not actual_uid:
+        return {
+            "status": "not_found",
+            "is_registered": False,
+            "message": f"Member with phone/identifier '{user_id}' is not registered yet in CRM."
+        }
+
+    driver = tenant_manager.get_driver()
+    profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
+    if not profile_data or profile_data.get("status") == "error":
+        return {
+            "status": "not_found",
+            "is_registered": False,
+            "message": f"Member with identifier '{user_id}' (ID: {actual_uid}) not found in CRM."
+        }
+
+    # Fetch optional card information dynamically
+    card_data = await driver.call_and_map("member_card", path_params={"user_id": actual_uid})
+    cards_list = card_data.get("cards", []) if isinstance(card_data, dict) else []
+    card = cards_list[0] if (isinstance(cards_list, list) and cards_list) else {}
+
+    # Fetch real-time active vouchers dynamically
+    vouchers_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
+    raw_vouchers = vouchers_res.get("records", []) if isinstance(vouchers_res, dict) else []
+    if not isinstance(raw_vouchers, list):
+        raw_vouchers = []
+
+    active_vouchers = []
+    for v in raw_vouchers:
+        if isinstance(v, dict):
+            st = str(v.get("status") or "active").lower()
+            if st in ("active", "valid", "available"):
+                active_vouchers.append({
+                    "id": v.get("id"),
+                    "title": v.get("title") or v.get("name") or "Reward Voucher",
+                    "code": v.get("code") or f"VCH-{v.get('id')}",
+                    "expires_at": v.get("expires_at") or v.get("expire_at") or "2026-12-31"
+                })
+
+    # Fetch live points balance from point_history endpoint (or user profile)
+    points = 0
+    try:
+        point_data = await driver.call_and_map("point_history", path_params={"user_id": actual_uid})
+        if isinstance(point_data, dict) and "balance" in point_data:
+            points = int(point_data.get("balance") or 0)
+        else:
+            points = int(profile_data.get("point_balance") or 0)
+    except Exception:
+        points = int(profile_data.get("point_balance") or 0)
+
+    rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+    rebate = round(float(points) * rebate_ratio, 2)
+    wallet_cash_balance = float(profile_data.get("balance") or 0.0)
+
+    # QR Code Token Generation: prioritize official CRM qrc.tf token, otherwise build dynamic pass URL
+    ref_code = profile_data.get("referral_code") or "MEMBER"
+    crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+    encoded_data = urllib.parse.quote(str(crm_qr), safe="")
+    # High-resolution scannable barcode card
+    qr_image_url = f"https://api.qrserver.com/v1/create-qr-code/?size=350x350&data={encoded_data}"
+
+    # Extract real card status and expiry from CRM user profile and cards endpoint
+    card_status = profile_data.get("card_status") or card.get("card_status") or profile_data.get("status") or "active"
+    card_expiry = profile_data.get("card_expiry") or card.get("expire_at") or card.get("expires_at")
+    membership_validity = f"Expires on {card_expiry}" if card_expiry else "Lifetime (No Expiry)"
+
+    has_physical_card = bool(card.get("card_number")) or card.get("card_status") == "active"
+    card_number = card.get("card_number") or profile_data.get("card_number") or f"DIGITAL-{actual_uid}"
+
+    # Visual Stamp Card endpoint for this member
+    stamp_card_url = f"/api/stamp_card/{actual_uid}.png"
+
+    return {
+        "status": "success",
+        "user_id": str(actual_uid),
+        "fullname": profile_data.get("fullname") or "Valued Member",
+        "contact": profile_data.get("contact") or "",
+        "email": profile_data.get("email") or "",
+        "birthday": profile_data.get("birthday") or "",
+        "account_status": profile_data.get("status") or "active",
+        "membership_tier": profile_data.get("tier_name") or "Standard",
+        "card_status": card_status,
+        "card_expiry": card_expiry or "No Expiry",
+        "membership_validity": membership_validity,
+        "registered_date": profile_data.get("registered_date") or "",
+        "has_physical_card": has_physical_card,
+        "card_number": card_number,
+        "referral_code": profile_data.get("referral_code") or "",
+        "point_balance": points,
+        "cash_rebate_value": f"RM {rebate:.2f}",
+        "wallet_stored_cash": f"RM {wallet_cash_balance:.2f}",
+        "vouchers_count": len(active_vouchers),
+        "active_vouchers": active_vouchers,
+        "points_expiring_soon": 0,
+        "crm_raw_qr_url": profile_data.get("qr_code"),
+        "qr_scanner_token": qr_image_url,
+        "stamp_card_url": stamp_card_url
+    }

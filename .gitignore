@@ -1,0 +1,12 @@
+# Environment secrets
+.env
+
+# Python cache & virtual environments
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db

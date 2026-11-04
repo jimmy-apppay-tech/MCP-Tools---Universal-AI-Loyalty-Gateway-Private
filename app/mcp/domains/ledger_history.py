@@ -1,0 +1,87 @@
+"""
+Domain Module: Points & Spend Transaction Ledgers (Tool #2)
+100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
+"""
+
+from typing import Dict, Any, Optional
+from app.services.tenant_manager import tenant_manager
+from app.mcp.utils.resolver import resolve_user_id
+
+SCHEMA = {
+    "name": "get_member_history",
+    "description": "Retrieve audit history for a member. Supports points transactions ledger, purchase spend receipts & invoices, or combined ledger.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "user_id": {
+                "type": "string",
+                "description": "Member CRM User ID, phone number, or referral code"
+            },
+            "type": {
+                "type": "string",
+                "description": "Ledger type to audit: 'points' (credit/debit history), 'spend' (purchase invoices), or 'all'",
+                "enum": ["points", "spend", "all"],
+                "default": "all"
+            },
+            "limit": {
+                "type": "integer",
+                "description": "Number of records to retrieve (default: 5)",
+                "default": 5
+            }
+        },
+        "required": ["user_id"]
+    }
+}
+
+async def execute(user_id: Optional[str] = None, type: str = "all", limit: int = 5, **kwargs) -> Dict[str, Any]:
+    if not user_id:
+        return {"status": "error", "message": "user_id is required to fetch member history."}
+
+    actual_uid = await resolve_user_id(user_id)
+    if not actual_uid:
+        return {"status": "not_found", "message": f"Member '{user_id}' not found in CRM."}
+
+    driver = tenant_manager.get_driver()
+    result = {"status": "success", "user_id": str(actual_uid), "history_type": type}
+
+    # Points Ledger
+    if type in ("all", "points"):
+        res_pt = await driver.call_and_map("point_history", path_params={"user_id": actual_uid})
+        records = res_pt.get("records", []) if isinstance(res_pt, dict) else []
+        if not isinstance(records, list):
+            records = []
+        
+        trimmed_points = []
+        for r in records[:limit]:
+            if not isinstance(r, dict):
+                continue
+            trimmed_points.append({
+                "id": r.get("id"),
+                "campaign": r.get("campaign_id") or r.get("remark") or "Store Purchase",
+                "points": r.get("points") or r.get("amount", 0),
+                "type": r.get("type", "credit"),
+                "date": r.get("created_at") or r.get("date") or "Recent"
+            })
+        result["point_history"] = trimmed_points
+
+    # Purchase Receipts / Invoices
+    if type in ("all", "spend"):
+        res_tx = await driver.call_and_map("spend_history", path_params={"user_id": actual_uid})
+        txs = res_tx.get("records", []) if isinstance(res_tx, dict) else []
+        if not isinstance(txs, list):
+            txs = []
+
+        trimmed_spend = []
+        for t in txs[:limit]:
+            if not isinstance(t, dict):
+                continue
+            trimmed_spend.append({
+                "invoice_no": t.get("invoice_no") or t.get("receipt_id") or t.get("id") or "INV",
+                "total_amount": t.get("total_amount") or f"RM {t.get('total', t.get('amount', 0))}",
+                "points_earned": t.get("points_earned") or t.get("point", 0),
+                "payment_method": t.get("payment_method") or "Cash / Card",
+                "date": t.get("date") or t.get("created_at") or "Recent"
+            })
+        result["spend_history"] = trimmed_spend
+
+    return result

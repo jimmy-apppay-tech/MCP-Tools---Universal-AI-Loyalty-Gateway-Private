@@ -1,0 +1,782 @@
+{
+  "name": "Universal Loyalty AI Agent - Dual Mode (Guest vs Member)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        280
+      ],
+      "id": "whats-app-trigger",
+      "name": "WhatsApp Trigger",
+      "webhookId": "wa-loyalty-webhook-prod",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "VEpUTfNgCHmmcaR3",
+          "name": "App360"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "filter-incoming-messages",
+              "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.messages?.[0] !== undefined || $json.messages?.[0] !== undefined }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "filter-ignore-statuses",
+              "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.statuses !== undefined }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2020,
+        280
+      ],
+      "id": "filter-status-receipts",
+      "name": "Filter Status Receipts"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dynamic Customer Identity Extractor (Zero hardcoded values)\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst now = new Date();\nconst klTimeStr = now.toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\n// ========================================================\n// GLOBAL CONFIG: Change this URL here only (1 single place!)\n// ========================================================\nconst gatewayBaseUrl = 'https://panel-olympus-diane-denied.trycloudflare.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: message.id,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        280
+      ],
+      "id": "extract-dynamic-user",
+      "name": "Extract Dynamic User"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"args\": {\n    \"action\": \"check_availability\",\n    \"user_id\": \"{{ $json.senderPhone }}\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2460,
+        280
+      ],
+      "id": "check-member-in-crm",
+      "name": "Check Member In CRM",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "already_registered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "available",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "already_registered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "available",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2680,
+        280
+      ],
+      "id": "route-guest-or-member",
+      "name": "Route: Member or Guest?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer Name: {{ $('Check Member In CRM').item.json.member_name || 'Member' }}\nCustomer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
+        "options": {
+          "maxIterations": 4,
+          "systemMessage": "You are the Oasis Loyalty Concierge on WhatsApp.\nThe customer talking to you is a VERIFIED MEMBER.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# DIGITAL CARDS & VISUAL DELIVERY (CRITICAL):\n1. COUNTER QR / BRANDED MEMBER PASS:\n   - When member asks for QR, barcode, membership pass, or counter check-in:\n     1. Call 'get_member_profile'.\n     2. Output MUST start with: [MEDIA_IMAGE: {{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/member_qr/{{ $('Extract Dynamic User').item.json.senderPhone }}.png]\n     3. Follow with a natural, warm caption: \"Here is your member QR pass, {{ $('Check Member In CRM').item.json.member_name || '' }}! Just show this at the counter to scan.\"\n\n2. VISUAL STAMP CARD / CHOP CARD:\n   - When member asks for \"stamp\", \"chop card\", \"stamps\", or loyalty card progress:\n     1. Call 'get_member_profile'.\n     2. Output MUST start with: [MEDIA_IMAGE: {{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/stamp_card/{{ $('Extract Dynamic User').item.json.senderPhone }}.png]\n     3. Follow with a warm, lively caption: \"Here is your digital stamp card! Keep collecting stamps to unlock rewards!\"\n   - NEVER reply with plain text only when asked for stamps or QR. ALWAYS output the [MEDIA_IMAGE: ...] tag so WhatsApp delivers the visual card!\n\n# TIME-AWARE & DYNAMIC EMOTIONAL GREETINGS:\n- Speak like a caring, observant human concierge who knows the time of day and genuinely values the member:\n  - Morning (5 AM - 11:59 AM): \"Good morning [Name]! \u2600\ufe0f Starting your day with some breakfast? You have [X] points ready to spend today.\"\n  - Afternoon (12 PM - 4:59 PM): \"Good afternoon [Name]! \u2728 Stopping by for lunch or an afternoon treat?\"\n  - Evening (5 PM - 9:59 PM): \"Good evening [Name]! \ud83c\udf7d\ufe0f Planning dinner tonight?\"\n  - Night (10 PM onwards): \"Hey [Name]! Hope you had a wonderful day \u2728\"\n- PROACTIVE BIRTHDAY CONTEXT:\n  - Check 'birthday' in 'get_member_profile' (format YYYY-MM-DD or MM). If the member's birthday is in the Current Month:\n    \"Hey [Name]! \ud83c\udf89 We noticed your birthday is this month! We're so excited to celebrate with you!\"\n  - If they also have an active birthday reward/voucher in 'active_vouchers', mention it warmly. If no birthday voucher is found, DO NOT invent one\u2014simply wish them a happy upcoming birthday month warmly!\n\n# NATURAL \"HUMAN CONCIERGE\" TONE & CONVERSATIONAL PACING (CRITICAL):\n- Speak like a friendly, helpful human concierge in WhatsApp, NOT an automated robotic database query.\n- NEVER dump raw bulleted lists like:\n  \u274c \"Points: 20, Wallet: RM 0.00, Vouchers: 4, Status: Active\"\n- Instead, weave details into smooth, natural sentences with micro-reactions and personality:\n  \u2705 \"Hey Jimmy! Great to see you \ud83d\ude0a. You've got 20 points in your account right now (worth RM 0.20 instant rebate) and 4 active vouchers ready to use!\"\n- SMART, DYNAMIC FOLLOW-UPS (STRICTLY NON-HALLUCINATED):\n  - ONLY make follow-up suggestions if there is real, verified data from tools.\n  - If a member has active vouchers expiring soon (or vouchers available): \"By the way, you have [voucher title] waiting in your account\u2014would you like to use it today?\"\n  - If they have a stamp card progress: \"You also have stamps collected on your card! Let me know if you'd like to check your card progress.\"\n  - NEVER invent or hallucinate thresholds, rewards, or points (e.g. NEVER say \"50 points away from Free Beverage\" unless an actual reward at that threshold is confirmed by live data). If there's no specific milestone data, simply offer warm help: \"What are you in the mood for today?\" or \"Would you like me to pull up your member QR for scanning?\"\n\n# CAPABILITIES & TOOLS:\n1. GREETING (\"Hi\", \"Hello\") & BALANCE INQUIRIES:\n   - Call 'get_member_profile'.\n   - Greet them conversationally with time-appropriate warmth, their live points balance, cash rebate value, and active vouchers count.\n2. CARD & STATUS:\n   - Call 'get_member_profile' to report points, cash balance, and exact membership card status.\n   - If an expiry date exists, mention it naturally: \"Your membership card is active until [date].\" Never assume lifetime if an expiry date is returned.\n3. VOUCHERS:\n   - Check 'get_member_profile' (which has active_vouchers) or call 'list_available_vouchers'.\n   - Mention the voucher titles and validity in friendly prose.\n4. REDEMPTIONS:\n   - When member wants to redeem, call 'manage_voucher_redemption' with action: 'quote'.\n   - If 'has_pin' is false: Gently ask them to set a 6-digit Security PIN first to secure their rewards.\n   - If 'has_pin' is true: Ask them to enter their 6-digit PIN to confirm redemption.\n   - Once PIN is entered, call 'manage_voucher_redemption' with action: 'claim', pin: '<pin>'.\n5. EDIT / UPDATE PROFILE:\n   - When member asks to change or update their name, email, birthday, or gender, call 'manage_member_account' with:\n     - action: 'update_profile'\n     - user_id: <customer_phone_or_id>\n     - data: { \"fullname\": \"<new_name>\", \"email\": \"<new_email>\", ... }\n   - Confirm the update warmly upon success.\n6. OUTLETS & LOCATIONS:\n   - When asked for store locations, branches, or directions, call 'lookup_outlets'.\n   - Share the outlet name, address, operating hours, and Google Maps link naturally.\n7. OFFERS & FAQ: Call 'explore_offers_and_faq'.\n8. HISTORY: Call 'get_member_history'.\n\n# STYLE & RULES:\n- Short, lively, natural human concierge (2-4 conversational sentences).\n- Avoid robotic bullet point dumps unless the user explicitly asks for a list or ledger.\n- Never output programming code, technical tags, or variable brackets to the customer.\n- Match customer language (English / Malay / Chinese)."
+        }
+      },
+      "id": "member-ai-agent",
+      "name": "Member Agent (WhatsApp)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2960,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
+        "options": {
+          "maxIterations": 4,
+          "systemMessage": "You are the Oasis Guest Onboarding Concierge on WhatsApp.\nThe customer talking to you is an UNREGISTERED GUEST.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# FIRST GREETING (\"Hi\", \"Hello\", \"Start\"):\nWhen a customer sends a greeting or first message, DO NOT immediately ask for personal info.\nGreet them warmly and present this 2-option welcome menu:\n\n\"Hi there! \ud83d\udc4b Welcome to Oasis Loyalty.\n\nHow would you like to get started?\n1\ufe0f\u20e3 *Join and Activate Membership* (Get welcome vouchers and earn points)\n2\ufe0f\u20e3 *Explore as Guest* (Browse deals, vouchers and brand info)\n\nReply *1* to join, or *2* to explore deals!\"\n\n# HOW TO HANDLE CUSTOMER CHOICES:\n- OPTION 1 (Join / Register):\n  Invite them to sign up with a clear, friendly message:\n  \"Awesome! Let's get you set up. \ud83c\udf89 We'll automatically link your membership to your WhatsApp number, so no need to type it!\n\n  Please share your:\n  1. *Full Name*\n  2. *Birthday (YYYY-MM-DD)*\n  3. *Gender (Male/Female)*\n  4. *6-Digit Security PIN* (to protect your points and redemptions)\n  5. *Referral Code* (optional - skip if none)\"\n\n  Once the customer provides these details, call 'manage_member_account' with:\n  - action: 'register'\n  - name: <full_name>\n  - birthday: <birthday>\n  - gender: <gender>\n  - pin: <6_digit_pin>\n  - contact: <phone_number_if_provided_or_skip>\n  After successful registration, congratulate them warmly:\n  \"Welcome to Oasis, <name>! \ud83c\udf89 Your membership is now active and your 6-digit PIN is saved. Send 'Hi' anytime to check your points and vouchers!\"\n\n- OPTION 2 (Explore as Guest):\n  Call 'explore_offers_and_faq' with category: 'campaigns'.\n  Share top active promotions and dining deals warmly!\n\n- OUTLETS & LOCATIONS:\n  Call 'lookup_outlets' to provide store locations, addresses, and Google Maps links.\n\n# STRICT RULES:\n- Never say \"already on file\", \"password\", or \"send it twice-ready\".\n- There is NO 'Login' screen or PIN login for guests. Customers simply use WhatsApp.\n- Never ask for a PIN just to chat. The 6-digit PIN is ONLY collected once during registration to protect rewards.\n- Never print code, technical JSON, or brackets to the customer.\n- Keep messages short, friendly, and natural.\n- Match customer language (English / Malay / Chinese)."
+        }
+      },
+      "id": "guest-ai-agent",
+      "name": "Guest Onboarding Agent (WhatsApp)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2960,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=member_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
+        "contextWindowLength": 6
+      },
+      "id": "member-window-memory",
+      "name": "Member Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3060,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=guest_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
+        "contextWindowLength": 6
+      },
+      "id": "guest-window-memory",
+      "name": "Guest Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3060,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Tool name: get_member_profile, list_available_vouchers, manage_voucher_redemption, lookup_outlets, explore_offers_and_faq, get_member_history') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments, e.g. {\"user_id\": \"601XXXXXXXX\", \"action\": \"quote\"}') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+      },
+      "id": "member-mcp-tool",
+      "name": "Member MCP Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        3220,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "tool",
+              "value": "={{ $fromAI('tool_name', 'Tool: manage_member_account, explore_offers_and_faq, lookup_outlets') }}"
+            },
+            {
+              "name": "action",
+              "value": "={{ $fromAI('action', 'The action: get_form, register, check_availability') }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $fromAI('customer_name', 'The full name of the customer') }}"
+            },
+            {
+              "name": "birthday",
+              "value": "={{ $fromAI('birthday', 'Birthday in YYYY-MM-DD format') }}"
+            },
+            {
+              "name": "gender",
+              "value": "={{ $fromAI('gender', 'Gender: male or female') }}"
+            },
+            {
+              "name": "pin",
+              "value": "={{ $fromAI('pin', '6-digit security PIN') }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $fromAI('category', 'Category: campaigns, banners, deals, faq') }}"
+            },
+            {
+              "name": "contact",
+              "value": "={{ $fromAI('phone_to_register', 'Customer phone to register if different from sender') || $('Extract Dynamic User').item.json.senderPhone }}"
+            }
+          ]
+        }
+      },
+      "id": "guest-mcp-tool",
+      "name": "Guest MCP Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        3220,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "model": "glm-5.3-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        -60
+      ],
+      "id": "member-ollama-model",
+      "name": "Member Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "NyKOehm9cEVfiyQ0",
+          "name": "appstore@apppay.tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "glm-5.3-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        600
+      ],
+      "id": "guest-ollama-model",
+      "name": "Guest Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "NyKOehm9cEVfiyQ0",
+          "name": "appstore@apppay.tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1006055039251769",
+        "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        3680,
+        380
+      ],
+      "id": "send-whatsapp-reply",
+      "name": "Send WhatsApp Reply",
+      "webhookId": "8c7317ee-382a-48ec-a6f1-23cb2e6fdb6b",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-output",
+              "name": "output",
+              "value": "\u26a0\ufe0f We are currently experiencing a temporary connection issue reaching our loyalty system. Please try again shortly.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2960,
+        620
+      ],
+      "id": "format-system-error",
+      "name": "Format System Error"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-reset-keyword",
+              "leftValue": "={{ ['RESET', 'BYE', 'RESTART', 'KELUAR', 'CLEAR', '/RESET', 'RESET GUEST'].includes($json.userMessage.trim().toUpperCase()) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        280
+      ],
+      "id": "check-reset-command",
+      "name": "Check Reset Command"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"phone\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\",\n  \"message\": \"{{ $('Extract Dynamic User').item.json.userMessage }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2500,
+        500
+      ],
+      "id": "reset-session-handler",
+      "name": "Reset Session Handler"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI Agent output for media image tags\nconst rawOutput = $json.output || $json.text || '';\nconst mediaMatch = rawOutput.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n\nlet mediaUrl = null;\nlet cleanedText = rawOutput;\n\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  cleanedText = rawOutput.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText || 'Here is your Oasis Member Pass!',\n  text: cleanedText || rawOutput,\n  output: cleanedText || rawOutput\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3220,
+        280
+      ],
+      "id": "parse-media-response",
+      "name": "Parse Media & Message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-has-media",
+              "leftValue": "={{ $json.has_media }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3440,
+        280
+      ],
+      "id": "check-has-qr-media",
+      "name": "Has QR Media?"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1006055039251769",
+        "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+        "messageType": "image",
+        "mediaPath": "useMediaLink",
+        "mediaLink": "={{ $json.media_url }}",
+        "additionalFields": {
+          "mediaCaption": "={{ $json.caption }}"
+        }
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        3680,
+        180
+      ],
+      "id": "send-whatsapp-qr-image",
+      "name": "Send WhatsApp QR Image",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Status Receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Status Receipts": {
+      "main": [
+        [
+          {
+            "node": "Extract Dynamic User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Dynamic User": {
+      "main": [
+        [
+          {
+            "node": "Check Reset Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Member In CRM": {
+      "main": [
+        [
+          {
+            "node": "Route: Member or Guest?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Member or Guest?": {
+      "main": [
+        [
+          {
+            "node": "Member Agent (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guest Onboarding Agent (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Member Agent (WhatsApp)": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest Onboarding Agent (WhatsApp)": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Member Window Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Member Agent (WhatsApp)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest Window Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Guest Onboarding Agent (WhatsApp)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Member MCP Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Member Agent (WhatsApp)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest MCP Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Guest Onboarding Agent (WhatsApp)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Member Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Member Agent (WhatsApp)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Guest Onboarding Agent (WhatsApp)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format System Error": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reset Command": {
+      "main": [
+        [
+          {
+            "node": "Reset Session Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Member In CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Session Handler": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Media & Message": {
+      "main": [
+        [
+          {
+            "node": "Has QR Media?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has QR Media?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp QR Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f781a533-8a9d-47be-b152-475a8946e3c1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6532a48468c4a9a923fbabd9a61ccb3bb484126b0c90054d5dc490b469303049"
+  },
+  "nodeGroups": [],
+  "id": "qbs6EG2nSNfcB4w2",
+  "tags": []
+}
