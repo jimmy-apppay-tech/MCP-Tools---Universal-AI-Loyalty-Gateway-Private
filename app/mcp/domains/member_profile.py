@@ -107,7 +107,7 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         "user_id": str(actual_uid),
         "fullname": profile_data.get("fullname") or "Valued Member",
         "contact": profile_data.get("contact") or "",
-        "email": profile_data.get("email") or "",
+        "state": profile_data.get("state_code") or profile_data.get("first_name") or "",
         "birthday": profile_data.get("birthday") or "",
         "account_status": profile_data.get("status") or "active",
         "membership_tier": profile_data.get("tier_name") or "Standard",
