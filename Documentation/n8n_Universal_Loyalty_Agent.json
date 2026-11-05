@@ -261,7 +261,7 @@
         "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of the tool to execute') }}\",\n  \"args\": {{ $fromAI('tool_args', 'Arguments object for the tool') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of tool to execute: manage_member_account, lookup_outlets, explore_offers_and_faq, list_available_vouchers') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
       "id": "member-mcp-tool",
       "name": "Member MCP Tool",
@@ -278,7 +278,7 @@
         "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of the tool to execute') }}\",\n  \"args\": {{ $fromAI('tool_args', 'Arguments object for the tool') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+        "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of tool to execute: manage_member_account, lookup_outlets, explore_offers_and_faq') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
       "id": "guest-mcp-tool",
       "name": "Guest MCP Tool",
@@ -392,7 +392,7 @@
           "conditions": [
             {
               "id": "is-reset-keyword",
-              "leftValue": "={{ ['RESET', 'BYE', 'RESTART', 'KELUAR', 'CLEAR', '/RESET', 'RESET GUEST'].includes($json.userMessage.trim().toUpperCase()) }}",
+              "leftValue": "={{ ['RESET', 'BYE', 'RESTART', 'KELUAR', 'CLEAR', '/RESET', 'RESET GUEST'].includes(String($json.userText ?? '').trim().toUpperCase()) }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -416,10 +416,10 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/session/reset",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"phone\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\",\n  \"message\": \"{{ $('Extract Dynamic User').item.json.userMessage }}\"\n}",
+        "jsonBody": "={\n  \"phone\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\",\n  \"message\": \"{{ $('Extract Dynamic User').item.json.userText }}\"\n}",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -433,7 +433,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Robust Media, Structured JSON & Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nconst errorDetail = $json.error ? (typeof $json.error === 'object' ? JSON.stringify($json.error) : String($json.error)) : '';\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses (e.g. { \"response_type\": \"image\", \"media\": { \"url\": \"...\" }, \"message\": \"...\" })\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  // Try parsing as JSON object if stringified\n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Append cache-buster to any image URL so WhatsApp / Meta CDN downloads a fresh image\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  mediaUrl = `${mediaUrl}${sep}t=${Date.now()}`;\n}\n\n// Fallback handling when Agent encounters an error or empty output\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n  const debugHint = errorDetail ? `\\n\\n*(Debug: ${errorDetail.slice(0, 160)})*` : '';\n\n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!${debugHint}`;\n  } else {\n    cleanedText = `Hello! ✨ We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!${debugHint}`;\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText,\n  error_debug: errorDetail || null\n};\n"
+        "jsCode": "// Robust Media, Structured JSON & Secure Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Append cache-buster to any image URL\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  mediaUrl = `${mediaUrl}${sep}t=${Date.now()}`;\n}\n\n// Neutral Fallback: NEVER leak internal debug text to customer WhatsApp!\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Please try asking again in a moment, or reply \"QR\" anytime to scan your member card!`;\n  } else {\n    cleanedText = `Hello! 👋 We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for image captions\nconst maxCaptionLen = 1000;\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
