@@ -111,12 +111,13 @@ def render_stamp_card(
     slot_border = (203, 213, 225)         # Slate 300 empty slot border
     dotted_stitch_color = (148, 163, 184) # Slate 400 dotted outline
 
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    # Crisp white card canvas
+    img = Image.new("RGBA", (width, height), (255, 255, 255, 255))
     draw = ImageDraw.Draw(img)
 
     # 2. Outer Rounded Card Body with subtle slate border
     corner_radius = 28
-    draw.rounded_rectangle([0, 0, width, height], radius=corner_radius, fill=card_bg, outline=border_color, width=2)
+    draw.rounded_rectangle([0, 0, width - 1, height - 1], radius=corner_radius, fill=card_bg, outline=border_color, width=2)
 
     # 3. Typography
     font_brand = get_font(32, bold=True)
@@ -189,9 +190,9 @@ def render_stamp_card(
         text_w = len(name_str) * 11
     draw.text((width - 45 - text_w, footer_y), name_str, fill=text_dark, font=font_footer)
 
-    # Convert to RGB BytesIO
+    # Save as PNG BytesIO
     output = io.BytesIO()
-    img.convert("RGB").save(output, format="PNG", quality=95)
+    img.save(output, format="PNG", quality=95)
     output.seek(0)
     return output
 

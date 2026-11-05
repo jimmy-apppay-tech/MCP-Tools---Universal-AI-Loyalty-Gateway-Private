@@ -433,7 +433,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Robust Media, Text & Error Fallback Handler\nconst rawOutput = $json.output || $json.text || '';\nconst isError = $json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = (typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput)).trim();\nlet mediaUrl = null;\n\n// Intercept [MEDIA_IMAGE: ...] tags\nconst mediaMatch = cleanedText.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  cleanedText = cleanedText.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\n// Graceful Fallback if LLM output is empty or faulted\nif (!cleanedText || isError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n  \n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}😊 My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!`;\n  } else {\n    cleanedText = \"Hello! 😊 We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!\";\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText\n};"
+        "jsCode": "// Robust Media, Text & Error Diagnoser\nconst rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nconst errorDetail = $json.error ? (typeof $json.error === 'object' ? JSON.stringify($json.error) : String($json.error)) : '';\n\nlet cleanedText = (typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput)).trim();\nlet mediaUrl = null;\n\n// Intercept [MEDIA_IMAGE: ...] tags\nconst mediaMatch = cleanedText.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  cleanedText = cleanedText.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\n// Fallback handling when Agent encounters an error or empty output\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n\n  // Attach diagnostic snippet so you instantly know what failed\n  const debugHint = errorDetail ? `\\n\\n*(Debug: ${errorDetail.slice(0, 160)})*` : '';\n\n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!${debugHint}`;\n  } else {\n    cleanedText = `Hello! ✨ We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!${debugHint}`;\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText,\n  error_debug: errorDetail || null\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -775,7 +775,12 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false
+    "availableInMCP": false,
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 120
   },
   "versionId": "f781a533-8a9d-47be-b152-475a8946e3c1",
   "meta": {
