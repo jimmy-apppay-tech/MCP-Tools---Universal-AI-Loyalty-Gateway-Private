@@ -201,7 +201,7 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
       "position": [
-        2960,
+        3200,
         140
       ],
       "onError": "continueRegularOutput"
@@ -344,8 +344,8 @@
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
       "position": [
-        3680,
-        380
+        3920,
+        360
       ],
       "id": "send-whatsapp-reply",
       "name": "Send WhatsApp Reply",
@@ -438,7 +438,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3220,
+        3480,
         280
       ],
       "id": "parse-media-response",
@@ -471,7 +471,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3440,
+        3700,
         280
       ],
       "id": "check-has-qr-media",
@@ -492,8 +492,8 @@
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
       "position": [
-        3680,
-        180
+        3920,
+        200
       ],
       "id": "send-whatsapp-qr-image",
       "name": "Send WhatsApp QR Image",
@@ -535,6 +535,39 @@
           "name": "app360"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enterprise Instant Intent Classifier & Fast-Path Engine\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst gatewayBaseUrl = $('Extract Dynamic User').item.json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst memberData = $('Check Member In CRM').item.json || {};\n\nconst memberName = memberData.member_name || 'Member';\nconst points = memberData.point_balance ?? 0;\nconst cashRebate = memberData.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = memberData.vouchers_count ?? 0;\nconst birthday = memberData.birthday || 'None';\nconst state = memberData.state || 'None';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. FAST PATH: Member QR / Digital Pass (< 10ms)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\nHere is your official Oasis Member Pass, ${memberName}! ✨ Scan this at the cashier counter to earn points and redeem your rewards.`;\n  isFastPath = true;\n}\n\n// 2. FAST PATH: Stamp Card / Stamps (< 10ms)\nelse if (/^(stamp|stamps|stamp card|stampo cardo|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere's your live Stamp Card, ${memberName}! 🎉 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\n// 3. FAST PATH: Balance / Points Inquiry (< 10ms)\nelse if (/^(balance|points|point|my points|check points|check balance|rebate|baki)$/i.test(lower)) {\n  fastOutput = `Hey ${memberName}! ✨\\n\\n• *Live Points:* ${points} pts (worth *${cashRebate}* instant rebate)\\n• *Active Vouchers:* ${vouchersCount}\\n\\nWould you like me to pull up your QR code pass to scan at the counter?`;\n  isFastPath = true;\n}\n\n// 4. FAST PATH: Show Profile / Edit Profile overview (< 10ms)\nelse if (/^(show profile|view profile|profile|my profile|edit profile|show my profile|show rprofile)$/i.test(lower)) {\n  fastOutput = `Here is your current profile info, ${memberName}:\\n\\n1. *Full Name:* ${memberName}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nWhich detail would you like to update? (e.g. reply *\"Change name to [Your Name]\"* or *\"Change state to Selangor\"*) ✨`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
+      },
+      "id": "instant-intent-classifier",
+      "name": "Instant Intent Classifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_fast_path }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "is-fast-path",
+      "name": "Is Fast-Path?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2980,
+        140
+      ]
     }
   ],
   "pinData": {},
@@ -592,7 +625,7 @@
       "main": [
         [
           {
-            "node": "Member Agent (WhatsApp)",
+            "node": "Instant Intent Classifier",
             "type": "main",
             "index": 0
           }
@@ -764,6 +797,35 @@
         [
           {
             "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instant Intent Classifier": {
+      "main": [
+        [
+          {
+            "node": "Is Fast-Path?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Fast-Path?": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Member Agent (WhatsApp)",
             "type": "main",
             "index": 0
           }
