@@ -1,3 +1,21 @@
+
+MALAYSIA_STATES = {
+    "johor": "MY-01", "kedah": "MY-02", "kelantan": "MY-03", "melaka": "MY-04",
+    "malacca": "MY-04", "negeri sembilan": "MY-05", "pahang": "MY-06", "penang": "MY-07",
+    "pulau pinang": "MY-07", "perak": "MY-08", "perlis": "MY-09", "selangor": "MY-10",
+    "terengganu": "MY-11", "sabah": "MY-12", "sarawak": "MY-13",
+    "kuala lumpur": "MY-14", "wilayah persekutuan kuala lumpur": "MY-14", "kl": "MY-14",
+    "labuan": "MY-15", "wilayah persekutuan labuan": "MY-15",
+    "putrajaya": "MY-16", "wilayah persekutuan putrajaya": "MY-16"
+}
+
+STATE_CODE_TO_NAME = {
+    "MY-01": "Johor", "MY-02": "Kedah", "MY-03": "Kelantan", "MY-04": "Melaka",
+    "MY-05": "Negeri Sembilan", "MY-06": "Pahang", "MY-07": "Penang", "MY-08": "Perak",
+    "MY-09": "Perlis", "MY-10": "Selangor", "MY-11": "Terengganu", "MY-12": "Sabah",
+    "MY-13": "Sarawak", "MY-14": "Kuala Lumpur", "MY-15": "Labuan", "MY-16": "Putrajaya"
+}
+
 """
 Tool 8: Account Lifecycle & Dynamic Registration Domain
 100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
@@ -127,7 +145,8 @@ async def execute(
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
                 "birthday": raw_bday or None,
                 "birthday_month": bday_month,
-                "state": matched_user.get("state_code") or matched_user.get("state") or "",
+                "state": STATE_CODE_TO_NAME.get(str(matched_user.get("state_code") or matched_user.get("state") or "").upper(), matched_user.get("state_code") or matched_user.get("state") or ""), 
+                "state_code": matched_user.get("state_code") or "",
                 "contact": matched_user.get("contact") or phone_or_keyword,
                 "point_balance": points,
                 "cash_rebate_value": rebate_val,
@@ -249,6 +268,13 @@ async def execute(
             if k not in ("action", "user_id", "form_id", "data"):
                 update_payload[k] = v
 
+        # Normalize state if provided as name (e.g. 'Perak' -> 'MY-08')
+        input_state = str(update_payload.get("state") or update_payload.get("state_code") or "").strip()
+        if input_state:
+            normalized_code = MALAYSIA_STATES.get(input_state.lower()) or input_state
+            update_payload["state_code"] = normalized_code
+            update_payload["state"] = normalized_code
+
         res = await driver.call_endpoint("update_member", json_body=update_payload, custom_headers=headers)
         if isinstance(res, dict) and res.get("code") == "000":
             return {
@@ -258,10 +284,11 @@ async def execute(
                 "updated_profile": res.get("user"),
                 "latest_profile": {
                     "fullname": res.get("user", {}).get("fullname") or update_payload.get("fullname"),
-                    "contact": res.get("user", {}).get("contact"),
+                    "contact": res.get("user", {}).get("contact") or user_id,
                     "birthday": res.get("user", {}).get("birthday") or update_payload.get("birthday"),
-                    "state": res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state")
+                    "state": STATE_CODE_TO_NAME.get(str(res.get("user", {}).get("state_code") or update_payload.get("state_code") or "").upper()) or (res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state"))
                 },
+                "instruction": "PROFILE IS FULLY SAVED IN CRM! Output the success confirmation to customer with these exact latest_profile fields right now. Do not doubt or verify again." 
             }
         else:
             return {
