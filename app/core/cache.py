@@ -109,16 +109,36 @@ class HybridCacheManager:
         """Check if user explicitly logged out / locked their session."""
         return bool(self.get(f"session_lock:{user_id}"))
 
-    def get_session_epoch(self, user_id: str) -> int:
-        """Get the current conversation session counter."""
-        val = self.get(f"epoch:{user_id}")
-        return int(val) if val else 1
+    def get_session_epoch(self, user_id: str, timeout_seconds: int = 900) -> int:
+        """Get current session epoch; automatically increments if user was idle > timeout_seconds (default 15 mins)."""
+        now = time.time()
+        last_active = self.get(f"last_seen:{user_id}")
+        curr_epoch = self.get(f"epoch:{user_id}")
+        epoch = int(curr_epoch) if curr_epoch else 1
+
+        # If more than 15 minutes have passed since last interaction, bump epoch to wipe memory
+        if last_active is not None:
+            try:
+                elapsed = now - float(last_active)
+                if elapsed > timeout_seconds:
+                    epoch += 1
+                    self.set(f"epoch:{user_id}", epoch, ttl_seconds=86400 * 30)
+                    logger.info(f"User {user_id} idle for {elapsed:.1f}s (> {timeout_seconds}s). Session epoch bumped to {epoch} (15-min memory reset).")
+            except Exception as e:
+                logger.error(f"Error checking session inactivity: {e}")
+
+        # Update last seen timestamp with 1-day TTL
+        self.set(f"last_seen:{user_id}", now, ttl_seconds=86400)
+        return epoch
 
     def increment_session_epoch(self, user_id: str) -> int:
-        """Increment conversation session counter to wipe memory."""
-        curr = self.get_session_epoch(user_id)
-        new_epoch = curr + 1
+        """Manually increment conversation session counter to instantly wipe memory."""
+        curr_epoch = self.get(f"epoch:{user_id}")
+        epoch = int(curr_epoch) if curr_epoch else 1
+        new_epoch = epoch + 1
         self.set(f"epoch:{user_id}", new_epoch, ttl_seconds=86400 * 30)
+        self.set(f"last_seen:{user_id}", time.time(), ttl_seconds=86400)
+        logger.info(f"Manual session reset for {user_id}. New epoch: {new_epoch}")
         return new_epoch
 
     def set_simulate_guest(self, user_id: str, enabled: bool = True) -> None:
