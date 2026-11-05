@@ -134,7 +134,7 @@ async def get_visual_stamp_card(user_id: str):
         stamp_img_data=stamp_img_data
     )
 
-    return Response(content=img_buffer.getvalue(), media_type="image/png")
+    return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
 
 # ------------------------------------------------------------------------------
 # Universal Branded Member QR Pass Badge (Table-Tent / Counter Badge)
@@ -169,7 +169,7 @@ async def get_visual_member_qr_badge(user_id: str):
         badge_bg="#F3F4F6"
     )
 
-    return Response(content=img_buffer.getvalue(), media_type="image/png")
+    return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
 
 # ------------------------------------------------------------------------------
 # 1. Official MCP JSON-RPC 2.0 Endpoint
