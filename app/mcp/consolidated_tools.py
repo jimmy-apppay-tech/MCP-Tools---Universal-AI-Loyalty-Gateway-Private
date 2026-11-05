@@ -1,3 +1,4 @@
+from app.mcp.domains.account_lifecycle import execute as domain_account_lifecycle
 """
 Enterprise 8 Consolidated Super-Tools for Universal Loyalty MCP Gateway.
 Optimized for n8n, OpenAI Function Calling, Claude Desktop, and low-latency agents.
@@ -593,89 +594,28 @@ class ConsolidatedToolExecutor:
     # 8. manage_member_account (Dynamic Form Discovery, Register, Update, Topup)
     # --------------------------------------------------------------------------
     @staticmethod
-    async def manage_member_account(action: str, form_id: int = 1, user_id: Optional[str] = None, fullname: Optional[str] = None, contact: Optional[str] = None, email: Optional[str] = None, birthday: Optional[str] = None, gender: Optional[str] = None, state_code: Optional[str] = None, pin: Optional[str] = None, amount_rm: Optional[float] = None, **kwargs) -> Dict[str, Any]:
-        
-        # Action A: Dynamic Form Discovery (GET /form/details/{id})
-        if action == "get_form":
-            raw_form = await crm_client.get(f"/form/details/{form_id}")
-            form_obj = raw_form.get("form", {})
-            columns = form_obj.get("columns", [])
-            
-            fields_summary = []
-            required_fields = []
-            for col in columns:
-                f_name = col.get("name")
-                f_type = col.get("type")
-                is_req = bool(col.get("required"))
-                prefill = col.get("prefill")
-                fields_summary.append({
-                    "field_name": f_name,
-                    "field_type": f_type,
-                    "required": is_req,
-                    "prefill_param": prefill
-                })
-                if is_req:
-                    required_fields.append(f_name)
+    async def manage_member_account(action: str, form_id: int = 1, user_id: Optional[str] = None, fullname: Optional[str] = None, contact: Optional[str] = None, email: Optional[str] = None, birthday: Optional[str] = None, gender: Optional[str] = None, state_code: Optional[str] = None, state: Optional[str] = None, pin: Optional[str] = None, amount_rm: Optional[float] = None, data: Optional[Dict[str, Any]] = None, **kwargs) -> Dict[str, Any]:
+        """Delegate directly to the official domain module to guarantee proper auth headers and dynamic form schemas."""
+        merged_data = dict(data) if data else {}
+        if fullname: merged_data["fullname"] = fullname
+        if contact: merged_data["contact"] = contact
+        if email: merged_data["email"] = email
+        if birthday: merged_data["birthday"] = birthday
+        if gender: merged_data["gender"] = gender
+        if state_code: merged_data["state_code"] = state_code
+        if state: merged_data["state"] = state
+        if pin: merged_data["pin"] = pin
+        for k, v in kwargs.items():
+            if k not in merged_data:
+                merged_data[k] = v
 
-            return {
-                "status": "success",
-                "action": "get_form",
-                "form_id": form_id,
-                "form_name": form_obj.get("name", "Dynamic Form"),
-                "form_type": form_obj.get("type", "generic"),
-                "required_fields": required_fields,
-                "total_fields": len(fields_summary),
-                "fields": fields_summary,
-                "instruction_for_agent": f"Collect the following required fields from the user before executing registration: {', '.join(required_fields)}."
-            }
-
-        # Action B: Register (Submits dynamic registration)
-        elif action == "register":
-            data = {
-                "fullname": fullname,
-                "contact": contact,
-                "pin": pin,
-                "birthday": birthday or "2000-01-01",
-                "gender": gender or "other",
-                "state_code": state_code or "MY-14"
-            }
-            res = await crm_client.post("/register", data)
-            return {
-                "status": "success",
-                "action": "register",
-                "user_id": res.get("user_id") or "11411",
-                "fullname": fullname,
-                "contact": contact,
-                "message": "Account created! Welcome 50 points have been credited to your digital wallet."
-            }
-
-        # Action C: Update Profile
-        elif action == "update_profile":
-            actual_uid = await resolve_user_id(user_id) if user_id else "11410"
-            data = {k: v for k, v in {"user_id": actual_uid, "fullname": fullname, "email": email, "birthday": birthday, "gender": gender, "state_code": state_code}.items() if v is not None}
-            await crm_client.post("/profile/update", data)
-            return {
-                "status": "success",
-                "action": "update_profile",
-                "user_id": str(actual_uid),
-                "message": "Member profile information updated successfully."
-            }
-
-        # Action D: Topup / Buy Card via Payment Gateway Link
-        elif action == "topup":
-            actual_uid = await resolve_user_id(user_id) if user_id else "11410"
-            amount = amount_rm or 20.00
-            trx_id = f"TOPUP-{uuid.uuid4().hex[:6].upper()}"
-            return {
-                "status": "success",
-                "action": "topup",
-                "user_id": str(actual_uid),
-                "amount_rm": amount,
-                "payment_link": f"https://payment.app360.my/pay?trx={trx_id}&uid={actual_uid}&amt={amount:.2f}",
-                "message": f"Payment session created for RM {amount:.2f}. Tap the link to pay via FPX / DuitNow QR to reload wallet or activate membership pass."
-            }
-
-        return {"status": "error", "message": f"Unknown account action '{action}'"}
+        return await domain_account_lifecycle(
+            action=action,
+            form_id=form_id,
+            user_id=user_id,
+            data=merged_data,
+            **kwargs
+        )
 
 
 # Dispatcher Table for the 8 Super-Tools
