@@ -60,12 +60,15 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         v_status = v.get("status") or "Active"
         if status != "all" and str(v_status).lower() != status.lower():
             continue
+        v_code = v.get("voucher_code") or v.get("code") or f"VCH-{v.get('id', 101)}"
         trimmed.append({
             "id": v.get("id"),
             "title": v.get("title") or v.get("name") or "Reward Voucher",
-            "code": v.get("code") or f"VCH-{v.get('id', 101)}",
+            "code": v_code,
+            "value": v.get("value"),
             "status": v_status,
-            "expires_at": v.get("expires_at") or v.get("expire_at") or "2026-12-31"
+            "expires_at": v.get("expires_at") or v.get("expire_at") or "2026-12-31",
+            "voucher_card_url": f"https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/voucher_card/{actual_uid}.png"
         })
 
     return {

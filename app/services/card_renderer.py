@@ -295,3 +295,183 @@ def render_member_qr_badge(
     img.convert("RGB").save(output, format="PNG", quality=95)
     output.seek(0)
     return output
+
+
+def draw_laurel_sprig(draw: ImageDraw.ImageDraw, cx: float, cy: float, color: tuple, scale: float = 1.0):
+    """Draws elegant botanical olive sprigs flanking the card header."""
+    for side in (-1, 1):
+        stem_pts = []
+        for t in range(24):
+            frac = t / 23.0
+            x = cx + side * (frac * 110 * scale)
+            y = cy - math.sin(frac * math.pi * 0.75) * (30 * scale)
+            stem_pts.append((x, y))
+        for j in range(len(stem_pts) - 1):
+            draw.line([stem_pts[j], stem_pts[j+1]], fill=color, width=max(2, int(2.5 * scale)))
+        
+        for idx in [4, 8, 12, 16, 20]:
+            lx, ly = stem_pts[idx]
+            lw = 6 * scale
+            lh = 14 * scale
+            draw.ellipse([lx - lw, ly - lh, lx + lw, ly + lh], fill=color)
+
+
+def draw_dashed_voucher_box(draw: ImageDraw.ImageDraw, x0: float, y0: float, x1: float, y1: float, radius: float, color: tuple, dash_len: int = 8, gap_len: int = 6, width: int = 2):
+    """Draws a dashed rectangular stitch frame inside the coupon."""
+    x = x0 + radius
+    while x <= x1 - radius:
+        draw.line([(x, y0), (min(x + dash_len, x1 - radius), y0)], fill=color, width=width)
+        x += dash_len + gap_len
+    x = x0 + radius
+    while x <= x1 - radius:
+        draw.line([(x, y1), (min(x + dash_len, x1 - radius), y1)], fill=color, width=width)
+        x += dash_len + gap_len
+    y = y0 + radius
+    while y <= y1 - radius:
+        draw.line([(x0, y), (x0, min(y + dash_len, y1 - radius))], fill=color, width=width)
+        y += dash_len + gap_len
+    y = y0 + radius
+    while y <= y1 - radius:
+        draw.line([(x1, y), (x1, min(y + dash_len, y1 - radius))], fill=color, width=width)
+        y += dash_len + gap_len
+
+
+def render_voucher_card(
+    brand_name: str = "OASIS",
+    voucher_title: str = "SAMPLE CASH VOUCHER",
+    voucher_value: str = "RM 1.00",
+    voucher_code: str = "WWTRWNJHSDS",
+    subtitle: str = "ON YOUR NEXT ORDER",
+    expires_at: str = "4 Dec 2026",
+    member_name: str = "Valued Member",
+    primary_color_hex: str = "#1B4D3E",
+    accent_color_hex: str = "#D97706",
+    voucher_img_data: Optional[bytes] = None
+) -> io.BytesIO:
+    """
+    Renders an upscale, high-converting digital voucher card (WHAMP-style ticket / coupon).
+    Includes ticket cutout punch notches, dashed stitching, dynamic brand typography,
+    prominent voucher code button, and optional CRM-fetched dynamic photo.
+    """
+    width = 760
+    height = 760
+
+    primary_color = hex_to_rgb(primary_color_hex, (27, 77, 62))
+    accent_color = hex_to_rgb(accent_color_hex, (217, 119, 6))
+    cream_bg = (250, 249, 244)
+    canvas_bg = (244, 245, 240)
+    white = (255, 255, 255)
+    border_dark = primary_color
+    text_dark = primary_color
+    text_muted = (100, 116, 139)
+    pill_bg = (241, 246, 242)
+
+    img = Image.new("RGB", (width, height), canvas_bg)
+    draw = ImageDraw.Draw(img)
+
+    # 1. Main Cream Coupon Body
+    margin = 24
+    c_x0, c_y0 = margin, margin
+    c_x1, c_y1 = width - margin, height - margin
+    corner_r = 28
+    draw.rounded_rectangle([c_x0, c_y0, c_x1, c_y1], radius=corner_r, fill=cream_bg, outline=border_dark, width=6)
+
+    # 2. Inward Ticket Punch Notches (ticket style)
+    notch_y = height // 2
+    notch_r = 26
+    draw.ellipse([c_x0 - notch_r, notch_y - notch_r, c_x0 + notch_r, notch_y + notch_r], fill=canvas_bg, outline=border_dark, width=6)
+    draw.ellipse([c_x1 - notch_r, notch_y - notch_r, c_x1 + notch_r, notch_y + notch_r], fill=canvas_bg, outline=border_dark, width=6)
+
+    # 3. Dashed Stitched Inner Border
+    inner_m = 48
+    draw_dashed_voucher_box(draw, inner_m, inner_m, width - inner_m, height - inner_m, radius=18, color=(167, 196, 178), dash_len=8, gap_len=6, width=2)
+
+    # 4. Typography
+    font_brand = get_font(22, bold=True)
+    font_stars = get_font(18, bold=True)
+    font_btn = get_font(24, bold=True)
+    font_pill_lbl = get_font(14, bold=False)
+    font_pill_val = get_font(17, bold=True)
+
+    # Top Brand Header
+    draw.text((width // 2, 76), brand_name.upper(), fill=text_dark, font=font_brand, anchor="mm")
+    draw.text((width // 2, 102), "\u2726   \u2726   \u2726", fill=accent_color, font=font_stars, anchor="mm")
+
+    if voucher_img_data:
+        # Layout WITH CRM Photo
+        try:
+            raw_photo = Image.open(io.BytesIO(voucher_img_data)).convert("RGB")
+            photo_w, photo_h = 440, 215
+            fitted = ImageOps.fit(raw_photo, (photo_w, photo_h), method=Image.Resampling.LANCZOS)
+            
+            p_mask = Image.new("L", (photo_w, photo_h), 0)
+            p_mask_draw = ImageDraw.Draw(p_mask)
+            p_mask_draw.rounded_rectangle([0, 0, photo_w, photo_h], radius=16, fill=255)
+            
+            photo_x = (width - photo_w) // 2
+            photo_y = 126
+            img.paste(fitted, (photo_x, photo_y), p_mask)
+            draw.rounded_rectangle([photo_x, photo_y, photo_x + photo_w, photo_y + photo_h], radius=16, outline=border_dark, width=2)
+        except Exception:
+            pass
+
+        val_header = f"{voucher_value} OFF" if ("RM" in voucher_value or "%" in voucher_value) else voucher_title
+        draw.text((width // 2, 385), val_header.upper(), fill=text_dark, font=get_font(38, bold=True), anchor="mm")
+        
+        ribbon_w = 340
+        ribbon_h = 36
+        rx = (width - ribbon_w) // 2
+        ry = 414
+        draw.rounded_rectangle([rx, ry, rx + ribbon_w, ry + ribbon_h], radius=18, fill=primary_color)
+        draw.text((width // 2, ry + ribbon_h // 2), subtitle.upper(), fill=white, font=get_font(16, bold=True), anchor="mm")
+    else:
+        # Layout WITHOUT Photo: Botanical Laurels & Bold Discount
+        draw_laurel_sprig(draw, width // 2, 185, color=(140, 175, 150), scale=1.3)
+        
+        draw.text((width // 2, 230), voucher_value, fill=text_dark, font=get_font(68, bold=True), anchor="mm")
+        draw.text((width // 2, 292), "OFF", fill=text_dark, font=get_font(34, bold=True), anchor="mm")
+
+        ribbon_w = 380
+        ribbon_h = 40
+        rx = (width - ribbon_w) // 2
+        ry = 340
+        draw.rounded_rectangle([rx, ry, rx + ribbon_w, ry + ribbon_h], radius=20, fill=primary_color)
+        sub_text = subtitle.upper() if subtitle else "ON YOUR NEXT ORDER"
+        draw.text((width // 2, ry + ribbon_h // 2), sub_text, fill=white, font=get_font(18, bold=True), anchor="mm")
+
+    # 5. Prominent Action Button: [ CODE: WWTRWNJHSDS ]
+    btn_w = 420
+    btn_h = 58
+    btn_x = (width - btn_w) // 2
+    btn_y = 485
+    draw.rounded_rectangle([btn_x, btn_y, btn_x + btn_w, btn_y + btn_h], radius=29, fill=primary_color)
+    btn_text = f"CODE: {voucher_code}" if voucher_code else "REDEEM AT CASHIER"
+    draw.text((width // 2, btn_y + btn_h // 2), btn_text, fill=white, font=font_btn, anchor="mm")
+
+    # 6. Bottom Information Shelf (2 Clean Rounded Pills like Pic 2)
+    shelf_y = 575
+    shelf_pill_w = 265
+    shelf_pill_h = 76
+    gap = 25
+    
+    pill1_x = (width - (shelf_pill_w * 2 + gap)) // 2
+    pill2_x = pill1_x + shelf_pill_w + gap
+
+    # Left Pill: Member Exclusive
+    draw.rounded_rectangle([pill1_x, shelf_y, pill1_x + shelf_pill_w, shelf_y + shelf_pill_h], radius=16, fill=pill_bg, outline=(215, 230, 218), width=1)
+    draw.text((pill1_x + shelf_pill_w // 2, shelf_y + 24), "MEMBER EXCLUSIVE", fill=text_muted, font=font_pill_lbl, anchor="mm")
+    draw.text((pill1_x + shelf_pill_w // 2, shelf_y + 49), member_name[:16].upper(), fill=text_dark, font=font_pill_val, anchor="mm")
+
+    # Right Pill: Expiry Date
+    draw.rounded_rectangle([pill2_x, shelf_y, pill2_x + shelf_pill_w, shelf_y + shelf_pill_h], radius=16, fill=pill_bg, outline=(215, 230, 218), width=1)
+    draw.text((pill2_x + shelf_pill_w // 2, shelf_y + 24), "VALID UNTIL", fill=text_muted, font=font_pill_lbl, anchor="mm")
+    draw.text((pill2_x + shelf_pill_w // 2, shelf_y + 49), expires_at.upper(), fill=text_dark, font=font_pill_val, anchor="mm")
+
+    # Disclaimer Footer
+    draw.text((width // 2, height - 42), "Present this digital voucher to cashier upon checkout", fill=text_muted, font=get_font(13, bold=False), anchor="mm")
+
+    # Save to PNG BytesIO
+    output = io.BytesIO()
+    img.save(output, format="PNG", quality=95)
+    output.seek(0)
+    return output
