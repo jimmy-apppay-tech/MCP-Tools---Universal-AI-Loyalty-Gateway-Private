@@ -68,7 +68,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dynamic Customer Identity Extractor (Zero hardcoded values)\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst now = new Date();\nconst klTimeStr = now.toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\n// ========================================================\n// GLOBAL CONFIG: Change this URL here only (1 single place!)\n// ========================================================\nconst gatewayBaseUrl = 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: message.id,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
+        "jsCode": "// Dynamic Customer Identity Extractor & Webhook Deduplicator\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nconst messageId = String(message.id || '');\n\n// Webhook Deduplication: Prevent Meta Cloud API network retries from triggering double replies\nconst staticData = $getWorkflowStaticData('global');\nstaticData.seenMessages = staticData.seenMessages || {};\nconst now = Date.now();\n\n// Clean up expired message IDs older than 2 minutes (120,000ms)\nfor (const [id, timestamp] of Object.entries(staticData.seenMessages)) {\n  if (now - timestamp > 120000) {\n    delete staticData.seenMessages[id];\n  }\n}\n\n// If this exact message ID was already processed in the last 2 minutes, drop it silently!\nif (messageId && staticData.seenMessages[messageId]) {\n  return [];\n}\nif (messageId) {\n  staticData.seenMessages[messageId] = now;\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst klTimeStr = new Date().toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\nconst gatewayBaseUrl = 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: messageId,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -220,8 +220,8 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
       "position": [
-        2960,
-        420
+        3200,
+        520
       ],
       "onError": "continueRegularOutput"
     },
@@ -433,7 +433,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Robust Media, Text & Error Diagnoser\nconst rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nconst errorDetail = $json.error ? (typeof $json.error === 'object' ? JSON.stringify($json.error) : String($json.error)) : '';\n\nlet cleanedText = (typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput)).trim();\nlet mediaUrl = null;\n\n// Intercept [MEDIA_IMAGE: ...] tags\nconst mediaMatch = cleanedText.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\nif (mediaMatch) {\n  mediaUrl = mediaMatch[1].trim();\n  // Append cache-buster so WhatsApp / Meta CDN downloads the fresh image\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  mediaUrl = `${mediaUrl}${sep}t=${Date.now()}`;\n  cleanedText = cleanedText.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n}\n\n// Fallback handling when Agent encounters an error or empty output\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n\n  // Attach diagnostic snippet so you instantly know what failed\n  const debugHint = errorDetail ? `\\n\\n*(Debug: ${errorDetail.slice(0, 160)})*` : '';\n\n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!${debugHint}`;\n  } else {\n    cleanedText = `Hello! ✨ We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!${debugHint}`;\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText,\n  error_debug: errorDetail || null\n};"
+        "jsCode": "// Robust Media, Structured JSON & Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nconst errorDetail = $json.error ? (typeof $json.error === 'object' ? JSON.stringify($json.error) : String($json.error)) : '';\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses (e.g. { \"response_type\": \"image\", \"media\": { \"url\": \"...\" }, \"message\": \"...\" })\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  // Try parsing as JSON object if stringified\n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Append cache-buster to any image URL so WhatsApp / Meta CDN downloads a fresh image\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  mediaUrl = `${mediaUrl}${sep}t=${Date.now()}`;\n}\n\n// Fallback handling when Agent encounters an error or empty output\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hey there! ';\n  const debugHint = errorDetail ? `\\n\\n*(Debug: ${errorDetail.slice(0, 160)})*` : '';\n\n  if (isMember) {\n    const gatewayBaseUrl = $('Extract Dynamic User')?.item?.json?.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n    const phone = $('Extract Dynamic User')?.item?.json?.senderPhone;\n    mediaUrl = `${gatewayBaseUrl}/api/member_qr/${phone}.png`;\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Here is your member QR pass to scan at the counter, or feel free to message me again in a moment!${debugHint}`;\n  } else {\n    cleanedText = `Hello! ✨ We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!${debugHint}`;\n  }\n}\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: cleanedText,\n  text: cleanedText,\n  output: cleanedText,\n  error_debug: errorDetail || null\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -581,6 +581,52 @@
         2980,
         140
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Guest Instant FAQ Fast-Path Engine (< 10ms response)\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. GUEST FAST-PATH: Welcome Menu (Hi, Hello, Start)\nif (/^(hi|hello|hey|start|menu|hai|salam|holla)$/i.test(lower)) {\n  fastOutput = `Hi there! 👋 Welcome to Oasis Loyalty.\\n\\nHow would you like to get started?\\n1️⃣ *Join & Activate Membership* (Get welcome rewards and earn points)\\n2️⃣ *Explore Deals* (Browse current dining promotions and brand info)\\n\\nReply *1* to join, or *2* to explore deals! ✨`;\n  isFastPath = true;\n}\n\n// 2. GUEST FAST-PATH: Option 1 / Registration Trigger\nelse if (lower === '1' || /^(join|register|sign up|daftar|membership)$/i.test(lower)) {\n  fastOutput = `Awesome! Let's get you set up. 🎉\\n\\nWe'll automatically link your membership to this WhatsApp number (*${phone}*), so no need to type it!\\n\\nPlease reply with your:\\n1. *Full Name*\\n2. *Birthday (YYYY-MM-DD)*\\n3. *Gender (Male/Female)*\\n4. *6-Digit Security PIN* (to protect your rewards)\\n5. *Referral Code* (optional - skip if none)`;\n  isFastPath = true;\n}\n\n// 3. GUEST FAST-PATH: Support Hotline Query\nelse if (/^(hotline|support|phone number|call|customer service|tel)$/i.test(lower)) {\n  fastOutput = `We do not have a separate phone hotline, but you can message us right here on WhatsApp 24/7! How can I assist you today? ✨`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
+      },
+      "id": "guest-intent-classifier",
+      "name": "Guest Intent Classifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-guest-fast-path-true",
+              "leftValue": "={{ $json.is_fast_path }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "guest-is-fast-path",
+      "name": "Guest Is Fast-Path?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2980,
+        480
+      ]
     }
   ],
   "pinData": {},
@@ -645,7 +691,7 @@
         ],
         [
           {
-            "node": "Guest Onboarding Agent (WhatsApp)",
+            "node": "Guest Intent Classifier",
             "type": "main",
             "index": 0
           }
@@ -839,6 +885,35 @@
         [
           {
             "node": "Member Agent (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest Intent Classifier": {
+      "main": [
+        [
+          {
+            "node": "Guest Is Fast-Path?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guest Is Fast-Path?": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guest Onboarding Agent (WhatsApp)",
             "type": "main",
             "index": 0
           }
