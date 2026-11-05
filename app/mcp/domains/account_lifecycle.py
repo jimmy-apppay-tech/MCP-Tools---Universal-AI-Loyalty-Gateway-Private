@@ -127,6 +127,7 @@ async def execute(
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
                 "birthday": raw_bday or None,
                 "birthday_month": bday_month,
+                "state": matched_user.get("state_code") or matched_user.get("state") or "",
                 "contact": matched_user.get("contact") or phone_or_keyword,
                 "point_balance": points,
                 "cash_rebate_value": rebate_val,
@@ -254,7 +255,13 @@ async def execute(
                 "status": "success",
                 "user_id": uid,
                 "message": f"Profile updated successfully for member #{uid}!",
-                "updated_profile": res.get("user")
+                "updated_profile": res.get("user"),
+                "latest_profile": {
+                    "fullname": res.get("user", {}).get("fullname") or update_payload.get("fullname"),
+                    "contact": res.get("user", {}).get("contact"),
+                    "birthday": res.get("user", {}).get("birthday") or update_payload.get("birthday"),
+                    "state": res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state")
+                },
             }
         else:
             return {

@@ -56,6 +56,7 @@ endpoints:
       card_expiry: "user.card_expiry"
       card_status: "user.card_status"
       birthday: "user.birthday"
+      state_code: "user.state_code"
       qr_code: "user.qr_code"
       tier_name: "user.tier.name|user.type.name|Member"
       status: "user.status"
