@@ -61,6 +61,20 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         if status != "all" and str(v_status).lower() != status.lower():
             continue
         v_code = v.get("voucher_code") or v.get("code") or f"VCH-{v.get('id', 101)}"
+        
+        # Dynamically fetch uploaded photo from CRM if one exists
+        img_url = None
+        cid = v.get("campaign_id")
+        if cid:
+            try:
+                c_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": cid})
+                camp = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
+                c_img = camp.get("image")
+                if c_img:
+                    img_url = str(c_img) if str(c_img).startswith("http") else f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{c_img}"
+            except Exception:
+                pass
+
         trimmed.append({
             "id": v.get("id"),
             "title": v.get("title") or v.get("name") or "Reward Voucher",
@@ -68,7 +82,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
             "value": v.get("value"),
             "status": v_status,
             "expires_at": v.get("expires_at") or v.get("expire_at") or "2026-12-31",
-            "voucher_card_url": f"https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/voucher_card/{actual_uid}.png"
+            "image_url": img_url
         })
 
     return {
