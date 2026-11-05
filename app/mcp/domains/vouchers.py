@@ -1,3 +1,5 @@
+import httpx
+import time
 """
 Domain Module: Vouchers & Redemptions (Tools #3 & #4)
 100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
@@ -34,6 +36,62 @@ SCHEMA_LIST_VOUCHERS = {
     }
 }
 
+
+_VOUCHER_CATALOG_CACHE = {"data": None, "ts": 0}
+
+async def get_voucher_image_url(rid: Optional[int], cid: Optional[int], driver) -> Optional[str]:
+    """
+    Dynamically resolves the uploaded voucher picture URL from CRM asset storage.
+    In App360, reward photos are attached to reward definitions via /vouchers -> post_id -> image.
+    """
+    now = time.time()
+    base_url = driver.base_url
+    headers = driver.headers
+
+    # 1. Primary: Lookup reward_id in /vouchers catalog -> post_id -> image.src
+    if rid:
+        try:
+            catalog = _VOUCHER_CATALOG_CACHE.get("data")
+            if not catalog or (now - _VOUCHER_CATALOG_CACHE.get("ts", 0)) > 300:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    r_v = await client.get(f"{base_url}/vouchers", headers=headers)
+                    if r_v.status_code == 200:
+                        catalog = r_v.json().get("result", [])
+                        _VOUCHER_CATALOG_CACHE["data"] = catalog
+                        _VOUCHER_CATALOG_CACHE["ts"] = now
+
+            if isinstance(catalog, list):
+                for item in catalog:
+                    if item.get("id") == rid:
+                        pid = item.get("post_id")
+                        if pid:
+                            async with httpx.AsyncClient(timeout=5.0) as client:
+                                r_p = await client.get(f"{base_url}/post/details/{pid}", headers=headers)
+                                if r_p.status_code == 200:
+                                    img_obj = r_p.json().get("post", {}).get("image")
+                                    if isinstance(img_obj, dict):
+                                        src = img_obj.get("src")
+                                        if src:
+                                            return src
+                                        fn = img_obj.get("filename")
+                                        if fn:
+                                            return f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
+        except Exception as e:
+            pass
+
+    # 2. Secondary fallback: Check campaign_details
+    if cid:
+        try:
+            c_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": cid})
+            camp = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
+            c_img = camp.get("image")
+            if c_img:
+                return str(c_img) if str(c_img).startswith("http") else f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{c_img}"
+        except Exception:
+            pass
+
+    return None
+
 async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "active", **kwargs) -> Dict[str, Any]:
     if not user_id:
         return {"status": "error", "message": "user_id is required to list vouchers."}
@@ -61,19 +119,9 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         if status != "all" and str(v_status).lower() != status.lower():
             continue
         v_code = v.get("voucher_code") or v.get("code") or f"VCH-{v.get('id', 101)}"
-        
-        # Dynamically fetch uploaded photo from CRM if one exists
-        img_url = None
+        rid = v.get("reward_id")
         cid = v.get("campaign_id")
-        if cid:
-            try:
-                c_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": cid})
-                camp = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
-                c_img = camp.get("image")
-                if c_img:
-                    img_url = str(c_img) if str(c_img).startswith("http") else f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{c_img}"
-            except Exception:
-                pass
+        img_url = await get_voucher_image_url(rid, cid, driver)
 
         trimmed.append({
             "id": v.get("id"),

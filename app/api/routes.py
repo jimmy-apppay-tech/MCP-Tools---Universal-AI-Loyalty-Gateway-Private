@@ -174,6 +174,38 @@ async def get_visual_member_qr_badge(user_id: str):
 
 # ------------------------------------------------------------------------------
 # ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Direct Dynamic Voucher Photo Resolver (Redirects to uploaded CRM image)
+# ------------------------------------------------------------------------------
+@router.get("/api/voucher_photo/{user_id}.jpg")
+async def get_dynamic_voucher_photo(user_id: str):
+    from fastapi.responses import RedirectResponse
+    from app.mcp.domains.vouchers import get_voucher_image_url
+
+    driver = tenant_manager.get_driver()
+    actual_uid = await resolve_user_id(user_id) or user_id
+
+    try:
+        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
+        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
+        for v in raw_v:
+            if not isinstance(v, dict):
+                continue
+            if str(v.get("type") or "").strip().lower() == "stamp":
+                continue
+            if str(v.get("status") or "").lower() == "active":
+                rid = v.get("reward_id")
+                cid = v.get("campaign_id")
+                img_url = await get_voucher_image_url(rid, cid, driver)
+                if img_url:
+                    return RedirectResponse(url=img_url, status_code=302)
+    except Exception as e:
+        logger.warning(f"Error resolving voucher photo for {user_id}: {e}")
+
+    raise HTTPException(status_code=404, detail="No voucher photo uploaded in CRM.")
+
+# ------------------------------------------------------------------------------
 # 1. Official MCP JSON-RPC 2.0 Endpoint
 # ------------------------------------------------------------------------------
 @router.post("/mcp")
