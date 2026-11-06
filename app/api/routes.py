@@ -117,6 +117,7 @@ async def health_check():
 
 # ------------------------------------------------------------------------------
 
+@router.get("/api/v2/stamp_card/{user_id}.png")
 @router.get("/api/stamp_card/{user_id}.png")
 
 async def get_visual_stamp_card(user_id: str):
@@ -294,6 +295,7 @@ async def get_visual_stamp_card(user_id: str):
 
 # ------------------------------------------------------------------------------
 
+@router.get("/api/v2/member_qr/{user_id}.png")
 @router.get("/api/member_qr/{user_id}.png")
 
 async def get_visual_member_qr_badge(user_id: str):
@@ -423,6 +425,7 @@ async def get_visual_member_qr_badge(user_id: str):
 
 @router.get("/api/voucher_card/{user_id}.png")
 
+@router.get("/api/v2/voucher_photo/{user_id}.jpg")
 @router.get("/api/voucher_photo/{user_id}.jpg")
 
 async def get_dynamic_voucher_photo(user_id: str):
