@@ -87,7 +87,7 @@
         "specifyBody": "json",
         "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"args\": {\n    \"action\": \"check_availability\",\n    \"user_id\": \"{{ $json.senderPhone }}\"\n  }\n}",
         "options": {
-          "timeout": 10000
+          "timeout": 25000
         }
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -729,7 +729,7 @@
         "specifyBody": "json",
         "jsonBody": "={{\n  JSON.stringify({\n    tool: \"manage_member_account\",\n    args: Object.fromEntries(\n      Object.entries({\n        action: \"update_profile\",\n        fullname: $json.new_fullname,\n        state: $json.new_state,\n        birthday: $json.new_birthday\n      }).filter(entry => entry[1] != null && entry[1] !== \"\")\n    ),\n    user_id: $('Extract Dynamic User').item.json.senderPhone\n  })\n}}",
         "options": {
-          "timeout": 10000
+          "timeout": 25000
         }
       },
       "type": "n8n-nodes-base.httpRequest",
