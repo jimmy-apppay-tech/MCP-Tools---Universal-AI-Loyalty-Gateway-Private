@@ -629,6 +629,52 @@
         2980,
         480
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sub-Second Ultra Fast-Lane (< 10ms - Bypasses CRM network latency)\nconst userText = ($json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $json.senderPhone;\nconst gatewayBaseUrl = $json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. INSTANT PASS / QR CODE (< 10ms - Zero-network bypass)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass!\\n\\n\ud83d\udcf1 Scan this pass at the cashier counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  isFastPath = true;\n}\n\n// 2. INSTANT STORE OUTLETS / BRANCHES (< 10ms - Static directory)\nelse if (/^(outlet|outlets|branch|branches|store|stores|location|locations|kedai|cawangan|address)$/i.test(lower)) {\n  fastOutput = `Here are our Oasis store locations! \ud83d\udccd\\n\\n\ud83c\udfe2 *Oasis Flagship Outlet (Wisma City Explorer)*\\n\ud83d\udccd Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan\\n\u23f0 10:00 AM - 10:00 PM Daily\\n\ud83d\udcde +606-601-6110\\n\ud83d\uddfa\ufe0f https://maps.google.com/?q=2.524814,102.046888\\n\\nWe look forward to serving you! \u2728`;\n  isFastPath = true;\n}\n\n// 3. INSTANT STAMP CARD (< 10ms)\nelse if (/^(stamp|stamps|stamp card|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere is your live Stamp Card! \ud83c\udf81 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\nreturn {\n  is_early_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  senderPhone: phone,\n  gatewayBaseUrl: gatewayBaseUrl,\n  gatewayUrl: $json.gatewayUrl,\n  messageId: $json.messageId,\n  timeOfDay: $json.timeOfDay,\n  mealContext: $json.mealContext,\n  currentHour: $json.currentHour,\n  currentMonth: $json.currentMonth\n};\n"
+      },
+      "id": "early-fast-lane",
+      "name": "Early Fast-Lane",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-early-fast-path",
+              "leftValue": "={{ $json.is_early_fast_path }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "early-is-fast-path",
+      "name": "Early Is Fast-Path?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2350,
+        280
+      ]
     }
   ],
   "pinData": {},
@@ -659,7 +705,7 @@
       "main": [
         [
           {
-            "node": "Check Reset Command",
+            "node": "Early Fast-Lane",
             "type": "main",
             "index": 0
           },
@@ -916,6 +962,35 @@
         [
           {
             "node": "Guest Onboarding Agent (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Early Fast-Lane": {
+      "main": [
+        [
+          {
+            "node": "Early Is Fast-Path?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Early Is Fast-Path?": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Member In CRM",
             "type": "main",
             "index": 0
           }
