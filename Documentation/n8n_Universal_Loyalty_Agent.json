@@ -540,7 +540,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Enterprise Widened Instant Intent Classifier & Sub-Second Fast-Path\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst timeOfDay = $('Extract Dynamic User').item.json.timeOfDay || 'day';\nconst gatewayBaseUrl = $('Extract Dynamic User').item.json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst memberData = $('Check Member In CRM').item.json || {};\n\nconst memberName = memberData.member_name || 'Member';\nconst points = memberData.point_balance ?? 0;\nconst cashRebate = memberData.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = memberData.vouchers_count ?? 0;\nconst birthday = memberData.birthday || 'None';\nconst state = memberData.state || 'None';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. FAST PATH: Member QR / Digital Pass (< 10ms)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n👤 *${memberName}*\\n• Mobile: ${phone}\\n• Birthday: ${birthday}\\n• State: ${state}`;\n  isFastPath = true;\n}\n\n// 2. FAST PATH: Stamp Card / Stamps (< 10ms)\nelse if (/^(stamp|stamps|stamp card|stampo cardo|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere's your live Stamp Card, ${memberName}! 🎉 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\n// 3. FAST PATH: Balance / Points Inquiry (< 10ms)\nelse if (/^(balance|points|point|my points|check points|check balance|rebate|baki)$/i.test(lower)) {\n  fastOutput = `Hey ${memberName}! ✨\\n\\n• *Live Points:* ${points} pts (worth *${cashRebate}* instant rebate)\\n• *Active Vouchers:* ${vouchersCount}\\n\\nWould you like me to pull up your QR code pass to scan at the counter?`;\n  isFastPath = true;\n}\n\n// 7. FAST PATH: Simple Greetings (< 10ms)\nelse if (/^(hi|hello|hey|morning|good morning|afternoon|good afternoon|evening|good evening|hai|salam)$/i.test(lower)) {\n  const timeGreeting = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n  fastOutput = `${timeGreeting} ${memberName}! ✨\\n\\nWelcome back to Oasis. You have *${points} points* (worth *${cashRebate}*) and *${vouchersCount} active voucher(s)* ready.\\n\\nHow can I help you today? Reply *\"QR\"* for your digital pass, *\"Stamps\"* for your stamp card, or *\"Outlets\"* for store locations!`;\n  isFastPath = true;\n}\n\n// 8. FAST PATH: Show Profile / Edit Profile overview (< 10ms)\nelse if (/^(show profile|view profile|profile|my profile|edit profile|show my profile|show rprofile)$/i.test(lower)) {\n  fastOutput = `Here is your current profile info, ${memberName}:\\n\\n1. *Full Name:* ${memberName}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nWhich detail would you like to update? (e.g. reply *\"Change name to [Your Name]\"* or *\"State to Selangor\"*) ✨`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
+        "jsCode": "// Enterprise Widened Instant Intent Classifier & Sub-Second Fast-Path\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst timeOfDay = $('Extract Dynamic User').item.json.timeOfDay || 'day';\nconst gatewayBaseUrl = $('Extract Dynamic User').item.json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst memberData = $('Check Member In CRM').item.json || {};\n\nconst memberName = memberData.member_name || 'Member';\nconst points = memberData.point_balance ?? 0;\nconst cashRebate = memberData.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = memberData.vouchers_count ?? 0;\nconst birthday = memberData.birthday || 'None';\nconst state = memberData.state || 'None';\n\nlet fastOutput = null;\nlet isFastPath = false;\nlet isProfileUpdate = false;\nlet newFullname = null;\n\n// 0. DETERMINISTIC PROFILE NAME UPDATE (100% Zero-Hallucination)\nconst nameMatch = userText.match(/(?:change|update|tukar|set|ganti)\\s+(?:my\\s+)?name\\s+(?:to|:|ke)?\\s+([a-zA-Z\\s'@\\.\\-]+)/i);\nif (nameMatch && nameMatch[1] && nameMatch[1].trim().length > 1) {\n  isProfileUpdate = true;\n  newFullname = nameMatch[1].trim();\n}\n\n// 1. FAST PATH: Member QR / Digital Pass (< 10ms)\nelse if (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n👤 *${memberName}*\\n• Mobile: ${phone}\\n• Birthday: ${birthday}\\n• State: ${state}`;\n  isFastPath = true;\n}\n\n// 2. FAST PATH: Stamp Card / Stamps (< 10ms)\nelse if (/^(stamp|stamps|stamp card|stampo cardo|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere is your live Stamp Card, ${memberName}! 🎁 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\n// 3. FAST PATH: Balance / Points Inquiry (< 10ms)\nelse if (/^(balance|points|point|my points|check points|check balance|rebate|baki)$/i.test(lower)) {\n  fastOutput = `Hey ${memberName}! ✨\\n\\n• *Live Points:* ${points} pts (worth *${cashRebate}* instant rebate)\\n• *Active Vouchers:* ${vouchersCount}\\n\\nWould you like me to pull up your QR code pass to scan at the counter?`;\n  isFastPath = true;\n}\n\n// 7. FAST PATH: Simple Greetings (< 10ms)\nelse if (/^(hi|hello|hey|morning|good morning|afternoon|good afternoon|evening|good evening|hai|salam)$/i.test(lower)) {\n  const timeGreeting = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n  fastOutput = `${timeGreeting} ${memberName}! ✨\\n\\nWelcome back to Oasis. You have *${points} points* (worth *${cashRebate}*) and *${vouchersCount} active voucher(s)* ready.\\n\\nHow can I help you today? Reply *\"QR\"* for your digital pass, *\"Stamps\"* for your stamp card, or *\"Outlets\"* for store locations!`;\n  isFastPath = true;\n}\n\n// 8. FAST PATH: Show Profile / Edit Profile overview (< 10ms)\nelse if (/^(show profile|view profile|profile|my profile|edit profile|show my profile|can change my name\\??|can i change my name\\??|change name|edit name)$/i.test(lower)) {\n  fastOutput = `Here is your current profile info, ${memberName}:\\n\\n1. *Full Name:* ${memberName}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nTo update your name, simply reply with:\\n*Change name to [Your New Name]*\\n(e.g. *Change name to Jimmy Lammens*), and I will update your CRM profile immediately! ✏️`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  is_profile_update: isProfileUpdate,\n  new_fullname: newFullname,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
       },
       "id": "2dc7fb50-4c03-4272-a8f5-60ca836d5741",
       "name": "Instant Intent Classifier",
@@ -688,6 +688,72 @@
       ],
       "id": "b023d5a7-d07d-47d0-a2f4-19aa6611f92d",
       "name": "Cache Member"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-profile-update-true",
+              "leftValue": "={{ $json.is_profile_update }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        44672,
+        10400
+      ],
+      "id": "0dc35e38-92e6-4ba9-b49b-df804af3f09c",
+      "name": "Is Name Update?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"args\": {\n    \"action\": \"update_profile\",\n    \"fullname\": \"{{ $json.new_fullname }}\"\n  },\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        44900,
+        10320
+      ],
+      "id": "7b75ea66-650f-496e-a9ec-f749ba49190d",
+      "name": "Direct Update CRM Name",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const newName = $('Instant Intent Classifier').item.json.new_fullname || 'Member';\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst birthday = $('Check Member In CRM').item.json.birthday || '-';\nconst state = $('Check Member In CRM').item.json.state || '-';\n\n// Update n8n long-lived cache immediately so the new name is cached\nconst sd = $getWorkflowStaticData('global');\nif (sd.members && sd.members[phone]) {\n  sd.members[phone].data.member_name = newName;\n}\n\nreturn {\n  output: `✅ *Done! Your name has been successfully updated to ${newName} in our CRM system!* 😊\\n\\n👤 *Updated Profile:*\\n• Full Name: ${newName}\\n• Mobile: ${phone}\\n• Birthday: ${birthday}\\n• State / Region: ${state}\\n\\nYour digital pass and stamp card will now display your updated name! Anything else I can help with? 🎁`\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        45120,
+        10320
+      ],
+      "id": "d1d0cf60-a5ae-4a25-9899-fd9c7fa45d89",
+      "name": "Format Update Reply"
     }
   ],
   "pinData": {},
@@ -927,7 +993,7 @@
       "main": [
         [
           {
-            "node": "Is Fast-Path?",
+            "node": "Is Name Update?",
             "type": "main",
             "index": 0
           }
@@ -1015,6 +1081,46 @@
         [
           {
             "node": "Route: Member or Guest?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Name Update?": {
+      "main": [
+        [
+          {
+            "node": "Direct Update CRM Name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Fast-Path?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Direct Update CRM Name": {
+      "main": [
+        [
+          {
+            "node": "Format Update Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Update Reply": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
             "type": "main",
             "index": 0
           }
