@@ -47,6 +47,8 @@ logger = logging.getLogger("mcp_server")
 
 router = APIRouter()
 
+_MEDIA_IMAGE_CACHE: Dict[str, Any] = {}
+
 
 
 # Set active tool suite: 'consolidated' (8 tools - optimized for n8n/agents) or 'classic' (17 tools)
@@ -122,6 +124,11 @@ async def get_visual_stamp_card(user_id: str):
     driver = tenant_manager.get_driver()
 
     actual_uid = await resolve_user_id(user_id) or user_id
+
+    cache_key = f"stamp:{actual_uid}"
+    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
+    if cached and (time.time() - cached[0] < 120):
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
 
 
 
@@ -275,7 +282,9 @@ async def get_visual_stamp_card(user_id: str):
 
 
 
-    return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
+    raw_bytes = img_buffer.getvalue()
+    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
 
 
 
@@ -292,6 +301,11 @@ async def get_visual_member_qr_badge(user_id: str):
     driver = tenant_manager.get_driver()
 
     actual_uid = await resolve_user_id(user_id) or user_id
+
+    cache_key = f"qr:{actual_uid}"
+    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
+    if cached and (time.time() - cached[0] < 120):
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
 
 
 
@@ -387,7 +401,9 @@ async def get_visual_member_qr_badge(user_id: str):
 
 
 
-    return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
+    raw_bytes = img_buffer.getvalue()
+    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
 
 
 
@@ -420,6 +436,11 @@ async def get_dynamic_voucher_photo(user_id: str):
     driver = tenant_manager.get_driver()
 
     actual_uid = await resolve_user_id(user_id) or user_id
+
+    cache_key = f"voucher:{actual_uid}"
+    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
+    if cached and (time.time() - cached[0] < 120):
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
 
 
 
@@ -547,7 +568,9 @@ async def get_dynamic_voucher_photo(user_id: str):
 
 
 
-    return StreamingResponse(output, media_type="image/png")
+    raw_bytes = output.getvalue()
+    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
 
 
 
