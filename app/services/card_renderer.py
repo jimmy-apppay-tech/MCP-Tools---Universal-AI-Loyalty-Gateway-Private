@@ -537,3 +537,153 @@ def render_member_qr_badge(
     img.convert("RGB").save(output, format="PNG", quality=95)
     output.seek(0)
     return output
+
+
+def render_voucher_ticket_card(
+    brand_name: str = "Oasis",
+    member_name: str = "Member",
+    member_id: str = "",
+    voucher_title: str = "CASH VOUCHER",
+    voucher_value: str = "RM 1.00",
+    voucher_code: str = "VOUCHER",
+    expires_at: str = "LIMITED TIME",
+    target_h: int = 320
+) -> io.BytesIO:
+    """
+    Renders an authentic, scannable Voucher Ticket Stub (Option 2: 880x320 px, 2.75:1 aspect ratio).
+    Features:
+    - 100% Bebas Neue Typography
+    - Perforated circular notches and vertical dashed tear line
+    - 100% Dynamic CRM Data (Zero hardcoding)
+    - High-contrast, counter-scannable QR code on the tear stub
+    """
+    import qrcode
+
+    S = 2
+    target_w = 880
+    W, H = target_w * S, target_h * S
+    bg_color = (241, 244, 248)
+
+    img = Image.new("RGBA", (W, H), bg_color)
+    draw = ImageDraw.Draw(img)
+
+    pad_x, pad_y = 24 * S, 18 * S
+    card_x1, card_y1 = pad_x, pad_y
+    card_x2, card_y2 = W - pad_x, H - pad_y
+    card_r = 24 * S
+
+    # Soft ambient drop shadow
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    s_draw = ImageDraw.Draw(shadow)
+    s_draw.rounded_rectangle([card_x1, card_y1 + 6 * S, card_x2, card_y2 + 6 * S], radius=card_r, fill=(100, 116, 139, 35))
+    img = Image.alpha_composite(img, shadow)
+    draw = ImageDraw.Draw(img)
+
+    # Clean White Ticket Surface
+    draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=card_r, fill=(255, 255, 255), outline=(230, 235, 242), width=1 * S)
+
+    # Stub divider position (approx 67% from left)
+    stub_x = card_x1 + int((card_x2 - card_x1) * 0.67)
+
+    # Perforated circular notches at top and bottom of divider
+    notch_r = 20 * S
+    draw.ellipse([stub_x - notch_r, card_y1 - notch_r, stub_x + notch_r, card_y1 + notch_r], fill=bg_color)
+    draw.ellipse([stub_x - notch_r, card_y2 - notch_r, stub_x + notch_r, card_y2 + notch_r], fill=bg_color)
+
+    # Vertical dashed line connecting the notches
+    dash_len = 7 * S
+    gap_len = 5 * S
+    dist = (card_y2 - notch_r - 4 * S) - (card_y1 + notch_r + 4 * S)
+    if dist > 0:
+        dashes = int(dist / (dash_len + gap_len))
+        for i in range(dashes):
+            sy = (card_y1 + notch_r + 4 * S) + i * (dash_len + gap_len)
+            ey = sy + dash_len
+            draw.line([(stub_x, sy), (stub_x, ey)], fill=(203, 213, 225), width=2 * S)
+
+    # Typography (Bebas Neue)
+    font_brand = get_bebas_font(20 * S)
+    font_val = get_bebas_font(62 * S)
+    font_title = get_bebas_font(26 * S)
+    font_tag = get_bebas_font(15 * S)
+    font_meta = get_bebas_font(16 * S)
+    font_code = get_bebas_font(24 * S)
+    font_stub_lbl = get_bebas_font(13 * S)
+
+    # ---------------- LEFT MAIN SECTION ----------------
+    left_pad = card_x1 + 32 * S
+
+    # Top Row: Brand Name + Dynamic Member Badge
+    brand_text = (brand_name or "").strip().upper()
+    if brand_text:
+        draw.text((left_pad, card_y1 + 22 * S), brand_text, fill=(100, 116, 139), font=font_brand)
+
+    # Dynamic Member Tag Pill
+    mid_str = f" #{str(member_id).zfill(8)}" if str(member_id).isdigit() else (f" #{member_id}" if member_id else "")
+    m_tag = f"★ {member_name.upper()}{mid_str}"
+    try:
+        mb = font_tag.getbbox(m_tag)
+        mw = mb[2] - mb[0]
+    except Exception:
+        mw = len(m_tag) * 8 * S
+    pill_x2 = stub_x - 26 * S
+    pill_x1 = pill_x2 - mw - 18 * S
+    draw.rounded_rectangle([pill_x1, card_y1 + 20 * S, pill_x2, card_y1 + 44 * S], radius=10 * S, fill=(241, 245, 249))
+    draw.text((pill_x1 + 9 * S, card_y1 + 23 * S), m_tag, fill=(71, 85, 105), font=font_tag)
+
+    # Voucher Value (Hero)
+    val_y = card_y1 + 54 * S
+    draw.text((left_pad, val_y), (voucher_value or "REWARD").upper(), fill=(16, 185, 129), font=font_val)
+
+    # Voucher Title
+    title_y = val_y + 60 * S
+    draw.text((left_pad, title_y), (voucher_title or "VOUCHER").upper(), fill=(15, 23, 42), font=font_title)
+
+    # Bottom Row: Active Pill + Valid Until
+    bot_y = card_y2 - 38 * S
+    draw.rounded_rectangle([left_pad, bot_y - 2 * S, left_pad + 104 * S, bot_y + 22 * S], radius=10 * S, fill=(209, 250, 229))
+    draw.text((left_pad + 12 * S, bot_y + 1 * S), "ACTIVE VOUCHER", fill=(4, 120, 87), font=font_tag)
+
+    draw.text((left_pad + 118 * S, bot_y + 2 * S), f"•  VALID UNTIL: {(expires_at or 'LIMITED TIME').upper()}", fill=(100, 116, 139), font=font_meta)
+
+    # ---------------- RIGHT STUB SECTION ----------------
+    stub_w = card_x2 - stub_x
+    stub_cx = stub_x + stub_w // 2
+
+    # Scannable QR Code
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=6, border=1)
+    qr.add_data(voucher_code or "VOUCHER")
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGBA")
+    qr_sz = 120 * S
+    qr_img = qr_img.resize((qr_sz, qr_sz), Image.Resampling.NEAREST)
+    qr_y = card_y1 + 26 * S
+    img.paste(qr_img, (stub_cx - qr_sz // 2, qr_y))
+
+    # Voucher Code Text
+    code_y = qr_y + qr_sz + 8 * S
+    code_text = (voucher_code or "VOUCHER").upper()
+    try:
+        cb = font_code.getbbox(code_text)
+        cw = cb[2] - cb[0]
+    except Exception:
+        cw = len(code_text) * 11 * S
+    draw.text((stub_cx - cw // 2, code_y), code_text, fill=(15, 23, 42), font=font_code)
+
+    # Scan Hint Label
+    hint_y = code_y + 28 * S
+    hint_text = "SCAN AT COUNTER"
+    try:
+        hb = font_stub_lbl.getbbox(hint_text)
+        hw = hb[2] - hb[0]
+    except Exception:
+        hw = len(hint_text) * 7 * S
+    draw.text((stub_cx - hw // 2, hint_y), hint_text, fill=(148, 163, 184), font=font_stub_lbl)
+
+    # Downsample with Lanczos for crisp, smooth edges
+    final = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+    output = io.BytesIO()
+    final.convert("RGB").save(output, format="PNG", quality=95)
+    output.seek(0)
+    return output
