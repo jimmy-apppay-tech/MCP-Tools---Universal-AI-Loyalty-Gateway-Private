@@ -118,8 +118,14 @@ async def get_visual_stamp_card(user_id: str):
     brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name", "Loyalty")
     primary_color = driver.get_setting("brand_color_primary", "#064e3b")
     accent_color = driver.get_setting("brand_color_accent", "#f59e0b")
-    reward_text = driver.get_setting("stamp_reward_text", "COLLECT 10 STAMPS FOR A SPECIAL GIFT")
+    reward_text = driver.get_setting("stamp_reward_text", "FREE STAMPS")
     target_stamps = int(driver.get_setting("stamp_target_count", 10))
+    tier_name = profile_data.get("tier_name") or profile_data.get("tier") or "VIP Member"
+
+    if gen_stamps:
+        first_s = gen_stamps[0]
+        if isinstance(first_s, dict) and first_s.get("title"):
+            reward_text = first_s["title"]
 
     img_buffer = render_stamp_card(
         brand_name=brand_name,
@@ -131,7 +137,8 @@ async def get_visual_stamp_card(user_id: str):
         primary_color_hex=primary_color,
         accent_color_hex=accent_color,
         card_bg_hex="#FFFFFF",
-        stamp_img_data=stamp_img_data
+        stamp_img_data=stamp_img_data,
+        tier_name=tier_name
     )
 
     return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
