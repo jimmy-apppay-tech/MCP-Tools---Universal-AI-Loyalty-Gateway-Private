@@ -89,113 +89,255 @@ def render_stamp_card(
     member_id: str = "",
     current_stamps: int = 0,
     target_stamps: int = 10,
-    reward_text: str = "BUY 10, GET 1 FREE",
+    reward_text: str = "REWARD GIFT",
     primary_color_hex: str = "#064e3b",
     accent_color_hex: str = "#f59e0b",
     card_bg_hex: str = "#FFFFFF",
     stamp_img_data: Optional[bytes] = None
 ) -> io.BytesIO:
     """
-    Renders a clean, high-contrast white-background loyalty stamp card.
-    Fixed round shape stamp photos dynamically fetched from CRM.
+    Adaptive Dual-Mode Loyalty Stamp Card:
+    - Target <= 10: Dynamic Centered Punch Slots matching exact target (e.g. 5, 7, 10 slots).
+    - Target > 10: Luxury Milestone Progress Ring (e.g. 25, 50, 100, 200 stamps) with anti-aliased gauge.
     """
-    width = 820
-    height = 460
+    # ---------------------------------------------------------
+    # Mode 1: Dynamic Centered Punch Slots (Target <= 10)
+    # ---------------------------------------------------------
+    if target_stamps <= 10:
+        width = 820
+        height = 480
+        img = Image.new("RGBA", (width, height), (241, 244, 248))
+        draw = ImageDraw.Draw(img)
 
-    # 1. White Background Canvas & Theme Palette
-    card_bg = (255, 255, 255)
-    border_color = (226, 232, 240)       # Slate 200 border
-    text_dark = (15, 23, 42)              # Slate 900 primary text
-    text_muted = (100, 116, 139)          # Slate 500 subtext
-    slot_bg = (248, 250, 252)             # Slate 50 empty slot
-    slot_border = (203, 213, 225)         # Slate 300 empty slot border
-    dotted_stitch_color = (148, 163, 184) # Slate 400 dotted outline
+        # Card container
+        card_margin = 20
+        draw.rounded_rectangle(
+            [card_margin, card_margin, width - card_margin, height - card_margin],
+            radius=32, fill=(255, 255, 255), outline=(226, 232, 240), width=2
+        )
 
-    # Crisp white card canvas
-    img = Image.new("RGBA", (width, height), (255, 255, 255, 255))
-    draw = ImageDraw.Draw(img)
+        font_brand = get_font(28, bold=True)
+        font_sub = get_font(15, bold=True)
+        font_num = get_font(18, bold=True)
+        font_footer = get_font(16, bold=True)
+        font_tag = get_font(14, bold=True)
 
-    # 2. Outer Rounded Card Body with subtle slate border
-    corner_radius = 28
-    draw.rounded_rectangle([0, 0, width - 1, height - 1], radius=corner_radius, fill=card_bg, outline=border_color, width=2)
+        # Header
+        draw.text((55, 48), (brand_name or "LOYALTY").upper(), fill=(15, 23, 42), font=font_brand)
+        draw.text((55, 88), f"COLLECT {target_stamps} STAMPS", fill=(100, 116, 139), font=font_sub)
 
-    # 3. Typography
-    font_brand = get_font(32, bold=True)
-    font_sub = get_font(18, bold=True)
-    font_footer = get_font(18, bold=True)
-    font_num = get_font(18, bold=True)
-
-    # Header: Brand & LOYALTY STAMP CARD
-    draw.text((45, 36), brand_name.upper(), fill=text_dark, font=font_brand)
-    draw.text((45, 76), "LOYALTY STAMP CARD", fill=text_muted, font=font_sub)
-
-    # 4. Stamp Grid Layout (5 items x 2 rows)
-    cols = 5
-    rows = math.ceil(target_stamps / cols)
-    
-    grid_start_x = 95
-    grid_start_y = 175
-    spacing_x = 158
-    spacing_y = 125
-    radius = 48
-    diam = int(radius * 1.84) # 88px fixed circular badge
-
-    stamp_icon: Optional[Image.Image] = None
-    if stamp_img_data:
+        # Member Tag top right
+        id_display = f" (#{member_id})" if member_id else ""
+        m_tag = f"★ {member_name}{id_display}"
         try:
-            stamp_icon = create_circular_icon(stamp_img_data, diam)
+            t_box = font_tag.getbbox(m_tag)
+            t_w = t_box[2] - t_box[0]
         except Exception:
-            stamp_icon = None
+            t_w = len(m_tag) * 8
+        draw.rounded_rectangle([width - 55 - t_w - 24, 52, width - 55, 84], radius=16, fill=(241, 245, 249))
+        draw.text((width - 55 - t_w - 12, 58), m_tag, fill=(71, 85, 105), font=font_tag)
 
-    current = max(0, min(current_stamps, target_stamps))
+        # Grid Calculation
+        current = max(0, min(current_stamps, target_stamps))
+        radius = 42
+        diam = int(radius * 1.84)
+        stamp_icon = None
+        if stamp_img_data:
+            try:
+                stamp_icon = create_circular_icon(stamp_img_data, diam)
+            except Exception:
+                pass
 
-    for i in range(target_stamps):
-        r_idx = i // cols
-        c_idx = i % cols
-        cx = grid_start_x + (c_idx * spacing_x)
-        cy = grid_start_y + (r_idx * spacing_y)
-
-        if i < current:
-            if stamp_icon:
-                # Fixed circular photo from stamp reward
-                icon_w, icon_h = stamp_icon.size
-                img.paste(stamp_icon, (int(cx - icon_w // 2), int(cy - icon_h // 2)), stamp_icon)
-                
-                # Active verified check badge on bottom right of the stamp
-                badge_r = 12
-                bx = cx + radius * 0.55
-                by = cy + radius * 0.55
-                draw.ellipse([bx - badge_r, by - badge_r, bx + badge_r, by + badge_r], fill=(16, 185, 129), outline=(255, 255, 255), width=2)
-                draw.line([bx - 5, by, bx - 2, by + 4, bx + 5, by - 4], fill=(255, 255, 255), width=2)
-            else:
-                # Cheerful fallback happy stamp if image is loading/offline
-                draw_happy_stamp(draw, cx, cy, radius, hex_to_rgb(accent_color_hex), card_bg)
+        if target_stamps <= 5:
+            rows = [list(range(target_stamps))]
+            row_y_list = [225]
         else:
-            # Clean Open Slot: Soft Slate Circle + Dotted Stitching + Step Number
-            draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=slot_bg, outline=slot_border, width=1)
-            draw_dotted_circle(draw, cx, cy, radius - 2, dotted_stitch_color, dots=20, dot_radius=1.6)
-            
-            num_str = str(i + 1)
-            draw.text((cx - 5, cy - 10), num_str, fill=dotted_stitch_color, font=font_num)
+            r1_count = math.ceil(target_stamps / 2)
+            rows = [
+                list(range(0, r1_count)),
+                list(range(r1_count, target_stamps))
+            ]
+            row_y_list = [170, 275]
 
-    # 5. Footer: Reward Text on Left, Member Name on Right
-    footer_y = height - 52
-    draw.text((45, footer_y), reward_text.upper(), fill=text_dark, font=font_footer)
+        for r_idx, items in enumerate(rows):
+            cy = row_y_list[r_idx]
+            n_items = len(items)
+            spacing_x = 130
+            row_total_w = (n_items - 1) * spacing_x
+            start_x = (width - row_total_w) // 2
 
-    name_str = member_name.upper()
-    try:
-        bbox = draw.textbbox((0, 0), name_str, font=font_footer)
-        text_w = bbox[2] - bbox[0]
-    except Exception:
-        text_w = len(name_str) * 11
-    draw.text((width - 45 - text_w, footer_y), name_str, fill=text_dark, font=font_footer)
+            for c_idx, slot_num in enumerate(items):
+                cx = start_x + (c_idx * spacing_x)
+                if slot_num < current:
+                    if stamp_icon:
+                        iw, ih = stamp_icon.size
+                        img.paste(stamp_icon, (int(cx - iw // 2), int(cy - ih // 2)), stamp_icon)
+                        badge_r = 11
+                        bx, by = cx + radius * 0.55, cy + radius * 0.55
+                        draw.ellipse([bx - badge_r, by - badge_r, bx + badge_r, by + badge_r], fill=(16, 185, 129), outline=(255, 255, 255), width=2)
+                        draw.line([bx - 4, by, bx - 1, by + 4, bx + 5, by - 3], fill=(255, 255, 255), width=2)
+                    else:
+                        draw_happy_stamp(draw, cx, cy, radius, hex_to_rgb(accent_color_hex), (255, 255, 255))
+                else:
+                    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=(248, 250, 252), outline=(203, 213, 225), width=1)
+                    draw_dotted_circle(draw, cx, cy, radius - 2, (148, 163, 184), dots=20, dot_radius=1.5)
+                    num_text = str(slot_num + 1)
+                    try:
+                        n_box = font_num.getbbox(num_text)
+                        n_w = n_box[2] - n_box[0]
+                        n_h = n_box[3] - n_box[1]
+                    except Exception:
+                        n_w, n_h = 10, 14
+                    draw.text((cx - n_w // 2, cy - n_h // 2), num_text, fill=(148, 163, 184), font=font_num)
 
-    # Save as PNG BytesIO
-    output = io.BytesIO()
-    img.save(output, format="PNG", quality=95)
-    output.seek(0)
-    return output
+        # Footer
+        footer_y = height - 75
+        draw.line([55, footer_y - 15, width - 55, footer_y - 15], fill=(241, 245, 249), width=1)
+        rem = target_stamps - current
+        rem_text = "🎉 Goal Complete!" if rem <= 0 else f"✨ {rem} more stamp{'s' if rem > 1 else ''} to unlock!"
+        draw.text((55, footer_y), f"REWARD: {(reward_text or 'REWARD').upper()}", fill=(15, 23, 42), font=font_footer)
 
+        try:
+            r_box = font_footer.getbbox(rem_text)
+            r_w = r_box[2] - r_box[0]
+        except Exception:
+            r_w = len(rem_text) * 9
+        draw.text((width - 55 - r_w, footer_y), rem_text, fill=(16, 185, 129), font=font_footer)
+
+        output = io.BytesIO()
+        img.save(output, format="PNG", quality=95)
+        output.seek(0)
+        return output
+
+    # ---------------------------------------------------------
+    # Mode 2: Luxury Milestone Progress Ring (Target > 10)
+    # ---------------------------------------------------------
+    else:
+        width = 820
+        height = 520
+        img = Image.new("RGBA", (width, height), (241, 244, 248))
+        draw = ImageDraw.Draw(img)
+
+        card_margin = 20
+        draw.rounded_rectangle(
+            [card_margin, card_margin, width - card_margin, height - card_margin],
+            radius=32, fill=(255, 255, 255), outline=(226, 232, 240), width=2
+        )
+
+        font_brand = get_font(28, bold=True)
+        font_sub = get_font(15, bold=True)
+        font_big_val = get_font(48, bold=True)
+        font_big_lbl = get_font(16, bold=True)
+        font_right_title = get_font(26, bold=True)
+        font_right_sub = get_font(17, bold=False)
+        font_pct = get_font(18, bold=True)
+        font_tag = get_font(14, bold=True)
+
+        # Header
+        draw.text((55, 48), (brand_name or "LOYALTY").upper(), fill=(15, 23, 42), font=font_brand)
+        draw.text((55, 88), "ANNUAL MILESTONE STAMP RALLY", fill=(100, 116, 139), font=font_sub)
+
+        # Member Badge
+        id_display = f" (#{member_id})" if member_id else ""
+        m_tag = f"★ {member_name}{id_display}"
+        try:
+            t_box = font_tag.getbbox(m_tag)
+            t_w = t_box[2] - t_box[0]
+        except Exception:
+            t_w = len(m_tag) * 8
+        draw.rounded_rectangle([width - 55 - t_w - 24, 52, width - 55, 84], radius=16, fill=(241, 245, 249))
+        draw.text((width - 55 - t_w - 12, 58), m_tag, fill=(71, 85, 105), font=font_tag)
+
+        # Anti-aliased high-res progress ring
+        ring_scale = 4
+        rw_high = 260 * ring_scale
+        rh_high = 260 * ring_scale
+        ring_img = Image.new("RGBA", (rw_high, rh_high), (0, 0, 0, 0))
+        r_draw = ImageDraw.Draw(ring_img)
+
+        rcx_h = rw_high // 2
+        rcy_h = rh_high // 2
+        out_r_h = 115 * ring_scale
+        thickness_h = 24 * ring_scale
+        in_r_h = out_r_h - thickness_h
+
+        # Track background
+        r_draw.ellipse([rcx_h - out_r_h, rcy_h - out_r_h, rcx_h + out_r_h, rcy_h + out_r_h], fill=(241, 245, 249))
+        r_draw.ellipse([rcx_h - in_r_h, rcy_h - in_r_h, rcx_h + in_r_h, rcy_h + in_r_h], fill=(0, 0, 0, 0))
+
+        current = max(0, min(current_stamps, target_stamps))
+        pct = (current / target_stamps) if target_stamps > 0 else 0
+        start_angle = -90
+        end_angle = start_angle + (pct * 360)
+
+        # Progress Arc
+        r_draw.pieslice([rcx_h - out_r_h, rcy_h - out_r_h, rcx_h + out_r_h, rcy_h + out_r_h], start=start_angle, end=end_angle, fill=(16, 185, 129))
+        r_draw.ellipse([rcx_h - in_r_h, rcy_h - in_r_h, rcx_h + in_r_h, rcy_h + in_r_h], fill=(0, 0, 0, 0))
+
+        ring_img = ring_img.resize((260, 260), Image.Resampling.LANCZOS)
+        ring_x, ring_y = 70, 150
+        img.paste(ring_img, (ring_x, ring_y), ring_img)
+
+        # Center Text inside ring
+        center_x = ring_x + 130
+        center_y = ring_y + 130
+        val_str = str(current)
+        try:
+            v_box = font_big_val.getbbox(val_str)
+            v_w = v_box[2] - v_box[0]
+        except Exception:
+            v_w = len(val_str) * 26
+        draw.text((center_x - v_w // 2, center_y - 38), val_str, fill=(15, 23, 42), font=font_big_val)
+
+        sub_target = f"OF {target_stamps} STAMPS"
+        try:
+            st_box = font_big_lbl.getbbox(sub_target)
+            st_w = st_box[2] - st_box[0]
+        except Exception:
+            st_w = len(sub_target) * 9
+        draw.text((center_x - st_w // 2, center_y + 18), sub_target, fill=(100, 116, 139), font=font_big_lbl)
+
+        # Right Side Milestone Card
+        right_x = 370
+        card_right_w = 390
+        card_right_h = 240
+        draw.rounded_rectangle([right_x, 160, right_x + card_right_w, 160 + card_right_h], radius=24, fill=(248, 250, 252), outline=(226, 232, 240), width=1)
+
+        pct_str = f"{pct * 100:.1f}% COMPLETE"
+        draw.rounded_rectangle([right_x + 24, 184, right_x + 24 + 160, 218], radius=12, fill=(209, 250, 229))
+        draw.text((right_x + 36, 192), pct_str, fill=(4, 120, 87), font=font_pct)
+
+        draw.text((right_x + 24, 235), (reward_text or "GRAND REWARD").upper(), fill=(15, 23, 42), font=font_right_title)
+
+        rem = target_stamps - current
+        rem_msg = "🎉 Goal Complete!" if rem <= 0 else f"Collect {rem} more stamps to unlock your reward!"
+        draw.text((right_x + 24, 280), rem_msg, fill=(100, 116, 139), font=font_right_sub)
+
+        # Linear progress bar
+        bar_x = right_x + 24
+        bar_y = 330
+        bar_w = card_right_w - 48
+        bar_h = 12
+        draw.rounded_rectangle([bar_x, bar_y, bar_x + bar_w, bar_y + bar_h], radius=6, fill=(226, 232, 240))
+        fill_w = max(12, int(bar_w * pct))
+        draw.rounded_rectangle([bar_x, bar_y, bar_x + fill_w, bar_y + bar_h], radius=6, fill=(16, 185, 129))
+
+        draw.text((bar_x, 355), "0 stamps", fill=(148, 163, 184), font=font_sub)
+        t_label = f"{target_stamps} goal"
+        try:
+            tl_box = font_sub.getbbox(t_label)
+            tl_w = tl_box[2] - tl_box[0]
+        except Exception:
+            tl_w = 50
+        draw.text((bar_x + bar_w - tl_w, 355), t_label, fill=(148, 163, 184), font=font_sub)
+
+        # Footer Instruction
+        draw.text((55, height - 52), "Scan your member QR at the counter with every purchase to earn stamps.", fill=(148, 163, 184), font=font_sub)
+
+        output = io.BytesIO()
+        img.save(output, format="PNG", quality=95)
+        output.seek(0)
+        return output
 
 def render_member_qr_badge(
     brand_name: str = "OASIS LOYALTY",
