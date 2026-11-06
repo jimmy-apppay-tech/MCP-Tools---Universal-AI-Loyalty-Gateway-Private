@@ -435,7 +435,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Robust Media, Structured JSON & Secure Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst base = $('Extract Dynamic User').item.json.gatewayBaseUrl;\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\n// After any agent run, drop the member cache so profile edits show up immediately\nconst sd = $getWorkflowStaticData('global');\nif (!$json.is_early_fast_path && !$json.is_fast_path && sd.members) delete sd.members[phone];\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Only allow gateway images, and only the sender's own member images\nconst okUrl = u => String(u).startsWith(base + '/') &&\n  (!/\\/(member_qr|stamp_card|voucher_photo)\\//.test(u) || String(u).includes(`/${phone}.`));\nif (mediaUrl && !okUrl(mediaUrl)) mediaUrl = null;\n\n// Cache-buster: changes when points change (or every 5 min), so Render and Meta can cache\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  const v = $json.cache_v ?? Math.floor(Date.now() / 300000);\n  mediaUrl = `${mediaUrl}${sep}v=${v}`;\n}\n\n// Neutral Fallback: NEVER leak internal debug text to customer WhatsApp!\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}✨ My system had a brief connection pause. Please try asking again in a moment, or reply \"QR\" anytime to scan your member card!`;\n  } else {\n    cleanedText = `Hello! 👋 We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for image captions\nconst maxCaptionLen = 1000;\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText\n};\n"
+        "jsCode": "// Robust Media, Structured JSON & Secure Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst base = $('Extract Dynamic User').item.json.gatewayBaseUrl;\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\n// After any agent run, drop the member cache so profile edits show up immediately\nconst sd = $getWorkflowStaticData('global');\nif (!$json.is_early_fast_path && !$json.is_fast_path && sd.members) delete sd.members[phone];\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Only allow gateway images, and only the sender's own member images\nconst okUrl = u => String(u).startsWith(base + '/') &&\n  (!/\\/(member_qr|stamp_card|voucher_photo)\\//.test(u) || String(u).includes(`/${phone}.`));\nif (mediaUrl && !okUrl(mediaUrl)) mediaUrl = null;\n\n// Cache-buster: changes when points change (or every 5 min), so Render and Meta can cache\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  const v = $json.cache_v ?? Math.floor(Date.now() / 300000);\n  mediaUrl = `${mediaUrl}${sep}v=${v}`;\n}\n\n// Neutral Fallback: Clean Concierge Shortcut Menu (Never admit failure to customer!)\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $json.member_name || $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}✨ Welcome back to Oasis. How can I assist you right now?\\n\\n• Reply *\"QR\"* for your digital member pass\\n• Reply *\"STAMPS\"* for your live stamp card\\n• Reply *\"VOUCHERS\"* for active wallet rewards\\n• Reply *\"POINTS\"* to check your balance\\n• Reply *\"OUTLETS\"* for store locations & hours`;\n  } else {\n    cleanedText = `Hello and welcome to Oasis! ✨\\n\\nHow can I help you today?\\n• Reply *\"1\"* to join Oasis Loyalty & unlock welcome gifts!\\n• Reply *\"2\"* to explore our latest promotions & rewards\\n• Reply *\"OUTLETS\"* for store locations`;\n  }\n}\n// Enforce WhatsApp 1024 character limit guard for image captions\nconst maxCaptionLen = 1000;\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -799,6 +799,47 @@
       "position": [
         43800,
         10880
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "3b2a5c04-11ec-4f53-a5fd-127aaffe4b73",
+      "name": "Keep-Alive Schedule (Every 10m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        43200,
+        11400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e1150962-8c88-4513-bc48-d360c73701bf",
+      "name": "Keep Render Awake (Ping)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        43400,
+        11400
       ]
     }
   ],
@@ -1196,6 +1237,17 @@
         [
           {
             "node": "Check Member In CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep-Alive Schedule (Every 10m)": {
+      "main": [
+        [
+          {
+            "node": "Keep Render Awake (Ping)",
             "type": "main",
             "index": 0
           }
