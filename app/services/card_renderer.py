@@ -347,9 +347,10 @@ def render_member_qr_badge(
     logo_path: Optional[str] = None
 ) -> io.BytesIO:
     """
-    Renders the modern, minimalist Option B Counter Pass (Google Sans typography,
-    prominent white QR pedestal with centered company emblem, unclipped square
-    finder patterns for 100% hardware scanner accuracy, and cashier metrics shelf).
+    Renders the modern, minimalist Counter Pass powered 100% by Bebas Neue typography:
+    - Prominent white QR pedestal with centered company emblem
+    - Unclipped square finder patterns for 100% hardware scanner accuracy
+    - Bold Bebas Neue cashier metrics shelf
     """
     import qrcode
 
@@ -358,29 +359,26 @@ def render_member_qr_badge(
     img = Image.new("RGBA", (W, H), bg_color)
     draw = ImageDraw.Draw(img)
 
-    # 1. Fonts (Check local template fonts first, then system fallback)
+    # 1. Fonts: 100% Bebas Neue Typography
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    font_dir = os.path.join(base_dir, "templates", "fonts")
-    f_reg = os.path.join(font_dir, "GoogleSans-Regular.ttf")
-    f_med = os.path.join(font_dir, "GoogleSans-Medium.ttf")
-    f_bold = os.path.join(font_dir, "GoogleSans-Bold.ttf")
+    f_bebas = os.path.join(base_dir, "templates", "fonts", "BebasNeue-Regular.ttf")
 
-    if os.path.exists(f_bold):
-        font_brand = ImageFont.truetype(f_bold, 14)
-        font_name = ImageFont.truetype(f_bold, 38)
-        font_tier = ImageFont.truetype(f_bold, 15)
-        font_id = ImageFont.truetype(f_med, 14)
-        font_stat_val = ImageFont.truetype(f_bold, 21)
-        font_stat_lbl = ImageFont.truetype(f_med, 13)
-        font_footer = ImageFont.truetype(f_med, 14)
+    if os.path.exists(f_bebas):
+        font_brand = ImageFont.truetype(f_bebas, 20)
+        font_name = ImageFont.truetype(f_bebas, 52)
+        font_tier = ImageFont.truetype(f_bebas, 18)
+        font_id = ImageFont.truetype(f_bebas, 18)
+        font_stat_val = ImageFont.truetype(f_bebas, 30)
+        font_stat_lbl = ImageFont.truetype(f_bebas, 15)
+        font_footer = ImageFont.truetype(f_bebas, 16)
     else:
-        font_brand = get_font(14, bold=True)
-        font_name = get_font(36, bold=True)
-        font_tier = get_font(15, bold=True)
-        font_id = get_font(14, bold=False)
-        font_stat_val = get_font(21, bold=True)
-        font_stat_lbl = get_font(13, bold=False)
-        font_footer = get_font(14, bold=False)
+        font_brand = get_font(20, bold=True)
+        font_name = get_font(50, bold=True)
+        font_tier = get_font(18, bold=True)
+        font_id = get_font(18, bold=False)
+        font_stat_val = get_font(30, bold=True)
+        font_stat_lbl = get_font(15, bold=False)
+        font_footer = get_font(16, bold=False)
 
     # 2. Header: Brand Text
     brand_text = (brand_name or "OASIS LOYALTY").upper()
@@ -388,20 +386,20 @@ def render_member_qr_badge(
         b_box = font_brand.getbbox(brand_text)
         b_w = b_box[2] - b_box[0]
     except Exception:
-        b_w = len(brand_text) * 9
-    draw.text(((W - b_w) // 2, 60), brand_text, fill=(100, 116, 139), font=font_brand)
+        b_w = len(brand_text) * 10
+    draw.text(((W - b_w) // 2, 50), brand_text, fill=(100, 116, 139), font=font_brand)
 
-    # Member Name
-    m_name = member_name or "Valued Member"
+    # Member Name (Impactful Bebas Neue)
+    m_name = (member_name or "Valued Member").upper()
     try:
         n_box = font_name.getbbox(m_name)
         n_w = n_box[2] - n_box[0]
     except Exception:
-        n_w = len(m_name) * 20
-    draw.text(((W - n_w) // 2, 85), m_name, fill=(15, 23, 42), font=font_name)
+        n_w = len(m_name) * 24
+    draw.text(((W - n_w) // 2, 75), m_name, fill=(15, 23, 42), font=font_name)
 
     # Tier badge + ID
-    t_text = f"★ {tier_name or 'VIP Member'}"
+    t_text = f"★ {(tier_name or 'VIP MEMBER').upper()}"
     id_str = str(member_id)
     id_text = f"#{id_str.zfill(8) if id_str.isdigit() else id_str}"
     try:
@@ -411,20 +409,20 @@ def render_member_qr_badge(
         id_w = id_box[2] - id_box[0]
     except Exception:
         t_w = len(t_text) * 9
-        id_w = len(id_text) * 8
+        id_w = len(id_text) * 9
 
-    badge_pad_x = 14
-    badge_pad_y = 5
+    badge_pad_x = 16
+    badge_pad_y = 4
     pill_w = t_w + (badge_pad_x * 2)
     pill_h = 28
     gap = 12
     total_w = pill_w + gap + id_w
     start_x = (W - total_w) // 2
-    pill_y = 140
+    pill_y = 142
 
     draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(254, 243, 199), outline=(245, 158, 11), width=1)
-    draw.text((start_x + badge_pad_x, pill_y + badge_pad_y - 1), t_text, fill=(180, 83, 9), font=font_tier)
-    draw.text((start_x + pill_w + gap, pill_y + badge_pad_y), id_text, fill=(148, 163, 184), font=font_id)
+    draw.text((start_x + badge_pad_x, pill_y + badge_pad_y), t_text, fill=(180, 83, 9), font=font_tier)
+    draw.text((start_x + pill_w + gap, pill_y + badge_pad_y + 1), id_text, fill=(148, 163, 184), font=font_id)
 
     # 3. White QR Card Container (Shadow + Rounded Surface)
     card_w, card_h = 520, 520
@@ -494,20 +492,20 @@ def render_member_qr_badge(
         w_box = font_stat_val.getbbox(w_val)
         w_w = w_box[2] - w_box[0]
     except Exception:
-        w_w = len(w_val) * 12
-    draw.text((col1_cx - w_w // 2, shelf_y + 24), w_val, fill=(15, 23, 42), font=font_stat_val)
+        w_w = len(w_val) * 14
+    draw.text((col1_cx - w_w // 2, shelf_y + 20), w_val, fill=(15, 23, 42), font=font_stat_val)
 
-    lbl1 = "Wallet Balance"
+    lbl1 = "WALLET BALANCE"
     try:
         lbl1_box = font_stat_lbl.getbbox(lbl1)
         lbl1_w = lbl1_box[2] - lbl1_box[0]
     except Exception:
-        lbl1_w = len(lbl1) * 7
+        lbl1_w = len(lbl1) * 8
     draw.text((col1_cx - lbl1_w // 2, shelf_y + 58), lbl1, fill=(100, 116, 139), font=font_stat_lbl)
 
     # Divider 1
     d1_x = shelf_x + col_w
-    draw.line([d1_x, shelf_y + 30, d1_x, shelf_y + 75], fill=(203, 213, 225), width=2)
+    draw.line([d1_x, shelf_y + 25, d1_x, shelf_y + 80], fill=(203, 213, 225), width=2)
 
     # Col 2: Points & Rebate
     col2_cx = shelf_x + col_w + col_w // 2
@@ -516,53 +514,53 @@ def render_member_qr_badge(
         p_box = font_stat_val.getbbox(p_val)
         p_w = p_box[2] - p_box[0]
     except Exception:
-        p_w = len(p_val) * 12
-    draw.text((col2_cx - p_w // 2, shelf_y + 24), p_val, fill=(15, 23, 42), font=font_stat_val)
+        p_w = len(p_val) * 14
+    draw.text((col2_cx - p_w // 2, shelf_y + 20), p_val, fill=(15, 23, 42), font=font_stat_val)
 
-    lbl2 = f"Rebate {cash_rebate}"
+    lbl2 = f"REBATE {cash_rebate.upper()}"
     try:
         lbl2_box = font_stat_lbl.getbbox(lbl2)
         lbl2_w = lbl2_box[2] - lbl2_box[0]
     except Exception:
-        lbl2_w = len(lbl2) * 7
+        lbl2_w = len(lbl2) * 8
     draw.text((col2_cx - lbl2_w // 2, shelf_y + 58), lbl2, fill=(100, 116, 139), font=font_stat_lbl)
 
     # Divider 2
     d2_x = shelf_x + col_w * 2
-    draw.line([d2_x, shelf_y + 30, d2_x, shelf_y + 75], fill=(203, 213, 225), width=2)
+    draw.line([d2_x, shelf_y + 25, d2_x, shelf_y + 80], fill=(203, 213, 225), width=2)
 
     # Col 3: Active Vouchers
     col3_cx = shelf_x + col_w * 2 + col_w // 2
-    v_val = f"{vouchers_count} Active"
+    v_val = f"{vouchers_count} ACTIVE"
     try:
         v_box = font_stat_val.getbbox(v_val)
         v_w = v_box[2] - v_box[0]
     except Exception:
-        v_w = len(v_val) * 12
-    draw.text((col3_cx - v_w // 2, shelf_y + 24), v_val, fill=(15, 23, 42), font=font_stat_val)
+        v_w = len(v_val) * 14
+    draw.text((col3_cx - v_w // 2, shelf_y + 20), v_val, fill=(15, 23, 42), font=font_stat_val)
 
-    lbl3 = "Voucher Ready"
+    lbl3 = "VOUCHERS READY"
     try:
         lbl3_box = font_stat_lbl.getbbox(lbl3)
         lbl3_w = lbl3_box[2] - lbl3_box[0]
     except Exception:
-        lbl3_w = len(lbl3) * 7
+        lbl3_w = len(lbl3) * 8
     draw.text((col3_cx - lbl3_w // 2, shelf_y + 58), lbl3, fill=(100, 116, 139), font=font_stat_lbl)
 
     # 6. Footer Instruction
-    footer_text = "Scan at counter to earn points & pay with wallet"
+    footer_text = "SCAN AT COUNTER TO EARN POINTS & PAY WITH WALLET"
     try:
         foot_box = font_footer.getbbox(footer_text)
         foot_w = foot_box[2] - foot_box[0]
     except Exception:
-        foot_w = len(footer_text) * 8
+        foot_w = len(footer_text) * 9
     dot_r = 4
     dot_gap = 10
     total_foot = (dot_r * 2) + dot_gap + foot_w
     foot_start = (W - total_foot) // 2
     foot_y = 890
 
-    draw.ellipse([foot_start, foot_y + 5, foot_start + dot_r * 2, foot_y + 5 + dot_r * 2], fill=(16, 185, 129))
+    draw.ellipse([foot_start, foot_y + 4, foot_start + dot_r * 2, foot_y + 4 + dot_r * 2], fill=(16, 185, 129))
     draw.text((foot_start + dot_r * 2 + dot_gap, foot_y), footer_text, fill=(100, 116, 139), font=font_footer)
 
     output = io.BytesIO()
