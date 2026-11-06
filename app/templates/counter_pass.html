@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  /* Local Google Sans Fonts */
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Compact High-Speed Counter Pass: 720px x 1180px */
+  body {
+    width: 720px;
+    height: 1180px;
+    background: #f1f4f8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Google Sans', -apple-system, sans-serif;
+    overflow: hidden;
+  }
+
+  .canvas {
+    position: relative;
+    width: 720px;
+    height: 1180px;
+    background: #f1f4f8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 60px 48px 50px 48px;
+  }
+
+  /* 1. Header: Brand and Member identity */
+  .top-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+
+  .header-brand {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: #64748b;
+    text-transform: uppercase;
+  }
+
+  .member-name {
+    font-size: 38px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.5px;
+    margin-top: 4px;
+  }
+
+  .member-badge-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .tier-tag {
+    font-size: 15px;
+    font-weight: 700;
+    color: #b45309;
+    background: rgba(251, 191, 36, 0.2);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    padding: 4px 14px;
+    border-radius: 999px;
+    letter-spacing: 0.2px;
+  }
+
+  .member-id-tag {
+    font-size: 14px;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: 0.5px;
+  }
+
+  /* 2. THE ONLY WHITE CARD: Large, Scanner-Optimized QR Code Card */
+  .qr-card-container {
+    position: relative;
+    width: 520px;
+    height: 520px;
+    background: #ffffff;
+    border-radius: 48px;
+    box-shadow: 0 25px 60px -15px rgba(100, 116, 139, 0.22),
+                0 6px 20px rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    padding: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 10px 0;
+  }
+
+  .qr-inner-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Unclipped, crisp QR modules for maximum hardware scanner detection */
+  .qr-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 0;
+  }
+
+  /* Circular Center Emblem inside QR */
+  .qr-center-avatar {
+    position: absolute;
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 4px solid #ffffff;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 5;
+  }
+
+  .qr-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+  }
+
+  /* 3. Bottom Metadata Row (3 Core Cashier Numbers: Wallet, Points, Vouchers) */
+  .meta-shelf {
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 22px 10px;
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 26px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 16px rgba(148, 163, 184, 0.08);
+  }
+
+  .meta-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .meta-header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 21px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.3px;
+  }
+
+  .meta-icon {
+    width: 20px;
+    height: 20px;
+    color: #475569;
+    flex-shrink: 0;
+  }
+
+  .meta-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #64748b;
+    text-transform: capitalize;
+  }
+
+  .meta-divider {
+    width: 1.5px;
+    height: 38px;
+    background: #cbd5e1;
+    flex-shrink: 0;
+  }
+
+  /* 4. Bottom Safe Area Instruction */
+  .bottom-brand-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #64748b;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    margin-bottom: 6px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    
+    <!-- Top Header: Brand & Identity -->
+    <div class="top-header">
+      <div class="header-brand">OASIS LOYALTY</div>
+      <div class="member-name">Jimmy Boss</div>
+      <div class="member-badge-row">
+        <span class="tier-tag">★ VIP Member</span>
+        <span class="member-id-tag">#00011431</span>
+      </div>
+    </div>
+
+    <!-- THE ONLY WHITE CARD: Large, Scanner-Optimized QR Code -->
+    <div class="qr-card-container">
+      <div class="qr-inner-wrapper">
+        <img class="qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=470x470&ecc=H&data=https%3A%2F%2Fqrc.tf%2Fr%2Foasis%2F0A2BT5%2F11431%2F100000000002450bc" alt="QR" />
+        <div class="qr-center-avatar">
+          <img class="qr-logo-img" src="company_logo.png" alt="Company Logo" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Metadata Row (3 Cashier Core Stats) -->
+    <div class="meta-shelf">
+      <!-- 1. Stored Wallet Balance -->
+      <div class="meta-item">
+        <div class="meta-header">
+          <!-- Wallet Icon -->
+          <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+            <path d="M16 12h.01"></path>
+            <path d="M2 10h20"></path>
+          </svg>
+          <span>RM 2.00</span>
+        </div>
+        <div class="meta-label">Wallet Balance</div>
+      </div>
+
+      <div class="meta-divider"></div>
+
+      <!-- 2. Points & Rebate -->
+      <div class="meta-item">
+        <div class="meta-header">
+          <!-- Coin / Points Icon -->
+          <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 6v12M8 12h8"></path>
+          </svg>
+          <span>20 PTS</span>
+        </div>
+        <div class="meta-label">Rebate RM 0.20</div>
+      </div>
+
+      <div class="meta-divider"></div>
+
+      <!-- 3. Active Vouchers -->
+      <div class="meta-item">
+        <div class="meta-header">
+          <!-- Ticket / Voucher Icon -->
+          <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="3"></rect>
+            <circle cx="2" cy="12" r="2" fill="currentColor"></circle>
+            <circle cx="22" cy="12" r="2" fill="currentColor"></circle>
+          </svg>
+          <span>1 Active</span>
+        </div>
+        <div class="meta-label">Voucher Ready</div>
+      </div>
+    </div>
+
+    <!-- Bottom Scan Instruction -->
+    <div class="bottom-brand-tag">
+      <div class="dot"></div>
+      <span>Scan at counter to earn points & pay with wallet</span>
+    </div>
+
+  </div>
+</body>
+</html>

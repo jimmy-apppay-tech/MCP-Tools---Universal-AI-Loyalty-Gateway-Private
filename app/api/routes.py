@@ -160,13 +160,34 @@ async def get_visual_member_qr_badge(user_id: str):
     # 3. Pull brand theming dynamically from tenant settings (Zero hardcoding)
     brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name", "Loyalty")
 
+    # 4. Pull live loyalty metrics (Wallet, Points, Vouchers, Tier)
+    tier_name = profile_data.get("tier_name") or "VIP Member"
+    wallet_balance = float(profile_data.get("balance") or 0.0)
+    points = int(profile_data.get("point_balance") or 0)
+    rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+    rebate = round(float(points) * rebate_ratio, 2)
+    cash_rebate = f"RM {rebate:.2f}"
+
+    active_vouchers_count = 0
+    try:
+        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
+        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
+        active_vouchers_count = len([v for v in raw_v if str(v.get("status") or "").lower() == "active" and str(v.get("type") or "").strip().lower() != "stamp"])
+    except Exception:
+        pass
+
     img_buffer = render_member_qr_badge(
         brand_name=brand_name,
         member_name=member_name,
         member_id=str(actual_uid),
         qr_data=crm_qr,
         header_bg="#FFFFFF",
-        badge_bg="#F3F4F6"
+        badge_bg="#F3F4F6",
+        tier_name=tier_name,
+        wallet_balance=wallet_balance,
+        points=points,
+        cash_rebate=cash_rebate,
+        vouchers_count=active_vouchers_count
     )
 
     return Response(content=img_buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
@@ -204,6 +225,59 @@ async def get_dynamic_voucher_photo(user_id: str):
         logger.warning(f"Error resolving voucher photo for {user_id}: {e}")
 
     raise HTTPException(status_code=404, detail="No voucher photo uploaded in CRM.")
+
+# ------------------------------------------------------------------------------
+# Google Wallet Save Link & Direct Pass Generator
+# ------------------------------------------------------------------------------
+@router.get("/api/wallet/google/{user_id}")
+async def get_google_wallet_pass(user_id: str, redirect: bool = False):
+    from fastapi.responses import RedirectResponse
+    from app.services.google_wallet import google_wallet_service
+
+    driver = tenant_manager.get_driver()
+    actual_uid = await resolve_user_id(user_id) or user_id
+
+    profile_data = {}
+    try:
+        profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
+    except Exception as e:
+        logger.warning(f"Could not load member profile for Google Wallet: {e}")
+
+    fullname = profile_data.get("fullname") or "Valued Member"
+    ref_code = profile_data.get("referral_code") or "MEMBER"
+    crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+    
+    # Points & balance
+    points = int(profile_data.get("point_balance") or 0)
+    wallet_balance = float(profile_data.get("balance") or 0.0)
+    tier_name = profile_data.get("tier_name") or "VIP Member"
+
+    # Vouchers count
+    active_vouchers_count = 0
+    try:
+        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
+        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
+        active_vouchers_count = len([v for v in raw_v if str(v.get("status") or "").lower() == "active" and str(v.get("type") or "").strip().lower() != "stamp"])
+    except Exception:
+        pass
+
+    brand_name = driver.get_setting("brand_name") or "Oasis Loyalty"
+
+    result = google_wallet_service.create_save_url(
+        user_id=str(actual_uid),
+        fullname=fullname,
+        crm_qr_token=crm_qr,
+        points=points,
+        wallet_balance=wallet_balance,
+        tier_name=tier_name,
+        vouchers_count=active_vouchers_count,
+        brand_name=brand_name
+    )
+
+    if redirect and result.get("configured") and result.get("save_url"):
+        return RedirectResponse(url=result["save_url"], status_code=307)
+
+    return result
 
 # ------------------------------------------------------------------------------
 # 1. Official MCP JSON-RPC 2.0 Endpoint

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  /* Local Google Sans Fonts */
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Google Sans';
+    src: url('fonts/GoogleSans-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Full iPhone 19.5:9 Canvas: 720px x 1560px in Minimalist Soft Grey */
+  body {
+    width: 720px;
+    height: 1560px;
+    background: #eef1f6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Google Sans', -apple-system, sans-serif;
+    overflow: hidden;
+  }
+
+  .canvas {
+    position: relative;
+    width: 720px;
+    height: 1560px;
+    background: radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.9) 0%, rgba(238, 242, 246, 0.6) 50%, #e2e8f0 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    /* Generous top & bottom space as requested */
+    padding: 120px 45px 110px 45px;
+  }
+
+  /* Top Minimal Pill */
+  .top-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 16px rgba(148, 163, 184, 0.15);
+    font-size: 13px;
+    color: #475569;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+  }
+
+  .top-tag-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+  }
+
+  /* Main Soft Grey-White Card (Matching Reference Image) */
+  .grey-white-card {
+    position: relative;
+    width: 100%;
+    max-width: 630px;
+    height: 1140px;
+    border-radius: 46px;
+    /* Soft frosted white-to-pale-grey gradient with faint bottom icy tint */
+    background: linear-gradient(175deg, #ffffff 0%, #fbfcfd 45%, #f1f5f9 85%, #e9eff6 100%);
+    border: 2px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 30px 60px -15px rgba(100, 116, 139, 0.22),
+                0 10px 25px -5px rgba(148, 163, 184, 0.12),
+                inset 0 2px 4px rgba(255, 255, 255, 1),
+                inset 0 -2px 4px rgba(203, 213, 225, 0.2);
+    padding: 44px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  /* Top Row: Avatar & Share Icon */
+  .card-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .avatar-container {
+    position: relative;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+    padding: 3px;
+    box-shadow: 0 6px 18px rgba(148, 163, 184, 0.25);
+  }
+
+  .avatar-img-box {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    font-weight: 700;
+    color: #ffffff;
+    box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.4);
+  }
+
+  .share-icon-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(226, 232, 240, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #334155;
+    box-shadow: 0 4px 12px rgba(148, 163, 184, 0.12);
+  }
+
+  /* Profile Details */
+  .profile-section {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .member-name {
+    font-size: 34px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.5px;
+  }
+
+  .member-subtitle {
+    font-size: 17px;
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  /* Tag Pills (Figma, UX Design style) */
+  .tags-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  .tag-pill {
+    padding: 6px 16px;
+    border-radius: 20px;
+    background: rgba(241, 245, 249, 0.85);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    font-size: 13px;
+    font-weight: 500;
+    color: #475569;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  }
+
+  /* 3-Column Metrics Shelf (Rating / Earned / Rate style) */
+  .metrics-shelf {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    margin: 24px 0 16px 0;
+    padding: 16px 10px;
+    background: rgba(255, 255, 255, 0.55);
+    border-radius: 24px;
+    border: 1px solid rgba(226, 232, 240, 0.6);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  }
+
+  .metric-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .metric-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.3px;
+  }
+
+  .metric-icon-star {
+    font-size: 16px;
+    color: #f59e0b;
+  }
+
+  .metric-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #64748b;
+    margin-top: 3px;
+    text-transform: capitalize;
+  }
+
+  .metric-divider {
+    width: 1px;
+    height: 34px;
+    background: #e2e8f0;
+  }
+
+  /* Centerpiece QR Code Section */
+  .qr-center-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 10px 0;
+  }
+
+  .qr-inner-card {
+    width: 260px;
+    height: 260px;
+    border-radius: 32px;
+    background: #ffffff;
+    padding: 18px;
+    border: 1.5px solid rgba(226, 232, 240, 0.85);
+    box-shadow: 0 12px 30px -5px rgba(148, 163, 184, 0.22),
+                inset 0 1px 2px rgba(255, 255, 255, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .qr-inner-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .qr-instruction {
+    font-size: 13px;
+    color: #64748b;
+    font-weight: 500;
+    margin-top: 12px;
+  }
+
+  /* Bottom Action Row (Matching 'Get in touch' + Round Bookmark Button) */
+  .action-row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-top: 10px;
+  }
+
+  .btn-main-action {
+    flex: 1;
+    height: 68px;
+    border-radius: 34px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 249, 0.85) 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 10px 24px -5px rgba(148, 163, 184, 0.3),
+                inset 0 2px 3px rgba(255, 255, 255, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.2px;
+  }
+
+  .btn-round-action {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 10px 24px -5px rgba(148, 163, 184, 0.25),
+                inset 0 2px 3px rgba(255, 255, 255, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #0f172a;
+  }
+
+  /* Bottom Legend in Canvas Safe Area */
+  .canvas-footer {
+    font-size: 13px;
+    color: #94a3b8;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <!-- Top Space Safe Indicator -->
+    <div class="top-tag">
+      <div class="top-tag-dot"></div>
+      <span>OASIS DIGITAL MEMBER PASS</span>
+    </div>
+
+    <!-- Main Neumorphic Grey-White Card -->
+    <div class="grey-white-card">
+      
+      <!-- Top Row: Avatar & Share Icon -->
+      <div class="card-top-row">
+        <div class="avatar-container">
+          <div class="avatar-img-box">J</div>
+        </div>
+        <div class="share-icon-btn">
+          <!-- iOS style share icon -->
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+            <polyline points="16 6 12 2 8 6"></polyline>
+            <line x1="12" y1="2" x2="12" y2="15"></line>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Profile Section: Chloe Harrison style -->
+      <div class="profile-section">
+        <div class="member-name">Jimmy Boss</div>
+        <div class="member-subtitle">VIP Club Member</div>
+        
+        <!-- Tags: Figma / UX Design style -->
+        <div class="tags-row">
+          <div class="tag-pill">ID: #11431</div>
+          <div class="tag-pill">+60 11-3051 6004</div>
+          <div class="tag-pill">Johor</div>
+        </div>
+      </div>
+
+      <!-- 3-Column Metrics Shelf (Rating / Earned / Rate style) -->
+      <div class="metrics-shelf">
+        <div class="metric-item">
+          <div class="metric-top">
+            <span class="metric-icon-star">★</span>
+            <span>4.9</span>
+          </div>
+          <div class="metric-label">Member Tier</div>
+        </div>
+
+        <div class="metric-divider"></div>
+
+        <div class="metric-item">
+          <div class="metric-top">20 PTS</div>
+          <div class="metric-label">Points (RM 0.20)</div>
+        </div>
+
+        <div class="metric-divider"></div>
+
+        <div class="metric-item">
+          <div class="metric-top">1 VCH</div>
+          <div class="metric-label">Active Voucher</div>
+        </div>
+      </div>
+
+      <!-- Centerpiece QR Code -->
+      <div class="qr-center-box">
+        <div class="qr-inner-card">
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=OASIS-MEMBER-601130516004" alt="QR" />
+        </div>
+        <div class="qr-instruction">Scan at counter to earn points & redeem</div>
+      </div>
+
+      <!-- Bottom Action Row ('Get in touch' + Bookmark round button) -->
+      <div class="action-row">
+        <div class="btn-main-action">Oasis Member Pass</div>
+        <div class="btn-round-action">
+          <!-- Bookmark / Ribbon Icon from reference image -->
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Canvas Safe Area -->
+    <div class="canvas-footer">
+      <span>Official Oasis Loyalty System • Real-Time Card</span>
+    </div>
+  </div>
+</body>
+</html>

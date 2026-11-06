@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
 
+    # Google Wallet Configuration
+    GOOGLE_WALLET_ISSUER_ID: str = ""
+    GOOGLE_WALLET_SERVICE_ACCOUNT_FILE: str = "google_wallet_service_account.json"
+    GOOGLE_WALLET_SERVICE_ACCOUNT_JSON: str = ""
+
     def get_allowed_keys_list(self) -> List[str]:
         return [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]
 
