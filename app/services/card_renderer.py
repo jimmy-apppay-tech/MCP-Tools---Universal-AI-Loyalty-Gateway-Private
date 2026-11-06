@@ -1,8 +1,9 @@
 """
-Universal Loyalty Visual Card Renderer (Alive, Playful WHAMP-Style)
-100% Brand-Neutral and Plug-and-Play:
-- Aspect ratio, bold typography, shaded coin slots, dotted stamp outlines, and playful badges.
-- All colors and brand text are passed dynamically from tenant config.
+Universal Loyalty Visual Card Renderer
+100% Dynamic CRM Data Driven - ZERO Hardcoding
+- Typography: Bebas Neue
+- Full uncropped CRM Photo Containment
+- Dynamically Scaled Stamp Chops (Generous and large when count is low)
 """
 
 import io
@@ -11,7 +12,6 @@ import os
 from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-# Load crisp system fonts if available, otherwise fallback
 def get_font(size: int, bold: bool = False):
     font_names = ["arialbd.ttf" if bold else "arial.ttf", "segoeuib.ttf" if bold else "segoeui.ttf"]
     for name in font_names:
@@ -23,99 +23,71 @@ def get_font(size: int, bold: bool = False):
                 pass
     return ImageFont.load_default()
 
-def hex_to_rgb(hex_code: str, default: Tuple[int, int, int] = (6, 78, 59)) -> Tuple[int, int, int]:
-    hex_code = str(hex_code).lstrip("#")
-    if len(hex_code) == 6:
+def get_bebas_font(size: int):
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    f_bebas = os.path.join(base_dir, "templates", "fonts", "BebasNeue-Regular.ttf")
+    if os.path.exists(f_bebas):
         try:
-            return tuple(int(hex_code[i:i+2], 16) for i in (0, 2, 4))
+            return ImageFont.truetype(f_bebas, size)
         except Exception:
-            return default
-    return default
+            pass
+    # Secondary check in Downloads or system
+    alt_bebas = r"C:\Users\user\Downloads\Bebas_Neue,Geomini,Google_Sans,Space_Grotesk\Bebas_Neue\BebasNeue-Regular.ttf"
+    if os.path.exists(alt_bebas):
+        try:
+            return ImageFont.truetype(alt_bebas, size)
+        except Exception:
+            pass
+    return get_font(size, bold=True)
 
-def draw_dotted_circle(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color: tuple, dots: int = 24, dot_radius: float = 1.8):
-    for i in range(dots):
-        angle = (2 * math.pi / dots) * i
-        x = cx + r * math.cos(angle)
-        y = cy + r * math.sin(angle)
-        draw.ellipse([x - dot_radius, y - dot_radius, x + dot_radius, y + dot_radius], fill=color)
+def draw_thick_tick(draw_ctx: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color=(255, 255, 255), width_factor=0.22):
+    w = max(4, int(r * width_factor))
+    p1 = (cx - r * 0.38, cy - r * 0.02)
+    p2 = (cx - r * 0.08, cy + r * 0.32)
+    p3 = (cx + r * 0.40, cy - r * 0.32)
+    draw_ctx.line([p1, p2, p3], fill=color, width=w, joint="curve")
+    cap_r = w / 2
+    for p in [p1, p2, p3]:
+        draw_ctx.ellipse([p[0] - cap_r, p[1] - cap_r, p[0] + cap_r, p[1] + cap_r], fill=color)
 
-def draw_happy_stamp(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, accent_color: tuple, bg_color: tuple):
-    # Outer bright badge ring (light green / emerald)
-    ring_radius = r
-    draw.ellipse([cx - ring_radius, cy - ring_radius, cx + ring_radius, cy + ring_radius], fill=(16, 185, 129))
-    
-    # Outer dotted stitch
-    draw_dotted_circle(draw, cx, cy, ring_radius - 2, (254, 240, 138), dots=24, dot_radius=1.5)
-
-    # Inner bright yellow coin
-    coin_radius = r * 0.78
-    draw.ellipse([cx - coin_radius, cy - coin_radius, cx + coin_radius, cy + coin_radius], fill=(250, 204, 21), outline=(234, 179, 8), width=2)
-
-    # Playful curved happy closed eyes
-    eye_offset_x = coin_radius * 0.35
-    eye_y = cy - coin_radius * 0.15
-    eye_size = coin_radius * 0.22
-    eye_color = (180, 83, 9)
-    
-    draw.arc([cx - eye_offset_x - eye_size, eye_y - eye_size, cx - eye_offset_x + eye_size, eye_y + eye_size], start=200, end=340, fill=eye_color, width=3)
-    draw.arc([cx + eye_offset_x - eye_size, eye_y - eye_size, cx + eye_offset_x + eye_size, eye_y + eye_size], start=200, end=340, fill=eye_color, width=3)
-
-    # Big cheerful open smile
-    mouth_w = coin_radius * 0.55
-    mouth_h = coin_radius * 0.38
-    mouth_box = [cx - mouth_w, cy - coin_radius * 0.1, cx + mouth_w, cy + mouth_h]
-    draw.arc(mouth_box, start=20, end=160, fill=eye_color, width=3)
-
-def create_circular_icon(img_data: bytes, diam: int) -> Image.Image:
-    """Cropped and masked fixed circular stamp image."""
-    raw_img = Image.open(io.BytesIO(img_data)).convert("RGBA")
-    fitted = ImageOps.fit(raw_img, (diam, diam), method=Image.Resampling.LANCZOS)
-    
-    mask = Image.new("L", (diam, diam), 0)
-    mask_draw = ImageDraw.Draw(mask)
-    mask_draw.ellipse((0, 0, diam, diam), fill=255)
-    
-    circular = Image.new("RGBA", (diam, diam), (0, 0, 0, 0))
-    circular.paste(fitted, (0, 0), mask)
-    
-    # Outer crisp ring border around the circular photo
-    icon_draw = ImageDraw.Draw(circular)
-    icon_draw.ellipse((0, 0, diam - 1, diam - 1), outline=(16, 185, 129), width=3)
-    return circular
 
 def render_stamp_card(
-    brand_name: str = "OASIS LOYALTY",
-    member_name: str = "Valued Member",
+    brand_name: str = "",
+    member_name: str = "",
     member_id: str = "",
     current_stamps: int = 0,
     target_stamps: int = 10,
-    reward_text: str = "FREE STAMPS",
+    reward_text: str = "",
+    reward_subtitle: str = "",
     primary_color_hex: str = "#064e3b",
     accent_color_hex: str = "#f59e0b",
     card_bg_hex: str = "#FFFFFF",
     stamp_img_data: Optional[bytes] = None,
-    tier_name: str = "VIP Member"
+    tier_name: Optional[str] = None
 ) -> io.BytesIO:
     """
     7:8 Vertical Size Stamp Card with 50:50 Split:
-    - Upper 50%: Bebas Neue Title & Full uncropped CRM Photo (100% visible, no cutoff)
-    - Lower 50%: Description, status pill & dynamic stamp chop grid (thick tick ✔)
+    - 100% Pure Dynamic CRM Content (No fake OASIS LOYALTY or VIP MEMBER)
+    - Larger Bebas Neue typography
+    - Dynamically scaled Stamp Chop Icons (Significantly larger for <= 8 stamps, never cramped)
+    - Full uncropped CRM photo containment
     """
     S = 2
     W = 700 * S
     H = 800 * S
     half_h = H // 2
 
-    # Base canvas
+    # Canvas
     img = Image.new("RGBA", (W, H), (241, 244, 248))
     draw = ImageDraw.Draw(img)
 
-    # Card margins & pedestal
+    # Card margins
     m_x, m_y = 20 * S, 20 * S
     card_x1, card_y1 = m_x, m_y
     card_x2, card_y2 = W - m_x, H - m_y
     card_r = 32 * S
 
+    # Drop shadow
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     s_draw = ImageDraw.Draw(shadow)
     s_draw.rounded_rectangle([card_x1, card_y1 + 8*S, card_x2, card_y2 + 8*S], radius=card_r, fill=(100, 116, 139, 45))
@@ -124,7 +96,7 @@ def render_stamp_card(
 
     draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=card_r, fill=(255, 255, 255), outline=(255, 255, 255), width=1)
 
-    # Upper half tinted background
+    # Upper half background
     upper_bg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     u_draw = ImageDraw.Draw(upper_bg)
     u_draw.rounded_rectangle([card_x1, card_y1, card_x2, half_h], radius=card_r, fill=(248, 250, 252))
@@ -135,57 +107,48 @@ def render_stamp_card(
     # 50:50 Divider line
     draw.line([card_x1, half_h, card_x2, half_h], fill=(226, 232, 240), width=2 * S)
 
-    # Fonts
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    f_bebas = os.path.join(base_dir, "templates", "fonts", "BebasNeue-Regular.ttf")
-    f_bold = os.path.join(base_dir, "templates", "fonts", "GoogleSans-Bold.ttf")
-    f_reg = os.path.join(base_dir, "templates", "fonts", "GoogleSans-Regular.ttf")
-
-    if os.path.exists(f_bebas):
-        font_bebas_title = ImageFont.truetype(f_bebas, 38 * S)
-        font_bebas_sub = ImageFont.truetype(f_bebas, 20 * S)
-    else:
-        font_bebas_title = get_font(38 * S, bold=True)
-        font_bebas_sub = get_font(20 * S, bold=True)
-
-    if os.path.exists(f_bold) and os.path.exists(f_reg):
-        font_brand_sans = ImageFont.truetype(f_bold, 12 * S)
-        font_desc_title = ImageFont.truetype(f_bold, 16 * S)
-        font_desc_body = ImageFont.truetype(f_reg, 13 * S)
-        font_slot_num = ImageFont.truetype(f_bold, 16 * S)
-        font_status_pill = ImageFont.truetype(f_bold, 12 * S)
-        font_footer = ImageFont.truetype(f_reg, 11 * S)
-    else:
-        font_brand_sans = get_font(12 * S, bold=True)
-        font_desc_title = get_font(16 * S, bold=True)
-        font_desc_body = get_font(13 * S, bold=False)
-        font_slot_num = get_font(16 * S, bold=True)
-        font_status_pill = get_font(12 * S, bold=True)
-        font_footer = get_font(11 * S, bold=False)
+    # Fonts: BIGGER Bebas Neue
+    font_brand = get_bebas_font(20 * S)
+    font_title = get_bebas_font(48 * S)
+    font_desc_head = get_bebas_font(24 * S)
+    font_desc_body = get_bebas_font(18 * S)
+    font_status_pill = get_bebas_font(17 * S)
+    font_id_pill = get_bebas_font(15 * S)
+    font_footer = get_bebas_font(15 * S)
 
     # -------------------------------------------------------------
-    # UPPER HALF (Y: card_y1 to half_h) -> Photo + Bebas Neue Title
+    # UPPER HALF (50%): Dynamic Brand, Title & Full Photo
     # -------------------------------------------------------------
     u_pad_x = card_x1 + 24 * S
     u_w = card_x2 - card_x1 - 48 * S
-
     top_y = card_y1 + 18 * S
-    draw.text((u_pad_x, top_y), (brand_name or "OASIS LOYALTY").upper(), fill=(100, 116, 139), font=font_brand_sans)
 
-    m_tag = f"★ {member_name or 'Member'} (#{str(member_id).zfill(8) if str(member_id).isdigit() else member_id})"
+    # Dynamic Brand (Only what CRM provides)
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        draw.text((u_pad_x, top_y), brand_clean, fill=(100, 116, 139), font=font_brand)
+
+    # Dynamic Member Tag (Only show tier if CRM has real tier)
+    m_name_clean = (member_name or "MEMBER").strip().upper()
+    id_clean = f"#{str(member_id).zfill(8) if str(member_id).isdigit() else member_id}" if member_id else ""
+    tier_clean = f" • {tier_name.strip().upper()}" if tier_name and tier_name.strip() and tier_name.strip().lower() not in ["none", "null"] else ""
+    m_tag = f"★ {m_name_clean}{tier_clean} {id_clean}".strip()
+
     try:
-        mb = font_brand_sans.getbbox(m_tag)
+        mb = font_id_pill.getbbox(m_tag)
         mw = mb[2] - mb[0]
     except Exception:
-        mw = len(m_tag) * 7 * S
-    draw.rounded_rectangle([card_x2 - 24 * S - mw - 16 * S, top_y - 2 * S, card_x2 - 24 * S, top_y + 18 * S], radius=10 * S, fill=(241, 245, 249))
-    draw.text((card_x2 - 24 * S - mw - 8 * S, top_y), m_tag, fill=(71, 85, 105), font=font_brand_sans)
+        mw = len(m_tag) * 9 * S
+    draw.rounded_rectangle([card_x2 - 24 * S - mw - 18 * S, top_y - 2 * S, card_x2 - 24 * S, top_y + 22 * S], radius=11 * S, fill=(241, 245, 249))
+    draw.text((card_x2 - 24 * S - mw - 9 * S, top_y + 1 * S), m_tag, fill=(71, 85, 105), font=font_id_pill)
 
-    title_text = f"{(reward_text or 'FREE STAMPS').upper()} LOYALTY CARD"
-    title_y = top_y + 26 * S
-    draw.text((u_pad_x, title_y), title_text, fill=(15, 23, 42), font=font_bebas_title)
+    # Dynamic Title (Exact CRM Title, NO hardcoded words appended)
+    title_clean = (reward_text or "STAMPS").strip().upper()
+    title_y = top_y + 30 * S
+    draw.text((u_pad_x, title_y), title_clean, fill=(15, 23, 42), font=font_title)
 
-    photo_box_top = title_y + 46 * S
+    # Photo Box in Upper Half (Full state, NO CUTOFF!)
+    photo_box_top = title_y + 56 * S
     photo_box_h = half_h - photo_box_top - 16 * S
     photo_box_w = u_w
 
@@ -215,51 +178,67 @@ def render_stamp_card(
         except Exception:
             pass
     else:
-        # Fallback Gift Icon
         draw.text((u_pad_x + photo_box_w // 2 - 20 * S, photo_box_top + photo_box_h // 2 - 20 * S), "🎁", font=get_font(40 * S))
 
     # -------------------------------------------------------------
-    # LOWER HALF (Y: half_h to card_y2) -> Description & Stamp Chops
+    # LOWER HALF (50%): Dynamic Description & Scaled Stamp Chops
     # -------------------------------------------------------------
     l_pad_x = card_x1 + 24 * S
     l_w = card_x2 - card_x1 - 48 * S
 
     desc_y = half_h + 20 * S
-    draw.text((l_pad_x, desc_y), "EVERY PURCHASE BRINGS YOU CLOSER", fill=(100, 116, 139), font=font_bebas_sub)
-    reward_subtitle = f"Collect {target_stamps} stamps and unlock your free gift."
-    draw.text((l_pad_x, desc_y + 24 * S), reward_subtitle, fill=(15, 23, 42), font=font_desc_title)
+    draw.text((l_pad_x, desc_y), "COLLECT STAMPS & UNLOCK REWARDS", fill=(100, 116, 139), font=font_desc_head)
 
+    # Dynamic Subtitle from CRM or dynamic count
+    sub_clean = reward_subtitle.strip().upper() if reward_subtitle and reward_subtitle.strip() else f"COLLECT {target_stamps} STAMPS TO CLAIM {title_clean}"
+    draw.text((l_pad_x, desc_y + 28 * S), sub_clean, fill=(15, 23, 42), font=font_desc_body)
+
+    # Status Pill
     current = max(0, min(current_stamps, target_stamps))
     status_str = f"{current} OF {target_stamps} COLLECTED"
     try:
         sb = font_status_pill.getbbox(status_str)
         sw = sb[2] - sb[0]
     except Exception:
-        sw = len(status_str) * 7 * S
-    pill_x = card_x2 - 24 * S - sw - 20 * S
-    draw.rounded_rectangle([pill_x, desc_y, card_x2 - 24 * S, desc_y + 24 * S], radius=12 * S, fill=(209, 250, 229))
-    draw.text((pill_x + 10 * S, desc_y + 5 * S), status_str, fill=(4, 120, 87), font=font_status_pill)
+        sw = len(status_str) * 9 * S
+    pill_x = card_x2 - 24 * S - sw - 22 * S
+    draw.rounded_rectangle([pill_x, desc_y + 2 * S, card_x2 - 24 * S, desc_y + 30 * S], radius=14 * S, fill=(209, 250, 229))
+    draw.text((pill_x + 11 * S, desc_y + 6 * S), status_str, fill=(4, 120, 87), font=font_status_pill)
 
-    grid_top_y = desc_y + 60 * S
+    # Dynamic Chops Scaling (Bigger if less!)
+    grid_top_y = desc_y + 70 * S
     grid_bottom_y = card_y2 - 50 * S
     avail_grid_h = grid_bottom_y - grid_top_y
 
     target = max(1, min(target_stamps, 15))
-    if target <= 5:
+    if target <= 4:
         n_cols = target
         n_rows = 1
         rows = [list(range(target))]
+        slot_r = 52 * S     # HUGE! 104px diameter
+        row_y_list = [grid_top_y + avail_grid_h // 2]
+    elif target <= 6:
+        n_cols = 3
+        n_rows = 2
+        r1 = math.ceil(target / 2)
+        rows = [list(range(0, r1)), list(range(r1, target))]
+        slot_r = 48 * S     # BIG! 96px diameter
+        row_y_list = [grid_top_y + (avail_grid_h * 0.28), grid_top_y + (avail_grid_h * 0.72)]
     elif target <= 8:
         n_cols = 4
         n_rows = 2
         r1 = math.ceil(target / 2)
         rows = [list(range(0, r1)), list(range(r1, target))]
+        slot_r = 44 * S     # BIG! 88px diameter (never cramped)
+        row_y_list = [grid_top_y + (avail_grid_h * 0.28), grid_top_y + (avail_grid_h * 0.72)]
     elif target <= 10:
         n_cols = 5
         n_rows = 2
         r1 = math.ceil(target / 2)
         rows = [list(range(0, r1)), list(range(r1, target))]
-    else:
+        slot_r = 38 * S     # 76px diameter
+        row_y_list = [grid_top_y + (avail_grid_h * 0.28), grid_top_y + (avail_grid_h * 0.72)]
+    else: # 11 to 15
         n_cols = 5
         n_rows = math.ceil(target / 5)
         rows = []
@@ -267,28 +246,11 @@ def render_stamp_card(
             start_i = r_i * 5
             end_i = min(start_i + 5, target)
             rows.append(list(range(start_i, end_i)))
-
-    if n_rows == 1:
-        slot_r = 38 * S
-        row_y_list = [grid_top_y + avail_grid_h // 2]
-    elif n_rows == 2:
-        slot_r = 32 * S
-        row_gap = avail_grid_h / 2
-        row_y_list = [grid_top_y + (row_gap * 0.45), grid_top_y + (row_gap * 1.45)]
-    else:
-        slot_r = 25 * S
+        slot_r = 28 * S
         row_gap = avail_grid_h / 3
         row_y_list = [grid_top_y + (row_gap * 0.5), grid_top_y + (row_gap * 1.5), grid_top_y + (row_gap * 2.5)]
 
-    def draw_stamp_tick(draw_ctx, cx, cy, r, color=(255, 255, 255), width_factor=0.22):
-        w = max(3, int(r * width_factor))
-        p1 = (cx - r * 0.38, cy - r * 0.02)
-        p2 = (cx - r * 0.08, cy + r * 0.32)
-        p3 = (cx + r * 0.40, cy - r * 0.32)
-        draw_ctx.line([p1, p2, p3], fill=color, width=w, joint="curve")
-        cap_r = w / 2
-        for p in [p1, p2, p3]:
-            draw_ctx.ellipse([p[0] - cap_r, p[1] - cap_r, p[0] + cap_r, p[1] + cap_r], fill=color)
+    font_slot_num = get_bebas_font(int(slot_r * 0.95))
 
     for r_idx, items in enumerate(rows):
         cy = row_y_list[r_idx]
@@ -299,29 +261,31 @@ def render_stamp_card(
         for c_idx, slot_num in enumerate(items):
             cx = start_cx + (c_idx * spacing_x)
             if slot_num < current:
-                # Solid Emerald Circle with Thick White Tick (✔)
+                # Solid Emerald Circle + Thick White Tick (✔)
                 draw.ellipse([cx - slot_r, cy - slot_r, cx + slot_r, cy + slot_r], fill=(16, 185, 129))
                 draw.ellipse([cx - slot_r + 2*S, cy - slot_r + 2*S, cx + slot_r - 2*S, cy + slot_r - 2*S], outline=(209, 250, 229), width=2 * S)
-                draw_stamp_tick(draw, cx, cy, slot_r, color=(255, 255, 255), width_factor=0.22)
+                draw_thick_tick(draw, cx, cy, slot_r, color=(255, 255, 255), width_factor=0.22)
             else:
+                # Big clean dotted unchopped slot
                 draw.ellipse([cx - slot_r, cy - slot_r, cx + slot_r, cy + slot_r], fill=(248, 250, 252), outline=(203, 213, 225), width=2 * S)
-                dots = 16
+                dots = 20
                 for i in range(dots):
                     angle = (2 * math.pi / dots) * i
-                    dx = cx + (slot_r - 4 * S) * math.cos(angle)
-                    dy = cy + (slot_r - 4 * S) * math.sin(angle)
-                    draw.ellipse([dx - 1.2*S, dy - 1.2*S, dx + 1.2*S, dy + 1.2*S], fill=(148, 163, 184))
+                    dx = cx + (slot_r - 5 * S) * math.cos(angle)
+                    dy = cy + (slot_r - 5 * S) * math.sin(angle)
+                    draw.ellipse([dx - 1.4*S, dy - 1.4*S, dx + 1.4*S, dy + 1.4*S], fill=(148, 163, 184))
                 
                 num_str = str(slot_num + 1)
                 try:
                     nb = font_slot_num.getbbox(num_str)
                     nw, nh = nb[2] - nb[0], nb[3] - nb[1]
                 except Exception:
-                    nw, nh = 10 * S, 14 * S
-                draw.text((cx - nw // 2, cy - nh // 2 - 1*S), num_str, fill=(148, 163, 184), font=font_slot_num)
+                    nw, nh = 14 * S, 18 * S
+                draw.text((cx - nw // 2, cy - nh // 2 - 2*S), num_str, fill=(148, 163, 184), font=font_slot_num)
 
+    # Footer
     rem = target - current
-    rem_text = "🎉 Goal Complete! Ready to claim reward!" if rem <= 0 else f"✨ {rem} more stamp{'s' if rem > 1 else ''} to unlock reward • Scan member QR at checkout"
+    rem_text = f"✨ {rem} MORE STAMP{'S' if rem > 1 else ''} TO UNLOCK • SCAN AT COUNTER" if rem > 0 else "🎉 GOAL COMPLETED! PRESENT AT COUNTER TO CLAIM"
     footer_y = card_y2 - 28 * S
     draw.text((l_pad_x, footer_y), rem_text, fill=(100, 116, 139), font=font_footer)
 
@@ -333,13 +297,13 @@ def render_stamp_card(
 
 
 def render_member_qr_badge(
-    brand_name: str = "OASIS LOYALTY",
-    member_name: str = "Valued Member",
-    member_id: str = "10001",
-    qr_data: str = "https://qrc.tf/r/default",
+    brand_name: str = "",
+    member_name: str = "Member",
+    member_id: str = "",
+    qr_data: str = "",
     header_bg: str = "#FFFFFF",
     badge_bg: str = "#F3F4F6",
-    tier_name: str = "VIP Member",
+    tier_name: Optional[str] = None,
     wallet_balance: float = 0.0,
     points: int = 0,
     cash_rebate: str = "RM 0.00",
@@ -348,6 +312,7 @@ def render_member_qr_badge(
 ) -> io.BytesIO:
     """
     Renders the modern, minimalist Counter Pass powered 100% by Bebas Neue typography:
+    - 100% Dynamic CRM Content (No hardcoded VIP MEMBER or fake brand)
     - Prominent white QR pedestal with centered company emblem
     - Unclipped square finder patterns for 100% hardware scanner accuracy
     - Bold Bebas Neue cashier metrics shelf
@@ -355,42 +320,30 @@ def render_member_qr_badge(
     import qrcode
 
     W, H = 720, 960
-    bg_color = (241, 244, 248)  # #f1f4f8 soft porcelain grey
+    bg_color = (241, 244, 248)
     img = Image.new("RGBA", (W, H), bg_color)
     draw = ImageDraw.Draw(img)
 
-    # 1. Fonts: 100% Bebas Neue Typography
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    f_bebas = os.path.join(base_dir, "templates", "fonts", "BebasNeue-Regular.ttf")
+    font_brand = get_bebas_font(20)
+    font_name = get_bebas_font(52)
+    font_tier = get_bebas_font(18)
+    font_id = get_bebas_font(18)
+    font_stat_val = get_bebas_font(30)
+    font_stat_lbl = get_bebas_font(15)
+    font_footer = get_bebas_font(16)
 
-    if os.path.exists(f_bebas):
-        font_brand = ImageFont.truetype(f_bebas, 20)
-        font_name = ImageFont.truetype(f_bebas, 52)
-        font_tier = ImageFont.truetype(f_bebas, 18)
-        font_id = ImageFont.truetype(f_bebas, 18)
-        font_stat_val = ImageFont.truetype(f_bebas, 30)
-        font_stat_lbl = ImageFont.truetype(f_bebas, 15)
-        font_footer = ImageFont.truetype(f_bebas, 16)
-    else:
-        font_brand = get_font(20, bold=True)
-        font_name = get_font(50, bold=True)
-        font_tier = get_font(18, bold=True)
-        font_id = get_font(18, bold=False)
-        font_stat_val = get_font(30, bold=True)
-        font_stat_lbl = get_font(15, bold=False)
-        font_footer = get_font(16, bold=False)
+    # 1. Header: Dynamic Brand Text (Only if provided by CRM)
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        try:
+            b_box = font_brand.getbbox(brand_clean)
+            b_w = b_box[2] - b_box[0]
+        except Exception:
+            b_w = len(brand_clean) * 10
+        draw.text(((W - b_w) // 2, 50), brand_clean, fill=(100, 116, 139), font=font_brand)
 
-    # 2. Header: Brand Text
-    brand_text = (brand_name or "OASIS LOYALTY").upper()
-    try:
-        b_box = font_brand.getbbox(brand_text)
-        b_w = b_box[2] - b_box[0]
-    except Exception:
-        b_w = len(brand_text) * 10
-    draw.text(((W - b_w) // 2, 50), brand_text, fill=(100, 116, 139), font=font_brand)
-
-    # Member Name (Impactful Bebas Neue)
-    m_name = (member_name or "Valued Member").upper()
+    # Member Name
+    m_name = (member_name or "MEMBER").strip().upper()
     try:
         n_box = font_name.getbbox(m_name)
         n_w = n_box[2] - n_box[0]
@@ -398,33 +351,49 @@ def render_member_qr_badge(
         n_w = len(m_name) * 24
     draw.text(((W - n_w) // 2, 75), m_name, fill=(15, 23, 42), font=font_name)
 
-    # Tier badge + ID
-    t_text = f"★ {(tier_name or 'VIP MEMBER').upper()}"
+    # Tier badge + ID: Only display tier if CRM actually has a valid tier!
+    has_tier = bool(tier_name and tier_name.strip() and tier_name.strip().lower() not in ["none", "null"])
+    t_text = f"★ {tier_name.strip().upper()}" if has_tier else ""
     id_str = str(member_id)
-    id_text = f"#{id_str.zfill(8) if id_str.isdigit() else id_str}"
-    try:
-        t_box = font_tier.getbbox(t_text)
-        t_w = t_box[2] - t_box[0]
-        id_box = font_id.getbbox(id_text)
-        id_w = id_box[2] - id_box[0]
-    except Exception:
-        t_w = len(t_text) * 9
-        id_w = len(id_text) * 9
+    id_text = f"#{id_str.zfill(8) if id_str.isdigit() else id_str}" if member_id else ""
 
     badge_pad_x = 16
     badge_pad_y = 4
-    pill_w = t_w + (badge_pad_x * 2)
     pill_h = 28
     gap = 12
-    total_w = pill_w + gap + id_w
-    start_x = (W - total_w) // 2
-    pill_y = 142
 
-    draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(254, 243, 199), outline=(245, 158, 11), width=1)
-    draw.text((start_x + badge_pad_x, pill_y + badge_pad_y), t_text, fill=(180, 83, 9), font=font_tier)
-    draw.text((start_x + pill_w + gap, pill_y + badge_pad_y + 1), id_text, fill=(148, 163, 184), font=font_id)
+    if has_tier:
+        try:
+            t_box = font_tier.getbbox(t_text)
+            t_w = t_box[2] - t_box[0]
+            id_box = font_id.getbbox(id_text)
+            id_w = id_box[2] - id_box[0]
+        except Exception:
+            t_w = len(t_text) * 9
+            id_w = len(id_text) * 9
 
-    # 3. White QR Card Container (Shadow + Rounded Surface)
+        pill_w = t_w + (badge_pad_x * 2)
+        total_w = pill_w + gap + id_w
+        start_x = (W - total_w) // 2
+        pill_y = 142
+
+        draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(254, 243, 199), outline=(245, 158, 11), width=1)
+        draw.text((start_x + badge_pad_x, pill_y + badge_pad_y), t_text, fill=(180, 83, 9), font=font_tier)
+        draw.text((start_x + pill_w + gap, pill_y + badge_pad_y + 1), id_text, fill=(148, 163, 184), font=font_id)
+    else:
+        # Just display Member ID pill if no tier
+        try:
+            id_box = font_id.getbbox(id_text)
+            id_w = id_box[2] - id_box[0]
+        except Exception:
+            id_w = len(id_text) * 9
+        pill_w = id_w + (badge_pad_x * 2)
+        start_x = (W - pill_w) // 2
+        pill_y = 142
+        draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(241, 245, 249))
+        draw.text((start_x + badge_pad_x, pill_y + badge_pad_y + 1), id_text, fill=(100, 116, 139), font=font_id)
+
+    # 2. White QR Card Container (Shadow + Rounded Surface)
     card_w, card_h = 520, 520
     card_x = (W - card_w) // 2
     card_y = 195
@@ -437,14 +406,14 @@ def render_member_qr_badge(
 
     draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=48, fill=(255, 255, 255), outline=(255, 255, 255), width=1)
 
-    # 4. QR Code with Level H error correction (30% redundancy)
+    # 3. QR Code with Level H error correction (30% redundancy)
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
         box_size=10,
         border=2,
     )
-    qr.add_data(qr_data)
+    qr.add_data(qr_data or "https://qrc.tf")
     qr.make(fit=True)
     qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGBA")
 
@@ -454,7 +423,8 @@ def render_member_qr_badge(
     qr_y = card_y + (card_h - qr_size) // 2
     img.paste(qr_matrix, (qr_x, qr_y))
 
-    # Center Brand Emblem
+    # Center Brand Emblem (Company Logo)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     resolved_logo = logo_path or os.path.join(base_dir, "templates", "company_logo.png")
     if os.path.exists(resolved_logo):
         try:
@@ -477,7 +447,7 @@ def render_member_qr_badge(
         except Exception:
             pass
 
-    # 5. Bottom Cashier Metrics Shelf (Wallet, Points, Vouchers)
+    # 4. Bottom Cashier Metrics Shelf (Wallet, Points, Vouchers)
     shelf_w, shelf_h = 520, 105
     shelf_x = (W - shelf_w) // 2
     shelf_y = 750
@@ -547,7 +517,7 @@ def render_member_qr_badge(
         lbl3_w = len(lbl3) * 8
     draw.text((col3_cx - lbl3_w // 2, shelf_y + 58), lbl3, fill=(100, 116, 139), font=font_stat_lbl)
 
-    # 6. Footer Instruction
+    # 5. Footer Instruction
     footer_text = "SCAN AT COUNTER TO EARN POINTS & PAY WITH WALLET"
     try:
         foot_box = font_footer.getbbox(footer_text)

@@ -73,59 +73,53 @@ async def get_visual_stamp_card(user_id: str):
     # 2. Fetch live stamp progress and photo from CRM (strictly dynamic)
     current_stamps = 0
     stamp_img_data = None
+    gen_stamps = []
+
+    # Query active stamp campaign from CRM for title, subtitle, and reward image
+    try:
+        gen_res = await driver.call_endpoint("stamp_card", query_params={"status": "available"})
+        gen_stamps = gen_res.get("rewards", {}).get("data", []) if isinstance(gen_res, dict) else []
+        for s in gen_stamps:
+            if isinstance(s, dict) and s.get("filename"):
+                fn = s["filename"]
+                img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
+                try:
+                    async with httpx.AsyncClient(timeout=6.0) as client:
+                        resp = await client.get(img_url)
+                        if resp.status_code == 200:
+                            stamp_img_data = resp.content
+                            break
+                except Exception:
+                    pass
+    except Exception as e:
+        logger.warning(f"Could not query general stamp campaign: {e}")
+
     try:
         stamps_res = await driver.call_and_map("stamp_card", query_params={"user_id": actual_uid, "status": "available"})
         raw_stamps = stamps_res.get("stamps", []) if isinstance(stamps_res, dict) else []
         if isinstance(raw_stamps, list):
             current_stamps = len(raw_stamps)
-            # Fetch photo from first available stamp
-            for s in raw_stamps:
-                if isinstance(s, dict) and s.get("filename"):
-                    fn = s["filename"]
-                    img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
-                    try:
-                        async with httpx.AsyncClient(timeout=6.0) as client:
-                            resp = await client.get(img_url)
-                            if resp.status_code == 200:
-                                stamp_img_data = resp.content
-                                break
-                    except Exception as img_err:
-                        logger.warning(f"Failed to fetch stamp image {img_url}: {img_err}")
     except Exception as e:
         logger.warning(f"Could not query stamp counts: {e}")
 
-    # Fallback to general stamp reward photo if member has 0 stamps yet
-    if not stamp_img_data:
-        try:
-            gen_res = await driver.call_endpoint("stamp_card", query_params={"status": "available"})
-            gen_stamps = gen_res.get("rewards", {}).get("data", []) if isinstance(gen_res, dict) else []
-            for s in gen_stamps:
-                if isinstance(s, dict) and s.get("filename"):
-                    fn = s["filename"]
-                    img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
-                    try:
-                        async with httpx.AsyncClient(timeout=6.0) as client:
-                            resp = await client.get(img_url)
-                            if resp.status_code == 200:
-                                stamp_img_data = resp.content
-                                break
-                    except Exception:
-                        pass
-        except Exception as e:
-            logger.warning(f"Could not query general stamp image: {e}")
-
     # 3. Pull brand theming & reward settings dynamically from tenant settings (Zero hardcoding)
-    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name", "Loyalty")
+    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
     primary_color = driver.get_setting("brand_color_primary", "#064e3b")
     accent_color = driver.get_setting("brand_color_accent", "#f59e0b")
-    reward_text = driver.get_setting("stamp_reward_text", "FREE STAMPS")
-    target_stamps = int(driver.get_setting("stamp_target_count", 10))
-    tier_name = profile_data.get("tier_name") or profile_data.get("tier") or "VIP Member"
+    reward_text = driver.get_setting("stamp_reward_text") or ""
+    reward_subtitle = ""
+    target_stamps = int(driver.get_setting("stamp_target_count", 8))
+    tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
 
     if gen_stamps:
         first_s = gen_stamps[0]
-        if isinstance(first_s, dict) and first_s.get("title"):
-            reward_text = first_s["title"]
+        if isinstance(first_s, dict):
+            if first_s.get("title"):
+                reward_text = first_s["title"]
+            if first_s.get("subtitle"):
+                reward_subtitle = first_s["subtitle"]
+            elif first_s.get("description"):
+                reward_subtitle = first_s["description"]
 
     img_buffer = render_stamp_card(
         brand_name=brand_name,
@@ -134,6 +128,7 @@ async def get_visual_stamp_card(user_id: str):
         current_stamps=current_stamps,
         target_stamps=target_stamps,
         reward_text=reward_text,
+        reward_subtitle=reward_subtitle,
         primary_color_hex=primary_color,
         accent_color_hex=accent_color,
         card_bg_hex="#FFFFFF",
@@ -165,10 +160,10 @@ async def get_visual_member_qr_badge(user_id: str):
     crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
 
     # 3. Pull brand theming dynamically from tenant settings (Zero hardcoding)
-    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name", "Loyalty")
+    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
 
-    # 4. Pull live loyalty metrics (Wallet, Points, Vouchers, Tier)
-    tier_name = profile_data.get("tier_name") or "VIP Member"
+    # 4. Pull live loyalty metrics (Wallet, Points, Vouchers, Tier - NO fake VIP Member)
+    tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
     wallet_balance = float(profile_data.get("balance") or 0.0)
     points = int(profile_data.get("point_balance") or 0)
     rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
