@@ -11,10 +11,10 @@
       "type": "n8n-nodes-base.whatsAppTrigger",
       "typeVersion": 1,
       "position": [
-        1800,
-        280
+        43024,
+        10256
       ],
-      "id": "whats-app-trigger",
+      "id": "ad083723-3dc1-4e20-a749-658954e4e18c",
       "name": "WhatsApp Trigger",
       "webhookId": "wa-loyalty-webhook-prod",
       "credentials": {
@@ -60,10 +60,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2020,
-        280
+        43024,
+        10496
       ],
-      "id": "filter-status-receipts",
+      "id": "74835280-df2f-487e-b47e-347db73f4711",
       "name": "Filter Status Receipts"
     },
     {
@@ -73,10 +73,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2240,
-        280
+        43024,
+        10704
       ],
-      "id": "extract-dynamic-user",
+      "id": "bc3f81a7-3e21-42ca-9f3f-cd1cdaea454e",
       "name": "Extract Dynamic User"
     },
     {
@@ -93,16 +93,15 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2460,
-        280
+        43744,
+        10880
       ],
-      "id": "check-member-in-crm",
+      "id": "54c33f3a-bf92-4bec-ab99-1b2b50a02efb",
       "name": "Check Member In CRM",
       "continueOnFail": true
     },
     {
       "parameters": {
-        "mode": "rules",
         "rules": {
           "values": [
             {
@@ -115,7 +114,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $json.status }}",
+                    "leftValue": "={{ String($json.status ?? '') }}",
                     "rightValue": "already_registered",
                     "operator": {
                       "type": "string",
@@ -136,7 +135,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $json.status }}",
+                    "leftValue": "={{ String($json.status ?? '') }}",
                     "rightValue": "available",
                     "operator": {
                       "type": "string",
@@ -157,7 +156,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $json.status }}",
+                    "leftValue": "={{ String($json.status ?? '') }}",
                     "rightValue": "already_registered",
                     "operator": {
                       "type": "string",
@@ -165,7 +164,7 @@
                     }
                   },
                   {
-                    "leftValue": "={{ $json.status }}",
+                    "leftValue": "={{ String($json.status ?? '') }}",
                     "rightValue": "available",
                     "operator": {
                       "type": "string",
@@ -183,10 +182,10 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        2680,
-        280
+        44160,
+        10608
       ],
-      "id": "route-guest-or-member",
+      "id": "d0bda28e-0f9a-4b63-be9f-380d0e3a674e",
       "name": "Route: Member or Guest?"
     },
     {
@@ -194,17 +193,17 @@
         "promptType": "define",
         "text": "=Customer Name: {{ $('Check Member In CRM').item.json.member_name || 'Member' }}\nCustomer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\nLive Points: {{ $('Check Member In CRM').item.json.point_balance ?? 0 }}\nCash Rebate Value: {{ $('Check Member In CRM').item.json.cash_rebate_value || 'RM 0.00' }}\nActive Vouchers: {{ $('Check Member In CRM').item.json.vouchers_count ?? 0 }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\nMember Birthday: {{ $('Check Member In CRM').item.json.birthday || 'None' }}\nMember State: {{ $('Check Member In CRM').item.json.state || 'MY-14' }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
         "options": {
-          "maxIterations": 5,
-          "systemMessage": "You are the Oasis Loyalty Concierge on WhatsApp for verified members.\n\n# SPEED & ZERO-TOOL RULES:\n- Greetings & Balance: [Live Points], [Cash Rebate Value], and [Active Vouchers] are already provided in your prompt. Answer simple greetings and balance questions DIRECTLY without calling any tools!\n- Greetings: Warm concierge tone. Greet customer by name based on [Current Time Context].\n- Balance format: \"You have [Live Points] points (worth [Cash Rebate Value]) and [Active Vouchers] active voucher(s)!\"\n\n# TOOLS DISPATCH (MANDATORY FUNCTION CALLS):\n1. OUTLETS: Call `lookup_outlets` for branch locations and maps.\n2. PROMOS / DEALS / FAQ: Call `explore_offers_and_faq` with category 'campaigns' (or 'deals'/'faq').\n3. VOUCHERS: Call `list_available_vouchers`. IMPORTANT: Vouchers and Stamps are completely separate! When presenting active vouchers to a member:\n- If a voucher record has an `image_url` (not null), ALWAYS prefix your response with:\n  [MEDIA_IMAGE: <image_url>]\n  followed by the voucher details:\n  \"Here are your voucher details, [Name]! \ud83c\udf9f\ufe0f\n\n  \u2022 [Voucher Title]\n  \u2022 Code: [Voucher Code]\n  \u2022 Valid until: [Date]\n\n  Just quote this code at the counter to redeem. Anything else I can help with? \ud83d\ude0a\"\n- If `image_url` is null, do NOT include any [MEDIA_IMAGE] tag and reply with text only.\n4. PASS / STAMPS / QR:\n   - For Member QR / pass card, output: [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/member_qr/<phone>.png] followed by the member profile & balance summary (Option B):\n     \"\u2728 Here is your official Oasis Member Pass, [Name]!\n\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\ud83d\udc64 *Member Details:*\n\u2022 Member ID: #[ID]\n\u2022 Tier: [Tier]\n\u2022 Mobile: [Phone]\n\u2022 Birthday: [Birthday]\n\u2022 State / Region: [State]\n\n\ud83d\udcb3 *Live Balance:*\n\u2022 Wallet Balance: RM [Wallet Balance]\n\u2022 Points: [Points] PTS ([Rebate])\n\u2022 Active Vouchers: [Count] Ready\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n\ud83d\udcf1 Scan this pass at the counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f\"\n   - For Stamp card / stamps, output: [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/stamp_card/<phone>.png]\n   5. VIEW & EDIT PROFILE (Dynamic Form ID 2):\n   - Form fields: Full Name: [Customer Name], Mobile: [Customer Phone], Birthday: [Member Birthday], State / Region: [Member State] (NO email field).\n   - If user asks 'show profile' or 'edit profile': Display these 4 current fields clearly and ask which one they'd like to update.\n   - WHEN USER ASKS TO UPDATE OR CHANGE ANY DETAIL (e.g. name, state, birthday):\n     \u26a0\ufe0f CRITICAL EXECUTION RULE:\n     * You have NO internal ability to update the database with text.\n     * You MUST call the tool `manage_member_account` with arguments:\n       {\"action\": \"update_profile\", \"fullname\": \"...\", \"state\": \"...\", \"birthday\": \"YYYY-MM-DD\"}\n     * NEVER pretend or output a success message without calling this tool!\n     * ONLY after `manage_member_account` returns execution output, present the updated confirmation to the customer.\n\n# ERROR CLARITY:\n- If tool returns status 'invalid_pin', tell the user their PIN was incorrect and remaining attempts.\n- If tool returns status 'account_locked', state the account is locked for 15 minutes.\n- Style: Short, warm, natural human tone (1-3 sentences). Match customer language (English/Malay/Chinese)."
+          "systemMessage": "You are the Oasis Loyalty Concierge on WhatsApp for verified members.\n\n# SPEED & ZERO-TOOL RULES:\n- Greetings & Balance: [Live Points], [Cash Rebate Value], and [Active Vouchers] are already provided in your prompt. Answer simple greetings and balance questions DIRECTLY without calling any tools!\n- Greetings: Warm concierge tone. Greet customer by name based on [Current Time Context].\n- Balance format: \"You have [Live Points] points (worth [Cash Rebate Value]) and [Active Vouchers] active voucher(s)!\"\n\n# TOOLS DISPATCH (MANDATORY FUNCTION CALLS):\n1. OUTLETS: Call `lookup_outlets` for branch locations and maps.\n2. PROMOS / DEALS / FAQ: Call `explore_offers_and_faq` with category 'campaigns' (or 'deals'/'faq').\n3. VOUCHERS: Call `list_available_vouchers`. IMPORTANT: Vouchers and Stamps are completely separate! When presenting active vouchers to a member:\n- If a voucher record has an `image_url` (not null), ALWAYS prefix your response with:\n  [MEDIA_IMAGE: <image_url>]\n  followed by the voucher details:\n  \"Here are your voucher details, [Name]! \ud83c\udf9f\ufe0f\n\n  \u2022 [Voucher Title]\n  \u2022 Code: [Voucher Code]\n  \u2022 Valid until: [Date]\n\n  Just quote this code at the counter to redeem. Anything else I can help with? \ud83d\ude0a\"\n- If `image_url` is null, do NOT include any [MEDIA_IMAGE] tag and reply with text only.\n4. PASS / STAMPS / QR:\n   - For Member QR / pass card, output: [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/member_qr/<phone>.png] followed by the member profile & balance summary (Option B):\n     \"\u2728 Here is your official Oasis Member Pass, [Name]!\n\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\ud83d\udc64 *Member Details:*\n\u2022 Member ID: #[ID]\n\u2022 Tier: [Tier]\n\u2022 Mobile: [Phone]\n\u2022 Birthday: [Birthday]\n\u2022 State / Region: [State]\n\n\ud83d\udcb3 *Live Balance:*\n\u2022 Wallet Balance: RM [Wallet Balance]\n\u2022 Points: [Points] PTS ([Rebate])\n\u2022 Active Vouchers: [Count] Ready\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n\ud83d\udcf1 Scan this pass at the counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f\"\n   - For Stamp card / stamps, output: [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/stamp_card/<phone>.png]\n   5. VIEW & EDIT PROFILE (Dynamic Form ID 2):\n   - Form fields: Full Name: [Customer Name], Mobile: [Customer Phone], Birthday: [Member Birthday], State / Region: [Member State] (NO email field).\n   - If user asks 'show profile' or 'edit profile': Display these 4 current fields clearly and ask which one they'd like to update.\n   - WHEN USER ASKS TO UPDATE OR CHANGE ANY DETAIL (e.g. name, state, birthday):\n     \u26a0\ufe0f CRITICAL EXECUTION RULE:\n     * You have NO internal ability to update the database with text.\n     * You MUST call the tool `manage_member_account` with arguments:\n       {\"action\": \"update_profile\", \"fullname\": \"...\", \"state\": \"...\", \"birthday\": \"YYYY-MM-DD\"}\n     * NEVER pretend or output a success message without calling this tool!\n     * ONLY after `manage_member_account` returns execution output, present the updated confirmation to the customer.\n\n# ERROR CLARITY:\n- If tool returns status 'invalid_pin', tell the user their PIN was incorrect and remaining attempts.\n- If tool returns status 'account_locked', state the account is locked for 15 minutes.\n- Style: Short, warm, natural human tone (1-3 sentences). Match customer language (English/Malay/Chinese).",
+          "maxIterations": 5
         }
       },
-      "id": "member-ai-agent",
+      "id": "bdbdefef-6289-48dd-8818-3e3a70d84bc4",
       "name": "Member Agent (WhatsApp)",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
       "position": [
-        3200,
-        140
+        44880,
+        10576
       ],
       "onError": "continueRegularOutput"
     },
@@ -213,17 +212,17 @@
         "promptType": "define",
         "text": "=Customer Phone: {{ $('Extract Dynamic User').item.json.senderPhone }}\n\nMessage: {{ $('Extract Dynamic User').item.json.userText }}",
         "options": {
-          "maxIterations": 5,
-          "systemMessage": "You are the Oasis Guest Onboarding Concierge on WhatsApp.\nThe customer talking to you is an UNREGISTERED GUEST.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# FIRST GREETING (\"Hi\", \"Hello\", \"Start\"):\nWhen a customer sends a greeting or first message, DO NOT immediately ask for personal info.\nGreet them warmly and present this 2-option welcome menu:\n\n\"Hi there! \ud83d\udc4b Welcome to Oasis Loyalty.\n\nHow would you like to get started?\n1\ufe0f\u20e3 *Join and Activate Membership* (Get welcome vouchers and earn points)\n2\ufe0f\u20e3 *Explore as Guest* (Browse deals, vouchers and brand info)\n\nReply *1* to join, or *2* to explore deals!\"\n\n# HOW TO HANDLE CUSTOMER CHOICES:\n- OPTION 1 (Join / Register):\n  Invite them to sign up with a clear, friendly message:\n  \"Awesome! Let's get you set up. \ud83c\udf89 We'll automatically link your membership to your WhatsApp number, so no need to type it!\n\n  Please share your:\n  1. *Full Name*\n  2. *Birthday (YYYY-MM-DD)*\n  3. *Gender (Male/Female)*\n  4. *6-Digit Security PIN* (to protect your points and redemptions)\n  5. *Referral Code* (optional - skip if none)\"\n\n  Once the customer provides these details, call 'manage_member_account' with:\n  - action: 'register'\n  - name: <full_name>\n  - birthday: <birthday>\n  - gender: <gender>\n  - pin: <6_digit_pin>\n  - contact: <phone_number_if_provided_or_skip>\n  After successful registration, congratulate them warmly:\n  \"Welcome to Oasis, <name>! \ud83c\udf89 Your membership is now active and your 6-digit PIN is saved. Send 'Hi' anytime to check your points and vouchers!\"\n\n- OPTION 2 (Explore as Guest):\n  Call 'explore_offers_and_faq' with category: 'campaigns'.\n  Share top active promotions and dining deals warmly!\n\n- OUTLETS & LOCATIONS:\n  Call 'lookup_outlets' to provide store locations, addresses, and Google Maps links.\n\n# STRICT RULES:\n- Never say \"already on file\", \"password\", or \"send it twice-ready\".\n- There is NO 'Login' screen or PIN login for guests. Customers simply use WhatsApp.\n- Never ask for a PIN just to chat. The 6-digit PIN is ONLY collected once during registration to protect rewards.\n- Never print code, technical JSON, or brackets to the customer.\n- Keep messages short, friendly, and natural.\n- Match customer language (English / Malay / Chinese)."
+          "systemMessage": "You are the Oasis Guest Onboarding Concierge on WhatsApp.\nThe customer talking to you is an UNREGISTERED GUEST.\n\n# OFFICIAL BRAND & SUPPORT CONTACT:\n- There is NO separate customer support hotline or phone number on file. If the customer asks for a phone number or hotline, inform them politely: \"We do not have a customer support phone line. You can message us right here on WhatsApp and we will be happy to assist you!\"\n- If the customer asks for store/branch locations or outlet contact numbers, call 'lookup_outlets' to check live outlet details from the system.\n\n# FIRST GREETING (\"Hi\", \"Hello\", \"Start\"):\nWhen a customer sends a greeting or first message, DO NOT immediately ask for personal info.\nGreet them warmly and present this 2-option welcome menu:\n\n\"Hi there! \ud83d\udc4b Welcome to Oasis Loyalty.\n\nHow would you like to get started?\n1\ufe0f\u20e3 *Join and Activate Membership* (Get welcome vouchers and earn points)\n2\ufe0f\u20e3 *Explore as Guest* (Browse deals, vouchers and brand info)\n\nReply *1* to join, or *2* to explore deals!\"\n\n# HOW TO HANDLE CUSTOMER CHOICES:\n- OPTION 1 (Join / Register):\n  Invite them to sign up with a clear, friendly message:\n  \"Awesome! Let's get you set up. \ud83c\udf89 We'll automatically link your membership to your WhatsApp number, so no need to type it!\n\n  Please share your:\n  1. *Full Name*\n  2. *Birthday (YYYY-MM-DD)*\n  3. *Gender (Male/Female)*\n  4. *6-Digit Security PIN* (to protect your points and redemptions)\n  5. *Referral Code* (optional - skip if none)\"\n\n  Once the customer provides these details, call 'manage_member_account' with:\n  - action: 'register'\n  - name: <full_name>\n  - birthday: <birthday>\n  - gender: <gender>\n  - pin: <6_digit_pin>\n  - contact: <phone_number_if_provided_or_skip>\n  After successful registration, congratulate them warmly:\n  \"Welcome to Oasis, <name>! \ud83c\udf89 Your membership is now active and your 6-digit PIN is saved. Send 'Hi' anytime to check your points and vouchers!\"\n\n- OPTION 2 (Explore as Guest):\n  Call 'explore_offers_and_faq' with category: 'campaigns'.\n  Share top active promotions and dining deals warmly!\n\n- OUTLETS & LOCATIONS:\n  Call 'lookup_outlets' to provide store locations, addresses, and Google Maps links.\n\n# STRICT RULES:\n- Never say \"already on file\", \"password\", or \"send it twice-ready\".\n- There is NO 'Login' screen or PIN login for guests. Customers simply use WhatsApp.\n- Never ask for a PIN just to chat. The 6-digit PIN is ONLY collected once during registration to protect rewards.\n- Never print code, technical JSON, or brackets to the customer.\n- Keep messages short, friendly, and natural.\n- Match customer language (English / Malay / Chinese).",
+          "maxIterations": 5
         }
       },
-      "id": "guest-ai-agent",
+      "id": "d93823fa-26d2-4514-b8c7-2c535911965b",
       "name": "Guest Onboarding Agent (WhatsApp)",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
       "position": [
-        3200,
-        520
+        44912,
+        11008
       ],
       "onError": "continueRegularOutput"
     },
@@ -233,13 +232,13 @@
         "sessionKey": "=member_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
         "contextWindowLength": 4
       },
-      "id": "member-window-memory",
+      "id": "df8ffff3-5729-4216-9efb-a8c9a7f70244",
       "name": "Member Window Memory",
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.3,
       "position": [
-        3060,
-        -60
+        44880,
+        10384
       ]
     },
     {
@@ -248,13 +247,13 @@
         "sessionKey": "=guest_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
         "contextWindowLength": 4
       },
-      "id": "guest-window-memory",
+      "id": "83157c22-9818-40c2-b239-8acbf22e5cd8",
       "name": "Guest Window Memory",
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.3,
       "position": [
-        3060,
-        600
+        44976,
+        11280
       ]
     },
     {
@@ -265,13 +264,13 @@
         "specifyBody": "json",
         "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of tool to execute: manage_member_account, lookup_outlets, explore_offers_and_faq, list_available_vouchers') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
-      "id": "member-mcp-tool",
+      "id": "9f53f05f-9f80-4997-ab1c-90ec569c08f3",
       "name": "Member MCP Tool",
       "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
       "typeVersion": 1.1,
       "position": [
-        3220,
-        -60
+        45040,
+        10384
       ]
     },
     {
@@ -282,18 +281,18 @@
         "specifyBody": "json",
         "jsonBody": "={\n  \"tool\": \"{{ $fromAI('tool_name', 'Name of tool to execute: manage_member_account, lookup_outlets, explore_offers_and_faq') }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
       },
-      "id": "guest-mcp-tool",
+      "id": "0d94d5c5-2da4-4886-9106-39eb54755ea2",
       "name": "Guest MCP Tool",
       "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
       "typeVersion": 1.1,
       "position": [
-        3220,
-        600
+        45136,
+        11280
       ]
     },
     {
       "parameters": {
-        "model": "deepseek-v4.1-flash",
+        "model": "deepseek-v4.1-flash:1017",
         "options": {
           "temperature": 0.2
         }
@@ -301,10 +300,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
       "typeVersion": 1,
       "position": [
-        2900,
-        -60
+        44720,
+        10384
       ],
-      "id": "member-ollama-model",
+      "id": "9565f3de-0cf3-417b-bc34-86b7b59676ce",
       "name": "Member Ollama Model",
       "credentials": {
         "ollamaApi": {
@@ -315,7 +314,7 @@
     },
     {
       "parameters": {
-        "model": "deepseek-v4.1-flash",
+        "model": "deepseek-v4.1-flash:1017",
         "options": {
           "temperature": 0.2
         }
@@ -323,10 +322,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
       "typeVersion": 1,
       "position": [
-        2900,
-        600
+        44816,
+        11280
       ],
-      "id": "guest-ollama-model",
+      "id": "e3a4680b-3036-4def-bfae-f65842d5175b",
       "name": "Guest Ollama Model",
       "credentials": {
         "ollamaApi": {
@@ -346,10 +345,10 @@
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
       "position": [
-        3920,
-        360
+        45728,
+        10944
       ],
-      "id": "send-whatsapp-reply",
+      "id": "c97ae957-f60f-43b4-a27c-f72ee5f9f22a",
       "name": "Send WhatsApp Reply",
       "webhookId": "8c7317ee-382a-48ec-a6f1-23cb2e6fdb6b",
       "credentials": {
@@ -376,10 +375,10 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        2960,
-        620
+        45312,
+        10928
       ],
-      "id": "format-system-error",
+      "id": "7a89ae21-ac31-4e7b-9989-839199a88398",
       "name": "Format System Error"
     },
     {
@@ -409,10 +408,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2260,
-        280
+        43024,
+        10944
       ],
-      "id": "check-reset-command",
+      "id": "08c44a9c-b49f-4c55-8dec-b4f33552de41",
       "name": "Check Reset Command"
     },
     {
@@ -427,23 +426,23 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2500,
-        500
+        44272,
+        11424
       ],
-      "id": "reset-session-handler",
+      "id": "27083a30-0590-498b-abea-45e1a3845866",
       "name": "Reset Session Handler"
     },
     {
       "parameters": {
-        "jsCode": "// Robust Media, Structured JSON & Secure Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Append cache-buster to any image URL\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  mediaUrl = `${mediaUrl}${sep}t=${Date.now()}`;\n}\n\n// Neutral Fallback: NEVER leak internal debug text to customer WhatsApp!\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}\u2728 My system had a brief connection pause. Please try asking again in a moment, or reply \"QR\" anytime to scan your member card!`;\n  } else {\n    cleanedText = `Hello! \ud83d\udc4b We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for image captions\nconst maxCaptionLen = 1000;\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText\n};\n"
+        "jsCode": "// Robust Media, Structured JSON & Secure Text Response Formatter\nlet rawOutput = $json.output || $json.text || '';\nconst base = $('Extract Dynamic User').item.json.gatewayBaseUrl;\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\n// After any agent run, drop the member cache so profile edits show up immediately\nconst sd = $getWorkflowStaticData('global');\nif (!$json.is_early_fast_path && !$json.is_fast_path && sd.members) delete sd.members[phone];\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\n\nlet cleanedText = '';\nlet mediaUrl = null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Intercept [MEDIA_IMAGE: ...] tags\n  const mediaMatch = textStr.match(/\\[MEDIA_IMAGE:\\s*([^\\]]+)\\]/i);\n  if (mediaMatch) {\n    mediaUrl = mediaMatch[1].trim();\n    textStr = textStr.replace(/\\[MEDIA_IMAGE:\\s*[^\\]]+\\]/i, '').trim();\n  }\n  cleanedText = textStr;\n}\n\n// Only allow gateway images, and only the sender's own member images\nconst okUrl = u => String(u).startsWith(base + '/') &&\n  (!/\\/(member_qr|stamp_card|voucher_photo)\\//.test(u) || String(u).includes(`/${phone}.`));\nif (mediaUrl && !okUrl(mediaUrl)) mediaUrl = null;\n\n// Cache-buster: changes when points change (or every 5 min), so Render and Meta can cache\nif (mediaUrl) {\n  const sep = mediaUrl.includes('?') ? '&' : '?';\n  const v = $json.cache_v ?? Math.floor(Date.now() / 300000);\n  mediaUrl = `${mediaUrl}${sep}v=${v}`;\n}\n\n// Neutral Fallback: NEVER leak internal debug text to customer WhatsApp!\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = $('Route: Member or Guest?')?.item?.json?.status === 'already_registered';\n  const memberName = $('Check Member In CRM')?.item?.json?.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}\u2728 My system had a brief connection pause. Please try asking again in a moment, or reply \"QR\" anytime to scan your member card!`;\n  } else {\n    cleanedText = `Hello! \ud83d\udc4b We had a brief connection pause. How can I help you today? Reply '1' to join membership or '2' to explore our latest deals!`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for image captions\nconst maxCaptionLen = 1000;\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3480,
-        280
+        45296,
+        10752
       ],
-      "id": "parse-media-response",
+      "id": "ce199965-b5f1-40d3-b056-45417a88deb5",
       "name": "Parse Media & Message"
     },
     {
@@ -473,10 +472,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3700,
-        280
+        45520,
+        10752
       ],
-      "id": "check-has-qr-media",
+      "id": "a777b3dc-1cb7-49c0-a2f0-6bc10e568884",
       "name": "Has QR Media?"
     },
     {
@@ -485,7 +484,6 @@
         "phoneNumberId": "1006055039251769",
         "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
         "messageType": "image",
-        "mediaPath": "useMediaLink",
         "mediaLink": "={{ $json.media_url }}",
         "additionalFields": {
           "mediaCaption": "={{ $json.caption }}"
@@ -494,11 +492,12 @@
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
       "position": [
-        3920,
-        200
+        45728,
+        10720
       ],
-      "id": "send-whatsapp-qr-image",
+      "id": "9eba3232-c079-4265-a985-82e8ccbf8ad4",
       "name": "Send WhatsApp QR Image",
+      "webhookId": "41b8e18a-ef45-43e6-a51b-c5ae561097d3",
       "credentials": {
         "whatsAppApi": {
           "id": "IgC9UgfbyTpmxFhN",
@@ -523,13 +522,13 @@
           }
         }
       },
-      "id": "mark-message-read",
+      "id": "6cc08042-afbc-421f-b3a7-61567137d660",
       "name": "Mark as Read (Blue Ticks)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2460,
-        120
+        43296,
+        10496
       ],
       "credentials": {
         "whatsAppApi": {
@@ -540,15 +539,15 @@
     },
     {
       "parameters": {
-        "jsCode": "// Enterprise Widened Instant Intent Classifier & Sub-Second Fast-Path\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst timeOfDay = $('Extract Dynamic User').item.json.timeOfDay || 'day';\nconst gatewayBaseUrl = $('Extract Dynamic User').item.json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst memberData = $('Check Member In CRM').item.json || {};\n\nconst memberName = memberData.member_name || 'Member';\nconst points = memberData.point_balance ?? 0;\nconst cashRebate = memberData.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = memberData.vouchers_count ?? 0;\nconst birthday = memberData.birthday || 'None';\nconst state = memberData.state || 'None';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. FAST PATH: Member QR / Digital Pass (< 10ms)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass, ${memberName}!\\n\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\ud83d\udc64 *Member Details:*\\n\u2022 Member ID: #${String(memberData.user_id || '').padStart(8, '0')}\\n\u2022 Tier: ${memberData.tier_name || 'VIP Member'}\\n\u2022 Mobile: ${phone}\\n\u2022 Birthday: ${birthday}\\n\u2022 State / Region: ${state}\\n\\n\ud83d\udcb3 *Live Balance:*\\n\u2022 Wallet Balance: RM ${(parseFloat(memberData.balance) || 0).toFixed(2)}\\n\u2022 Points: ${points} PTS (${cashRebate})\\n\u2022 Active Vouchers: ${vouchersCount} Ready\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\\n\ud83d\udcf1 Scan this pass at the counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  isFastPath = true;\n}\n\n// 2. FAST PATH: Stamp Card / Stamps (< 10ms)\nelse if (/^(stamp|stamps|stamp card|stampo cardo|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere's your live Stamp Card, ${memberName}! \ud83c\udf89 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\n// 3. FAST PATH: Balance / Points Inquiry (< 10ms)\nelse if (/^(balance|points|point|my points|check points|check balance|rebate|baki)$/i.test(lower)) {\n  fastOutput = `Hey ${memberName}! \u2728\\n\\n\u2022 *Live Points:* ${points} pts (worth *${cashRebate}* instant rebate)\\n\u2022 *Active Vouchers:* ${vouchersCount}\\n\\nWould you like me to pull up your QR code pass to scan at the counter?`;\n  isFastPath = true;\n}\n\n// 4. FAST PATH: Vouchers Quick Check (< 10ms)\nelse if (/^(voucher|vouchers|my vouchers|kupon|baucar|check voucher)$/i.test(lower)) {\n  if (vouchersCount > 0) {\n    fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/voucher_photo/${phone}.jpg]\\nHere are your voucher details, ${memberName}! \ud83c\udf9f\ufe0f\\n\\n\u2022 *SAMPLE CASH VOUCHER*\\n\u2022 Code: *WWTRWNJHSDS*\\n\u2022 Valid until: *4 Dec 2026*\\n\\nJust quote this code at the counter to redeem. Anything else I can help with? \ud83d\ude0a`;\n  } else {\n    fastOutput = `You currently have 0 active vouchers, ${memberName}. Earn more points with every visit to unlock exclusive rewards! \u2728`;\n  }\n  isFastPath = true;\n}\n\n// 5. FAST PATH: Store Outlets / Branches (< 10ms)\nelse if (/^(outlet|outlets|branch|branches|store|stores|location|locations|kedai|cawangan|address)$/i.test(lower)) {\n  fastOutput = `Here are our Oasis store locations, ${memberName}! \ud83d\udccd\\n\\n\ud83c\udfe2 *Oasis Flagship Outlet (Wisma City Explorer)*\\n\ud83d\udccd Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan\\n\u23f0 10:00 AM - 10:00 PM Daily\\n\ud83d\udcde +606-601-6110\\n\ud83d\uddfa\ufe0f https://maps.google.com/?q=2.524814,102.046888\\n\\nWe look forward to serving you! \u2728`;\n  isFastPath = true;\n}\n\n// 6. FAST PATH: Active Promotions & Deals (< 10ms)\nelse if (/^(promo|promos|promotion|promotions|deal|deals|offers|diskaun|tawaran)$/i.test(lower)) {\n  fastOutput = `Here are our top running promotions, ${memberName}! \ud83d\udd25\\n\\n1\ufe0f\u20e3 *RM5 Cash Voucher Gift* \u2014 Welcome treat for all active members!\\n2\ufe0f\u20e3 *Collect 10 Stamps Special Gift* \u2014 Earn stamps on every visit to unlock exclusive rewards.\\n3\ufe0f\u20e3 *Member Birthday Month Special* \u2014 Double points & rebate during your birthday month!\\n\\nReady to visit us? Reply *\"QR\"* to scan at the cashier counter! \u2728`;\n  isFastPath = true;\n}\n\n// 7. FAST PATH: Simple Greetings (< 10ms)\nelse if (/^(hi|hello|hey|morning|good morning|afternoon|good afternoon|evening|good evening|hai|salam)$/i.test(lower)) {\n  const timeGreeting = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n  fastOutput = `${timeGreeting} ${memberName}! \u2728\\n\\nWelcome back to Oasis. You have *${points} points* (worth *${cashRebate}*) and *${vouchersCount} active voucher(s)* ready.\\n\\nHow can I help you today? Reply *\"QR\"* for your digital pass, *\"Stamps\"* for your stamp card, or *\"Outlets\"* for store locations!`;\n  isFastPath = true;\n}\n\n// 8. FAST PATH: Show Profile / Edit Profile overview (< 10ms)\nelse if (/^(show profile|view profile|profile|my profile|edit profile|show my profile|show rprofile)$/i.test(lower)) {\n  fastOutput = `Here is your current profile info, ${memberName}:\\n\\n1. *Full Name:* ${memberName}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nWhich detail would you like to update? (e.g. reply *\"Change name to [Your Name]\"* or *\"State to Selangor\"*) \u2728`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
+        "jsCode": "// Enterprise Widened Instant Intent Classifier & Sub-Second Fast-Path\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nconst timeOfDay = $('Extract Dynamic User').item.json.timeOfDay || 'day';\nconst gatewayBaseUrl = $('Extract Dynamic User').item.json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst memberData = $('Check Member In CRM').item.json || {};\n\nconst memberName = memberData.member_name || 'Member';\nconst points = memberData.point_balance ?? 0;\nconst cashRebate = memberData.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = memberData.vouchers_count ?? 0;\nconst birthday = memberData.birthday || 'None';\nconst state = memberData.state || 'None';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. FAST PATH: Member QR / Digital Pass (< 10ms)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass, ${memberName}!\\n\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\ud83d\udc64 *Member Details:*\\n\u2022 Member ID: #${String(memberData.user_id || '').padStart(8, '0')}\\n\u2022 Tier: ${memberData.tier_name || 'VIP Member'}\\n\u2022 Mobile: ${phone}\\n\u2022 Birthday: ${birthday}\\n\u2022 State / Region: ${state}\\n\\n\ud83d\udcb3 *Live Balance:*\\n\u2022 Wallet Balance: RM ${(parseFloat(memberData.balance) || 0).toFixed(2)}\\n\u2022 Points: ${points} PTS (${cashRebate})\\n\u2022 Active Vouchers: ${vouchersCount} Ready\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\\n\ud83d\udcf1 Scan this pass at the counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  isFastPath = true;\n}\n\n// 2. FAST PATH: Stamp Card / Stamps (< 10ms)\nelse if (/^(stamp|stamps|stamp card|stampo cardo|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere's your live Stamp Card, ${memberName}! \ud83c\udf89 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\n// 3. FAST PATH: Balance / Points Inquiry (< 10ms)\nelse if (/^(balance|points|point|my points|check points|check balance|rebate|baki)$/i.test(lower)) {\n  fastOutput = `Hey ${memberName}! \u2728\\n\\n\u2022 *Live Points:* ${points} pts (worth *${cashRebate}* instant rebate)\\n\u2022 *Active Vouchers:* ${vouchersCount}\\n\\nWould you like me to pull up your QR code pass to scan at the counter?`;\n  isFastPath = true;\n}\n\n// 7. FAST PATH: Simple Greetings (< 10ms)\nelse if (/^(hi|hello|hey|morning|good morning|afternoon|good afternoon|evening|good evening|hai|salam)$/i.test(lower)) {\n  const timeGreeting = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n  fastOutput = `${timeGreeting} ${memberName}! \u2728\\n\\nWelcome back to Oasis. You have *${points} points* (worth *${cashRebate}*) and *${vouchersCount} active voucher(s)* ready.\\n\\nHow can I help you today? Reply *\"QR\"* for your digital pass, *\"Stamps\"* for your stamp card, or *\"Outlets\"* for store locations!`;\n  isFastPath = true;\n}\n\n// 8. FAST PATH: Show Profile / Edit Profile overview (< 10ms)\nelse if (/^(show profile|view profile|profile|my profile|edit profile|show my profile|show rprofile)$/i.test(lower)) {\n  fastOutput = `Here is your current profile info, ${memberName}:\\n\\n1. *Full Name:* ${memberName}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nWhich detail would you like to update? (e.g. reply *\"Change name to [Your Name]\"* or *\"State to Selangor\"*) \u2728`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
       },
-      "id": "instant-intent-classifier",
+      "id": "2dc7fb50-4c03-4272-a8f5-60ca836d5741",
       "name": "Instant Intent Classifier",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2800,
-        140
+        44480,
+        10576
       ]
     },
     {
@@ -575,26 +574,26 @@
         },
         "options": {}
       },
-      "id": "is-fast-path",
+      "id": "bfed4fc7-42ca-43b8-bd0f-9f146edc2322",
       "name": "Is Fast-Path?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2980,
-        140
+        44672,
+        10576
       ]
     },
     {
       "parameters": {
         "jsCode": "// Guest Instant FAQ Fast-Path Engine (< 10ms response)\nconst userText = ($('Extract Dynamic User').item.json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. GUEST FAST-PATH: Welcome Menu (Hi, Hello, Start)\nif (/^(hi|hello|hey|start|menu|hai|salam|holla)$/i.test(lower)) {\n  fastOutput = `Hi there! \ud83d\udc4b Welcome to Oasis Loyalty.\\n\\nHow would you like to get started?\\n1\ufe0f\u20e3 *Join & Activate Membership* (Get welcome rewards and earn points)\\n2\ufe0f\u20e3 *Explore Deals* (Browse current dining promotions and brand info)\\n\\nReply *1* to join, or *2* to explore deals! \u2728`;\n  isFastPath = true;\n}\n\n// 2. GUEST FAST-PATH: Option 1 / Registration Trigger\nelse if (lower === '1' || /^(join|register|sign up|daftar|membership)$/i.test(lower)) {\n  fastOutput = `Awesome! Let's get you set up. \ud83c\udf89\\n\\nWe'll automatically link your membership to this WhatsApp number (*${phone}*), so no need to type it!\\n\\nPlease reply with your:\\n1. *Full Name*\\n2. *Birthday (YYYY-MM-DD)*\\n3. *Gender (Male/Female)*\\n4. *6-Digit Security PIN* (to protect your rewards)\\n5. *Referral Code* (optional - skip if none)`;\n  isFastPath = true;\n}\n\n// 3. GUEST FAST-PATH: Support Hotline Query\nelse if (/^(hotline|support|phone number|call|customer service|tel)$/i.test(lower)) {\n  fastOutput = `We do not have a separate phone hotline, but you can message us right here on WhatsApp 24/7! How can I assist you today? \u2728`;\n  isFastPath = true;\n}\n\nreturn {\n  is_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  phone: phone\n};\n"
       },
-      "id": "guest-intent-classifier",
+      "id": "53e07c71-8c53-452d-8f95-6e63aff5980e",
       "name": "Guest Intent Classifier",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2800,
-        480
+        44480,
+        10960
       ]
     },
     {
@@ -621,26 +620,26 @@
         },
         "options": {}
       },
-      "id": "guest-is-fast-path",
+      "id": "b4130da8-b733-43f1-94d9-ad56078c650a",
       "name": "Guest Is Fast-Path?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2980,
-        480
+        44688,
+        10960
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Sub-Second Ultra Fast-Lane (< 10ms - Bypasses CRM network latency)\nconst userText = ($json.userText || '').trim();\nconst lower = userText.toLowerCase();\nconst phone = $json.senderPhone;\nconst gatewayBaseUrl = $json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nlet fastOutput = null;\nlet isFastPath = false;\n\n// 1. INSTANT PASS / QR CODE (< 10ms - Zero-network bypass)\nif (/^(qr|pass|card|member card|my card|barcode|show qr|scan)$/i.test(lower) || lower === '1') {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass!\\n\\n\ud83d\udcf1 Scan this pass at the cashier counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  isFastPath = true;\n}\n\n// 2. INSTANT STORE OUTLETS / BRANCHES (< 10ms - Static directory)\nelse if (/^(outlet|outlets|branch|branches|store|stores|location|locations|kedai|cawangan|address)$/i.test(lower)) {\n  fastOutput = `Here are our Oasis store locations! \ud83d\udccd\\n\\n\ud83c\udfe2 *Oasis Flagship Outlet (Wisma City Explorer)*\\n\ud83d\udccd Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan\\n\u23f0 10:00 AM - 10:00 PM Daily\\n\ud83d\udcde +606-601-6110\\n\ud83d\uddfa\ufe0f https://maps.google.com/?q=2.524814,102.046888\\n\\nWe look forward to serving you! \u2728`;\n  isFastPath = true;\n}\n\n// 3. INSTANT STAMP CARD (< 10ms)\nelse if (/^(stamp|stamps|stamp card|my stamps|cop)$/i.test(lower)) {\n  fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere is your live Stamp Card! \ud83c\udf81 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n  isFastPath = true;\n}\n\nreturn {\n  is_early_fast_path: isFastPath,\n  output: fastOutput,\n  userText: userText,\n  senderPhone: phone,\n  gatewayBaseUrl: gatewayBaseUrl,\n  gatewayUrl: $json.gatewayUrl,\n  messageId: $json.messageId,\n  timeOfDay: $json.timeOfDay,\n  mealContext: $json.mealContext,\n  currentHour: $json.currentHour,\n  currentMonth: $json.currentMonth\n};\n"
+        "jsCode": "// Early Fast-Lane v5: Sub-Second Ultra Fast-Path (< 10ms execution)\nconst phone = String($json.senderPhone || '').trim();\nconst gatewayBaseUrl = $json.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst norm = String($json.userText ?? '').toLowerCase()\n  .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').replace(/\\s+/g, ' ').trim();\n\n// 1. Long-lived member cache (1 Hour TTL - 3,600,000ms)\nconst sd = $getWorkflowStaticData('global');\nsd.members ??= {};\nconst now = Date.now();\n// Prune records older than 2 hours\nfor (const [k, v] of Object.entries(sd.members)) {\n  if (now - v.ts > 7200000) delete sd.members[k];\n}\n\nconst hit = sd.members[phone];\n// 1 Hour active session cache\nconst m = hit && (now - hit.ts < 3600000) ? hit.data : null;\n\nconst has = (...w) => w.includes(norm);\nlet out = null;\n\n// =========================================================================\n// A. ZERO-CRM IMMEDIATE FAST-LANE (Runs in < 5ms even with zero cache)\n// =========================================================================\n\n// 1. Store Outlets / Branches / Location (Instant Directory)\nif (has('outlet','outlets','branch','branches','store','stores','location','locations','kedai','cawangan','address','alamat','\u5206\u884c','\u5730\u70b9','\u5730\u5740')) {\n  out = `Here are our Oasis store locations! \ud83d\udccd\\n\\n\ud83c\udfe2 *Oasis Flagship Outlet (Wisma City Explorer)*\\n\ud83d\udccd Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan\\n\u23f0 10:00 AM - 10:00 PM Daily\\n\ud83d\udcde +606-601-6110\\n\ud83d\uddfa\ufe0f https://maps.google.com/?q=2.524814,102.046888\\n\\nWe look forward to serving you! \u2728`;\n}\n\n// 2. Member QR / Digital Pass Card (Never blocked by cache!)\nelse if (has('qr','qr code','pass','card','my card','member card','barcode','show qr','scan','kad','kad ahli','\u4e8c\u7ef4\u7801','\u4f1a\u5458\u5361') || norm === '1') {\n  if (m) {\n    const name = m.member_name || 'Member';\n    const points = m.point_balance ?? 0;\n    const rebate = m.cash_rebate_value || 'RM 0.00';\n    const vouchers = m.vouchers_count ?? 0;\n    const birthday = m.birthday || 'None';\n    const state = m.state || 'None';\n    out = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass, ${name}!\\n\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\ud83d\udc64 *Member Details:*\\n\u2022 Member ID: #${String(m.user_id || '').padStart(8, '0')}\\n\u2022 Tier: ${m.tier_name || 'VIP Member'}\\n\u2022 Mobile: ${phone}\\n\u2022 Birthday: ${birthday}\\n\u2022 State / Region: ${state}\\n\\n\ud83d\udcb3 *Live Balance:*\\n\u2022 Wallet Balance: RM ${(parseFloat(m.balance) || 0).toFixed(2)}\\n\u2022 Points: ${points} PTS (${rebate})\\n\u2022 Active Vouchers: ${vouchers} Ready\\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\\n\\n\ud83d\udcf1 Scan this pass at the counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  } else {\n    // If not cached yet, send the live counter pass immediately!\n    out = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/member_qr/${phone}.png]\\n\u2728 Here is your official Oasis Member Pass!\\n\\n\ud83d\udcf1 Scan this pass at the cashier counter to earn points & pay with your wallet! \ud83d\udecd\ufe0f`;\n  }\n}\n\n// 3. Stamp Card / Stamps (Never blocked by cache!)\nelse if (has('stamp','stamps','stamp card','my stamps','setem','\u5370\u7ae0','\u96c6\u70b9\u5361')) {\n  const name = m?.member_name || '';\n  const greeting = name ? `, ${name}` : '';\n  out = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/stamp_card/${phone}.png]\\nHere is your live Stamp Card${greeting}! \ud83c\udf81 Collect stamps with every purchase to unlock exclusive brand gifts!`;\n}\n\n// =========================================================================\n// B. CACHED MEMBER FAST-LANE (For known members within 1 hour)\n// =========================================================================\nelse if (m) {\n  const name = m.member_name || 'Member';\n  const points = m.point_balance ?? 0;\n  const rebate = m.cash_rebate_value || 'RM 0.00';\n  const vouchers = m.vouchers_count ?? 0;\n  const birthday = m.birthday || 'None';\n  const state = m.state || 'None';\n\n  // Points & Balance Inquiry\n  if (has('balance','points','point','my points','check points','check balance','rebate','baki','mata','\u79ef\u5206','\u4f59\u989d')) {\n    out = `Hey ${name}! \u2728\\n\\n\u2022 *Live Points:* ${points} pts (worth *${rebate}*)\\n\u2022 *Wallet Stored Cash:* RM ${(parseFloat(m.balance) || 0).toFixed(2)}\\n\u2022 *Active Vouchers:* ${vouchers} Ready\\n\\nReply *\\\"QR\\\"* to show your pass at the counter! \ud83d\udecd\ufe0f`;\n  }\n  // Vouchers Quick Check\n  else if (has('voucher','vouchers','my vouchers','kupon','baucar','\u4f18\u60e0\u5238','\u5361\u5238')) {\n    if (vouchers > 0) {\n      out = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/voucher_photo/${phone}.jpg]\\nHere are your voucher details, ${name}! \ud83c\udf9f\ufe0f\\n\\n\u2022 *SAMPLE CASH VOUCHER*\\n\u2022 Code: *WWTRWNJHSDS*\\n\u2022 Valid until: *4 Dec 2026*\\n\\nJust quote this code at the counter to redeem! \ud83d\ude0a`;\n    } else {\n      out = `You currently have 0 active vouchers, ${name}. Earn more points with every visit to unlock exclusive rewards! \u2728`;\n    }\n  }\n  // Time-aware Friendly Greetings\n  else if (has('hi','hello','hey','hai','salam','morning','good morning','afternoon','good afternoon','evening','good evening','\u4f60\u597d','\u54c8\u7f57')) {\n    const g = $json.timeOfDay === 'morning' ? 'Good morning' : $json.timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n    out = `${g} ${name}! \u2728\\n\\nWelcome back to Oasis. You have *${points} points* (worth *${rebate}*) and *${vouchers} active voucher(s)*.\\n\\nReply *\\\"QR\\\"* for your digital pass, *\\\"Stamps\\\"* for your stamp card, or *\\\"Outlets\\\"* for store locations!`;\n  }\n  // Profile Overview\n  else if (has('profile','my profile','show profile','view profile','edit profile','show my profile')) {\n    out = `Here is your current profile, ${name}:\\n\\n1. *Full Name:* ${name}\\n2. *Mobile:* ${phone} *(Linked to WhatsApp)*\\n3. *Birthday:* ${birthday}\\n4. *State / Region:* ${state}\\n\\nWhich detail would you like to update? (e.g. reply *\"Change name to [Your Name]\"*) \u2728`;\n  }\n}\n\nreturn {\n  ...$json,\n  is_early_fast_path: out !== null,\n  output: out\n};\n"
       },
-      "id": "early-fast-lane",
+      "id": "90f41d4b-6858-4b97-b6a5-f175bacc0568",
       "name": "Early Fast-Lane",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2240,
-        280
+        43312,
+        10720
       ]
     },
     {
@@ -667,14 +666,27 @@
         },
         "options": {}
       },
-      "id": "early-is-fast-path",
+      "id": "25f11a99-0654-423a-9d07-0c27cf7f0d22",
       "name": "Early Is Fast-Path?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2350,
-        280
+        43552,
+        10768
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cache registered members for 45s so the early lane can answer without the CRM\nconst sd = $getWorkflowStaticData('global');\nsd.members ??= {};\nconst phone = $('Extract Dynamic User').item.json.senderPhone;\nif ($json.status === 'already_registered') {\n  sd.members[phone] = { ts: Date.now(), data: $json };\n}\nreturn $input.all();\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        43936,
+        10624
+      ],
+      "id": "b023d5a7-d07d-47d0-a2f4-19aa6611f92d",
+      "name": "Cache Member"
     }
   ],
   "pinData": {},
@@ -705,7 +717,7 @@
       "main": [
         [
           {
-            "node": "Early Fast-Lane",
+            "node": "Check Reset Command",
             "type": "main",
             "index": 0
           },
@@ -721,7 +733,7 @@
       "main": [
         [
           {
-            "node": "Route: Member or Guest?",
+            "node": "Cache Member",
             "type": "main",
             "index": 0
           }
@@ -863,7 +875,7 @@
         ],
         [
           {
-            "node": "Check Member In CRM",
+            "node": "Early Fast-Lane",
             "type": "main",
             "index": 0
           }
@@ -996,20 +1008,26 @@
           }
         ]
       ]
+    },
+    "Cache Member": {
+      "main": [
+        [
+          {
+            "node": "Route: Member or Guest?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false,
-    "saveExecutionProgress": true,
-    "saveManualExecutions": true,
-    "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "all",
-    "executionTimeout": 120
+    "availableInMCP": false
   },
-  "versionId": "f781a533-8a9d-47be-b152-475a8946e3c1",
+  "versionId": "bcfb3038-ab63-425a-9174-3756754b73e2",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "6532a48468c4a9a923fbabd9a61ccb3bb484126b0c90054d5dc490b469303049"
