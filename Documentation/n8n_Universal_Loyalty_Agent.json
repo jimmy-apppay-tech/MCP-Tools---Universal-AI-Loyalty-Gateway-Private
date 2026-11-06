@@ -514,7 +514,7 @@
         "nodeCredentialType": "whatsAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"status\": \"read\",\n  \"message_id\": \"{{ $('Extract Dynamic User').item.json.messageId }}\"\n}",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"status\": \"read\",\n  \"message_id\": \"{{ $('Extract Dynamic User').item.json.messageId }}\",\n  \"typing_indicator\": {\n    \"type\": \"text\"\n  }\n}",
         "options": {
           "response": {
             "response": {
@@ -524,7 +524,7 @@
         }
       },
       "id": "6cc08042-afbc-421f-b3a7-61567137d660",
-      "name": "Mark as Read (Blue Ticks)",
+      "name": "Mark as Read & Show Typing Indicator",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -835,7 +835,7 @@
             "index": 0
           },
           {
-            "node": "Mark as Read (Blue Ticks)",
+            "node": "Mark as Read & Show Typing Indicator",
             "type": "main",
             "index": 0
           }
