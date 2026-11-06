@@ -293,7 +293,7 @@
     },
     {
       "parameters": {
-        "model": "deepseek-v4.1-flash:1017",
+        "model": "glm-5.3-flash",
         "options": {
           "temperature": 0.2
         }
@@ -315,7 +315,7 @@
     },
     {
       "parameters": {
-        "model": "deepseek-v4.1-flash:1017",
+        "model": "glm-5.3-flash",
         "options": {
           "temperature": 0.2
         }
