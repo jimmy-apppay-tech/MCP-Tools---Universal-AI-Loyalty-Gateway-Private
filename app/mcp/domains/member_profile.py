@@ -122,6 +122,7 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
 
     return {
         "status": "success",
+        "brand_name": driver.get_setting("brand_name", "Loyalty"),
         "user_id": str(actual_uid),
         "fullname": profile_data.get("fullname") or "Valued Member",
         "contact": profile_data.get("contact") or "",

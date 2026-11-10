@@ -298,56 +298,35 @@ async def execute(
 
 
 
+            brand_name = driver.get_setting("brand_name", "Loyalty")
             result_obj = {
-
                 "status": "already_registered",
-
                 "is_available": False,
-
+                "brand_name": brand_name,
                 "user_id": user_uid,
-
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
-
                 "birthday": raw_bday or None,
-
                 "birthday_month": bday_month,
-
                 "state": STATE_CODE_TO_NAME.get(str(matched_user.get("state_code") or matched_user.get("state") or "").upper(), matched_user.get("state_code") or matched_user.get("state") or ""), 
-
                 "state_code": matched_user.get("state_code") or "",
-
                 "contact": matched_user.get("contact") or phone_or_keyword,
-
                 "point_balance": points,
-
                 "cash_rebate_value": rebate_val,
-
                 "vouchers_count": vouchers_count,
-
                 "session_epoch": epoch,
-
                 "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
-
             }
-
             cache_manager.set(cache_key, result_obj, ttl_seconds=60)
-
             return result_obj
-
         else:
-
+            brand_name = driver.get_setting("brand_name", "Loyalty")
             return {
-
                 "status": "available",
-
                 "is_available": True,
-
+                "brand_name": brand_name,
                 "contact": phone_or_keyword,
-
                 "session_epoch": epoch,
-
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
-
             }
 
 
