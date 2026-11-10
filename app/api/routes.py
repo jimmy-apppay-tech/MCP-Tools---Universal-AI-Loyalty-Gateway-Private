@@ -129,6 +129,10 @@ async def health_check():
 @router.get("/api/stamp_card/{user_id}.png")
 
 async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
+    if "_" in user_id and not version:
+        parts = user_id.rsplit("_", 1)
+        user_id = parts[0]
+        version = parts[1]
 
     driver = tenant_manager.get_driver()
 
@@ -308,6 +312,10 @@ async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
 @router.get("/api/member_qr/{user_id}.png")
 
 async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None):
+    if "_" in user_id and not version:
+        parts = user_id.rsplit("_", 1)
+        user_id = parts[0]
+        version = parts[1]
 
     driver = tenant_manager.get_driver()
 
@@ -439,6 +447,10 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 @router.get("/api/voucher_photo/{user_id}.jpg")
 
 async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None):
+    if "_" in user_id and not version:
+        parts = user_id.rsplit("_", 1)
+        user_id = parts[0]
+        version = parts[1]
 
     from app.services.card_renderer import render_voucher_ticket_card
 
