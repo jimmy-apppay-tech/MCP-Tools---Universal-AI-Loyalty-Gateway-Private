@@ -592,6 +592,15 @@ async def execute(
 
                 cache_manager.delete(f"avail:{update_payload['contact']}")
 
+            try:
+                from app.api.routes import invalidate_user_media_cache
+                invalidate_user_media_cache(uid)
+                invalidate_user_media_cache(user_id)
+                if "contact" in update_payload:
+                    invalidate_user_media_cache(update_payload["contact"])
+            except Exception:
+                pass
+
             return {
 
                 "status": "success",

@@ -49,6 +49,13 @@ router = APIRouter()
 
 _MEDIA_IMAGE_CACHE: Dict[str, Any] = {}
 
+def invalidate_user_media_cache(user_id: str):
+    """Purge rendered media cache for a user when their profile or stamps update."""
+    uid = str(user_id).strip()
+    keys_to_del = [k for k in _MEDIA_IMAGE_CACHE.keys() if f":{uid}:" in k or k.endswith(f":{uid}") or f":{uid}" in k]
+    for k in keys_to_del:
+        _MEDIA_IMAGE_CACHE.pop(k, None)
+
 
 
 # Set active tool suite: 'consolidated' (8 tools - optimized for n8n/agents) or 'classic' (17 tools)
@@ -127,10 +134,10 @@ async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
 
     actual_uid = await resolve_user_id(user_id) or user_id
 
-    cache_key = f"stamp:{actual_uid}"
+    cache_key = f"stamp:{actual_uid}:{version or ''}"
     cached = _MEDIA_IMAGE_CACHE.get(cache_key)
     if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
@@ -286,7 +293,7 @@ async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
 
     raw_bytes = img_buffer.getvalue()
     _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
@@ -306,10 +313,10 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 
     actual_uid = await resolve_user_id(user_id) or user_id
 
-    cache_key = f"qr:{actual_uid}"
+    cache_key = f"qr:{actual_uid}:{version or ''}"
     cached = _MEDIA_IMAGE_CACHE.get(cache_key)
     if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
@@ -407,7 +414,7 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 
     raw_bytes = img_buffer.getvalue()
     _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
@@ -443,10 +450,10 @@ async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None)
 
     actual_uid = await resolve_user_id(user_id) or user_id
 
-    cache_key = f"voucher:{actual_uid}"
+    cache_key = f"voucher:{actual_uid}:{version or ''}"
     cached = _MEDIA_IMAGE_CACHE.get(cache_key)
     if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=60"})
+        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
@@ -576,7 +583,7 @@ async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None)
 
     raw_bytes = output.getvalue()
     _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
+    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 
