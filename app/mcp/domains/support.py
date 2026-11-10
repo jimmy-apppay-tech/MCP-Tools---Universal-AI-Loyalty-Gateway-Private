@@ -16,7 +16,8 @@ SCHEMA = {
     "name": "support_submit_ticket_or_feedback",
     "description": (
         "Submit customer feedback, support inquiries, complaints, or account change requests "
-        "(e.g. request to update birthday or phone number). Generates a tracking ticket ID."
+        "(e.g. request to update birthday or phone number). Generates a tracking ticket ID. "
+        "Also provides the online feedback web form URL if the customer prefers to upload files or fill a form."
     ),
     "inputSchema": {
         "type": "object",
@@ -41,10 +42,6 @@ SCHEMA = {
             "message": {
                 "type": "string",
                 "description": "Details, comments, reason, or requested values from the customer"
-            },
-            "requested_value": {
-                "type": "string",
-                "description": "Optional specific value requested (e.g. '1998-05-12' for birthday change or '60129881122' for phone change)"
             }
         },
         "required": ["user_id", "topic", "message"]
@@ -101,6 +98,7 @@ async def execute(
         "other": "Customer Care Request"
     }
     topic_label = topic_labels.get(topic, topic.replace("_", " ").title())
+    feedback_form_url = driver.get_setting("feedback_form_url")
 
     return {
         "status": "success",
@@ -108,7 +106,7 @@ async def execute(
         "topic": topic,
         "topic_name": topic_label,
         "user_id": str(actual_uid),
-        "requested_value": requested_value,
+        "feedback_form_url": feedback_form_url,
         "submitted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "customer_message": (
             f"Thank you for reaching out to {brand_name} Support!\n\n"
@@ -116,5 +114,6 @@ async def execute(
             f"• Category: {topic_label}\n"
             f"• Status: Submitted to Customer Care\n\n"
             f"Our team will review your request within 1-2 business days."
+            + (f"\n\nIf you have photos or files to attach, you can also upload them here:\n{feedback_form_url}" if feedback_form_url else "")
         )
     }

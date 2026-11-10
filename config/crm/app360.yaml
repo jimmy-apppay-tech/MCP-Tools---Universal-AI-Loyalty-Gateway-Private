@@ -28,6 +28,8 @@ settings:
   stamp_reward_text: "COLLECT 10 STAMPS FOR A SPECIAL GIFT"
   cdn_image_base: "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/"
   calling_code: "60"
+  feedback_form_id: 113
+  feedback_form_url: "https://oasis.member.app360.my/tabs/form/113"
   outlets:
     - outlet_id: 1
       outlet_name: "Flagship Outlet (Wisma City Explorer)"
