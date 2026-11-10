@@ -14,18 +14,21 @@ import app.mcp.domains.loyalty_rules as loyalty_rules
 import app.mcp.domains.outlets as outlets
 import app.mcp.domains.account_lifecycle as account_lifecycle
 import app.mcp.domains.skill_loader as skill_loader
+import app.mcp.domains.support as support
 
-# Aggregated 9 Enterprise Tool Schemas
+# Aggregated 11 Enterprise Tool Schemas
 CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     member_profile.SCHEMA,
     ledger_history.SCHEMA,
     vouchers.SCHEMA_LIST_VOUCHERS,
     vouchers.SCHEMA_MANAGE_REDEMPTION,
     marketing.SCHEMA,
+    marketing.SCHEMA_SEND_NOTIFICATION,
     loyalty_rules.SCHEMA,
     outlets.SCHEMA,
     account_lifecycle.SCHEMA,
     skill_loader.SCHEMA,
+    support.SCHEMA,
 ]
 
 # Dispatcher mapping: Supports BOTH the new Standard [domain]_[action] and legacy names for 100% backward compatibility
@@ -39,6 +42,8 @@ TOOL_DISPATCH_MAP = {
     "loyalty_get_rules_and_tiers": loyalty_rules.execute,
     "store_list_outlets": outlets.execute,
     "marketing_get_promos_and_faq": marketing.execute,
+    "marketing_send_notification": marketing.execute_send_notification,
+    "support_submit_ticket_or_feedback": support.execute,
     "agent_get_skill_guide": skill_loader.execute,
 
     # Backward Compatibility Aliases (legacy names)
@@ -51,6 +56,7 @@ TOOL_DISPATCH_MAP = {
     "lookup_outlets": outlets.execute,
     "explore_offers_and_faq": marketing.execute,
     "get_skill_guide": skill_loader.execute,
+    "submit_feedback": support.execute,
 }
 
 async def execute_consolidated_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:

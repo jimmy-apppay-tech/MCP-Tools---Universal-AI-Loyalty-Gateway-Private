@@ -118,3 +118,89 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
         result["faq_policies"] = trimmed_f
 
     return result
+
+
+SCHEMA_SEND_NOTIFICATION = {
+    "name": "marketing_send_notification",
+    "description": (
+        "Send an outbound broadcast or personalized notification message to members via "
+        "WhatsApp, In-App notification, Email, or SMS."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "user_id": {
+                "type": "string",
+                "description": "Recipient member ID or phone number (not required if target is 'global')"
+            },
+            "title": {
+                "type": "string",
+                "description": "Notification headline or subject"
+            },
+            "message": {
+                "type": "string",
+                "description": "Body content of the notification message"
+            },
+            "channel": {
+                "type": "string",
+                "enum": ["whatsapp", "in_app", "email", "sms"],
+                "default": "whatsapp",
+                "description": "Messaging channel to dispatch through"
+            },
+            "target": {
+                "type": "string",
+                "enum": ["user", "user_segment", "global"],
+                "default": "user",
+                "description": "Recipient target scope ('user', 'user_segment', or 'global')"
+            }
+        },
+        "required": ["title", "message"]
+    }
+}
+
+async def execute_send_notification(
+    title: str = "",
+    message: str = "",
+    user_id: Optional[str] = None,
+    channel: str = "whatsapp",
+    target: str = "user",
+    **kwargs
+) -> Dict[str, Any]:
+    """Dispatch outbound notification or broadcast to member(s)."""
+    if not title or not message:
+        return {"status": "error", "message": "'title' and 'message' are required."}
+
+    driver = tenant_manager.get_driver()
+    actual_uid = None
+    if user_id:
+        from app.mcp.utils.resolver import resolve_user_id
+        actual_uid = await resolve_user_id(user_id) or str(user_id)
+
+    payload = {
+        "title": title,
+        "message": message,
+        "target": target,
+        "status": "published"
+    }
+    if actual_uid:
+        payload["id"] = str(actual_uid)
+
+    endpoint_key = "send_notification"
+    if channel == "email":
+        endpoint_key = "send_email"
+        payload["subject"] = title
+    elif channel == "sms":
+        endpoint_key = "send_sms"
+        payload["content"] = message
+
+    res = await driver.call_endpoint(endpoint_key, json_body=payload, query_params=payload)
+
+    return {
+        "status": "success",
+        "channel": channel,
+        "target": target,
+        "recipient_id": actual_uid,
+        "title": title,
+        "crm_response": res,
+        "message": f"Notification successfully queued for dispatch via {channel}."
+    }

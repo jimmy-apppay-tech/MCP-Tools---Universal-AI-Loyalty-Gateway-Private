@@ -199,3 +199,27 @@ endpoints:
     path: "/user/topup"
     response_mapping:
       message: "message"
+
+  # --------------------------------------------------------------------------
+  # Tool: Outbound Notification Dispatch
+  # --------------------------------------------------------------------------
+  send_notification:
+    method: "POST"
+    path: "/message/notification"
+    response_mapping:
+      code: "code"
+      message: "message"
+
+  send_email:
+    method: "POST"
+    path: "/message/email"
+    response_mapping:
+      code: "code"
+      message: "message"
+
+  send_sms:
+    method: "POST"
+    path: "/message/sms"
+    response_mapping:
+      code: "code"
+      message: "message"
