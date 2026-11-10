@@ -442,9 +442,18 @@ async def execute(
 
 
 
-        # Support password from user input (fall back to data.get("pin") if sent)
+        # Support password and confirm password from user input
         raw_pwd = str(data.get("password") or kwargs.get("password") or data.get("pin") or kwargs.get("pin") or "").strip()
         pwd = raw_pwd if raw_pwd else "Password123!"
+        
+        raw_pwd_confirm = str(data.get("password_confirm") or kwargs.get("password_confirm") or "").strip()
+        pwd_confirm = raw_pwd_confirm if raw_pwd_confirm else pwd
+
+        if raw_pwd and raw_pwd_confirm and raw_pwd != raw_pwd_confirm:
+            return {
+                "status": "error",
+                "message": "Password and Confirm Password do not match. Please ensure both passwords are identical."
+            }
 
         # Normalize gender: "male" / "female"
         raw_gender = str(data.get("gender") or kwargs.get("gender") or "").strip().lower()
