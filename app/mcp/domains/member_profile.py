@@ -48,8 +48,14 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
 
     # Fetch optional card information dynamically
     card_data = await driver.call_and_map("member_card", path_params={"user_id": actual_uid})
-    cards_list = card_data.get("cards", []) if isinstance(card_data, dict) else []
-    card = cards_list[0] if (isinstance(cards_list, list) and cards_list) else {}
+    raw_cards = card_data.get("cards", []) if isinstance(card_data, dict) else []
+    # Support both list directly or paginated dict structure
+    if isinstance(raw_cards, dict):
+        cards_list = raw_cards.get("data", [])
+    elif isinstance(raw_cards, list):
+        cards_list = raw_cards
+    else:
+        cards_list = []
 
     # Fetch real-time active vouchers dynamically
     vouchers_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
@@ -93,13 +99,22 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     # Universal Branded Pass Card URL
     qr_image_url = f"/api/member_qr/{actual_uid}.png"
 
-    # Extract real card status and expiry from CRM user profile and cards endpoint
-    card_status = profile_data.get("card_status") or card.get("card_status") or profile_data.get("status") or "active"
-    card_expiry = profile_data.get("card_expiry") or card.get("expire_at") or card.get("expires_at")
-    membership_validity = f"Expires on {card_expiry}" if card_expiry else "Lifetime (No Expiry)"
-
-    has_physical_card = bool(card.get("card_number")) or card.get("card_status") == "active"
-    card_number = card.get("card_number") or profile_data.get("card_number") or f"DIGITAL-{actual_uid}"
+    # Real physical card check: strictly bound to actual cards assigned in CRM
+    active_physical_cards = [c for c in cards_list if isinstance(c, dict) and c.get("status") == "active"]
+    
+    if active_physical_cards:
+        primary_card = active_physical_cards[0]
+        has_physical_card = True
+        card_number = primary_card.get("number") or primary_card.get("card_number") or ""
+        card_status = primary_card.get("status") or "active"
+        card_expiry = primary_card.get("expiry") or primary_card.get("expire_at") or primary_card.get("card_expiry")
+        membership_validity = f"Card expires on {card_expiry}" if card_expiry else "Lifetime"
+    else:
+        has_physical_card = False
+        card_number = None
+        card_status = "No Card Assigned"
+        card_expiry = None
+        membership_validity = "Lifetime (Digital Member)"
 
     # Visual Stamp Card endpoint for this member
     stamp_card_url = f"/api/stamp_card/{actual_uid}.png"

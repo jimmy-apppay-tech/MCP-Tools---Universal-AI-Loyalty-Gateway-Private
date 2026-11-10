@@ -416,108 +416,69 @@ async def execute(
 
 
 
-    # Action 3: Customer Registration
-
+    # Action 3: Customer Registration (100% Dynamic & Plug-and-Play)
     elif action == "register":
+        # Pass through all incoming dynamic form fields
+        reg_payload = dict(data) if data else {}
+        for k, v in kwargs.items():
+            if k not in ("action", "user_id", "form_id", "data"):
+                reg_payload[k] = v
 
-        contact = data.get("contact") or data.get("phone") or kwargs.get("contact") or user_id
-
+        contact = reg_payload.get("contact") or reg_payload.get("phone") or user_id
         if not contact:
-
             return {"status": "error", "message": "'contact' or 'phone' is required inside data or arguments."}
 
-
-
         # Normalize contact format (e.g. +6011... -> 6011...)
-
         contact = str(contact).replace("-", "").replace(" ", "").replace("+", "").strip()
-
         if contact.startswith("0"):
-
             contact = "60" + contact[1:]
-
         elif not contact.startswith("60"):
-
             contact = "60" + contact
+        reg_payload["contact"] = contact
 
-
-
-        # Support password and confirm password from user input
-        raw_pwd = str(data.get("password") or kwargs.get("password") or data.get("pin") or kwargs.get("pin") or "").strip()
-        pwd = raw_pwd if raw_pwd else "Password123!"
-        
-        raw_pwd_confirm = str(data.get("password_confirm") or kwargs.get("password_confirm") or "").strip()
-        pwd_confirm = raw_pwd_confirm if raw_pwd_confirm else pwd
-
+        # Dynamic password check if password fields are provided
+        raw_pwd = str(reg_payload.get("password") or reg_payload.get("pin") or "").strip()
+        raw_pwd_confirm = str(reg_payload.get("password_confirm") or "").strip()
         if raw_pwd and raw_pwd_confirm and raw_pwd != raw_pwd_confirm:
             return {
                 "status": "error",
                 "message": "Password and Confirm Password do not match. Please ensure both passwords are identical."
             }
 
-        # Normalize gender: "male" / "female"
-        raw_gender = str(data.get("gender") or kwargs.get("gender") or "").strip().lower()
-        if raw_gender in ("female", "f", "woman", "perempuan", "wanita", "女"):
-            gender_val = "female"
-        else:
-            gender_val = "male"
+        # Normalize gender if present
+        if "gender" in reg_payload:
+            raw_gender = str(reg_payload.get("gender") or "").strip().lower()
+            reg_payload["gender"] = "female" if raw_gender in ("female", "f", "woman", "perempuan", "wanita", "女") else "male"
 
-        reg_payload = {
-            "fullname": data.get("fullname") or data.get("name") or kwargs.get("name") or "New Member",
-            "contact": contact,
-            "gender": gender_val,
-            "birthday": data.get("birthday") or kwargs.get("birthday") or "2000-01-01",
-            "state_code": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
-            "state": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
-            "password": pwd,
-            "password_confirm": data.get("password_confirm") or pwd,
-            # Anti-Activation Flags to prevent auto-issuing physical cards
-            "card_status": "inactive",
-            "issue_card": 0,
-            "has_card": 0,
-            "card": 0,
-            "status": "active"
-        }
+        # Normalize state if present
+        input_state = str(reg_payload.get("state") or reg_payload.get("state_code") or "").strip()
+        if input_state:
+            normalized_code = MALAYSIA_STATES.get(input_state.lower()) or input_state.upper()
+            reg_payload["state_code"] = normalized_code
+            reg_payload["state"] = normalized_code
 
-        # Support both referral_by and referral_code
-        ref_val = data.get("referral_by") or data.get("referral_code") or kwargs.get("referral_by") or kwargs.get("referral_code")
-        if ref_val:
-            reg_payload["referral_by"] = str(ref_val).strip()
+        # Map referral_code to referral_by if needed
+        if "referral_code" in reg_payload and "referral_by" not in reg_payload:
+            reg_payload["referral_by"] = str(reg_payload["referral_code"]).strip()
 
-
-
+        # Send strictly the collected dynamic form fields to the CRM driver
         res = await driver.call_endpoint("register_member", json_body=reg_payload)
 
         if isinstance(res, dict) and (res.get("code") == "000" or res.get("user_id") or res.get("status") == "success"):
-
             new_uid = res.get("user_id") or res.get("id")
-
             
-
             # If a security PIN was provided, save it into the Security Vault
-
             pin_to_set = data.get("pin") or kwargs.get("pin")
-
             if pin_to_set:
-
                 security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
-
                 
-
             return {
-
                 "status": "success",
-
                 "user_id": str(new_uid),
-
-                "member_name": reg_payload["fullname"],
-
+                "member_name": reg_payload.get("fullname") or reg_payload.get("name") or "New Member",
                 "contact": reg_payload["contact"],
-
                 "message": f"Member registered successfully! User ID #{new_uid}.",
-
                 "crm_response": res
-
             }
 
         else:
