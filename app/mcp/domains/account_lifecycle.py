@@ -320,11 +320,32 @@ async def execute(
             return result_obj
         else:
             brand_name = driver.get_setting("brand_name", "Loyalty")
+            # Automatically fetch and attach the CRM registration form schema for unregistered guests
+            form_schema = []
+            try:
+                form_res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+                cols = form_res.get("columns", []) if isinstance(form_res, dict) else []
+                if isinstance(cols, list):
+                    for f in cols:
+                        if isinstance(f, dict):
+                            form_schema.append({
+                                "field_id": f.get("id"),
+                                "field_name": f.get("name") or f.get("title"),
+                                "field_key": f.get("prefill") or str(f.get("name", "")).lower().replace(" ", "_"),
+                                "type": f.get("type", "text"),
+                                "is_required": bool(f.get("required", 0)),
+                                "options": f.get("select_options") or None,
+                                "is_editable": bool(f.get("editable", 1))
+                            })
+            except Exception:
+                pass
+
             return {
                 "status": "available",
                 "is_available": True,
                 "brand_name": brand_name,
                 "contact": phone_or_keyword,
+                "registration_fields": form_schema,
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
             }
