@@ -442,41 +442,38 @@ async def execute(
 
 
 
+        # Support password from user input (fall back to data.get("pin") if sent)
+        raw_pwd = str(data.get("password") or kwargs.get("password") or data.get("pin") or kwargs.get("pin") or "").strip()
+        pwd = raw_pwd if raw_pwd else "Password123!"
+
+        # Normalize gender: "male" / "female"
+        raw_gender = str(data.get("gender") or kwargs.get("gender") or "").strip().lower()
+        if raw_gender in ("female", "f", "woman", "perempuan", "wanita", "女"):
+            gender_val = "female"
+        else:
+            gender_val = "male"
+
         reg_payload = {
-
             "fullname": data.get("fullname") or data.get("name") or kwargs.get("name") or "New Member",
-
             "contact": contact,
-
-            "gender": data.get("gender") or kwargs.get("gender") or "male",
-
+            "gender": gender_val,
             "birthday": data.get("birthday") or kwargs.get("birthday") or "2000-01-01",
-
             "state_code": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
-
             "state": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
-
-            "password": data.get("password") or "Password123!",
-
-            "password_confirm": data.get("password_confirm") or data.get("password") or "Password123!",
-
+            "password": pwd,
+            "password_confirm": data.get("password_confirm") or pwd,
             # Anti-Activation Flags to prevent auto-issuing physical cards
-
             "card_status": "inactive",
-
             "issue_card": 0,
-
             "has_card": 0,
-
             "card": 0,
-
             "status": "active"
-
         }
 
-        if data.get("referral_by") or data.get("referral_code"):
-
-            reg_payload["referral_by"] = data.get("referral_by") or data.get("referral_code")
+        # Support both referral_by and referral_code
+        ref_val = data.get("referral_by") or data.get("referral_code") or kwargs.get("referral_by") or kwargs.get("referral_code")
+        if ref_val:
+            reg_payload["referral_by"] = str(ref_val).strip()
 
 
 
