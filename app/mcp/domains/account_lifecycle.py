@@ -298,6 +298,7 @@ async def execute(
 
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
+            outlets_data = driver.get_setting("outlets", [])
             result_obj = {
                 "status": "already_registered",
                 "is_available": False,
@@ -312,6 +313,7 @@ async def execute(
                 "point_balance": points,
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
+                "outlets": outlets_data,
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
             }
@@ -319,6 +321,7 @@ async def execute(
             return result_obj
         else:
             brand_name = driver.get_setting("brand_name", "Loyalty")
+            outlets_data = driver.get_setting("outlets", [])
             # Automatically fetch and attach the CRM registration form schema for unregistered guests
             form_schema = []
             try:
@@ -344,6 +347,7 @@ async def execute(
                 "is_available": True,
                 "brand_name": brand_name,
                 "contact": phone_or_keyword,
+                "outlets": outlets_data,
                 "registration_fields": form_schema,
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
