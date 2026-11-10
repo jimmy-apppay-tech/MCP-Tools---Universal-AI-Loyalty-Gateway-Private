@@ -1,338 +1,678 @@
-
-MALAYSIA_STATES = {
-    "johor": "MY-01", "kedah": "MY-02", "kelantan": "MY-03", "melaka": "MY-04",
-    "malacca": "MY-04", "negeri sembilan": "MY-05", "pahang": "MY-06", "penang": "MY-07",
-    "pulau pinang": "MY-07", "perak": "MY-08", "perlis": "MY-09", "selangor": "MY-10",
-    "terengganu": "MY-11", "sabah": "MY-12", "sarawak": "MY-13",
-    "kuala lumpur": "MY-14", "wilayah persekutuan kuala lumpur": "MY-14", "kl": "MY-14",
-    "labuan": "MY-15", "wilayah persekutuan labuan": "MY-15",
-    "putrajaya": "MY-16", "wilayah persekutuan putrajaya": "MY-16"
-}
-
-STATE_CODE_TO_NAME = {
-    "MY-01": "Johor", "MY-02": "Kedah", "MY-03": "Kelantan", "MY-04": "Melaka",
-    "MY-05": "Negeri Sembilan", "MY-06": "Pahang", "MY-07": "Penang", "MY-08": "Perak",
-    "MY-09": "Perlis", "MY-10": "Selangor", "MY-11": "Terengganu", "MY-12": "Sabah",
-    "MY-13": "Sarawak", "MY-14": "Kuala Lumpur", "MY-15": "Labuan", "MY-16": "Putrajaya"
-}
-
-"""
-Tool 8: Account Lifecycle & Dynamic Registration Domain
-100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
-Dynamic CRM Form inspection, customer registration, member availability check, profile updates, and digital wallet top-up requests.
-"""
-
-from typing import Dict, Any, Optional
-from app.services.tenant_manager import tenant_manager
-from app.mcp.utils.resolver import resolve_user_id
-from app.core.security_vault import security_vault
-from app.core.cache import cache_manager
-
-SCHEMA = {
-    "name": "manage_member_account",
-    "description": (
-        "Manage member onboarding, check member registration availability by phone/email, "
-        "inspect live dynamic CRM form schemas, and register new members into the loyalty system."
-    ),
-    "inputSchema": {
-        "type": "object",
-        "properties": {
-            "action": {
-                "type": "string",
-                "enum": ["check_availability", "get_form", "register", "update_profile", "topup"],
-                "description": (
-                    "Lifecycle action to execute:\n"
-                    "- 'check_availability': Check if a phone number or email is already registered before onboarding.\n"
-                    "- 'get_form': Inspect live registration form schema and mandatory fields from CRM.\n"
-                    "- 'register': Onboard a new member into the loyalty system.\n"
-                    "- 'update_profile': Update contact or demographic details for an existing member.\n"
-                    "- 'topup': Generate an automated balance top-up payment gateway request."
-                )
-            },
-            "user_id": {
-                "type": "string",
-                "description": "Phone number, email, or User ID to check or update."
-            },
-            "form_id": {
-                "type": "integer",
-                "default": 1,
-                "description": "Form ID for dynamic schema retrieval (default is 1 for primary member registration)."
-            },
-            "data": {
-                "type": "object",
-                "description": "Form payloads matching the dynamic CRM form schema or update/topup payload."
-            }
-        },
-        "required": ["action"]
-    }
-}
-
-async def execute(
-    action: str,
-    form_id: int = 1,
-    user_id: Optional[str] = None,
-    data: Optional[Dict[str, Any]] = None,
-    **kwargs
-) -> Dict[str, Any]:
-    """Execute customer lifecycle actions."""
-    data = data or {}
-    driver = tenant_manager.get_driver()
-
-    # Action 1: Dynamic Member Availability Check
-    if action == "check_availability":
-        phone_or_keyword = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
-        if not phone_or_keyword:
-            return {"status": "error", "message": "user_id (phone number or email) is required to check availability."}
-
-        # 60s Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
-        cache_key = f"avail:{phone_or_keyword}"
-        cached_result = cache_manager.get(cache_key)
-        if cached_result:
-            return cached_result
-
-        epoch = cache_manager.get_session_epoch(phone_or_keyword)
-
-        res = await driver.call_and_map("search_user", query_params={"keyword": phone_or_keyword})
-        users = res.get("users", []) if isinstance(res, dict) else []
-        if not isinstance(users, list):
-            users = []
-
-        # Check if phone or email already matches an existing member
-        matched_user = None
-        for u in users:
-            if not isinstance(u, dict):
-                continue
-            contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
-            if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
-                matched_user = u
-                break
-            email = str(u.get("email") or "")
-            if email and email.lower() == phone_or_keyword.lower():
-                matched_user = u
-                break
-
-        if matched_user:
-            # Parallel enrichment for maximum speed (asyncio.gather)
-            import asyncio
-            user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
-            points = 0
-            vouchers_count = 0
-            
-            try:
-                pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
-                vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
-                # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-                pt_res, vc_res = await asyncio.wait_for(
-                    asyncio.gather(pt_task, vc_task, return_exceptions=True),
-                    timeout=4.0
-                )
-                
-                if isinstance(pt_res, dict):
-                    points = int(pt_res.get("balance") or 0)
-                if isinstance(vc_res, dict):
-                    raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
-            except Exception:
-                pass
-
-            rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-            rebate_val = f"RM {round(float(points) * rebate_ratio, 2):.2f}"
-
-            # Extract birthday month (1-12) if available
-            raw_bday = str(matched_user.get("birthday") or "")
-            bday_month = None
-            if len(raw_bday) >= 7 and "-" in raw_bday:
-                try:
-                    parts = raw_bday.split("-")
-                    bday_month = int(parts[1])
-                except Exception:
-                    pass
-
-            result_obj = {
-                "status": "already_registered",
-                "is_available": False,
-                "user_id": user_uid,
-                "member_name": matched_user.get("fullname") or matched_user.get("name"),
-                "birthday": raw_bday or None,
-                "birthday_month": bday_month,
-                "state": STATE_CODE_TO_NAME.get(str(matched_user.get("state_code") or matched_user.get("state") or "").upper(), matched_user.get("state_code") or matched_user.get("state") or ""), 
-                "state_code": matched_user.get("state_code") or "",
-                "contact": matched_user.get("contact") or phone_or_keyword,
-                "point_balance": points,
-                "cash_rebate_value": rebate_val,
-                "vouchers_count": vouchers_count,
-                "session_epoch": epoch,
-                "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
-            }
-            cache_manager.set(cache_key, result_obj, ttl_seconds=60)
-            return result_obj
-        else:
-            return {
-                "status": "available",
-                "is_available": True,
-                "contact": phone_or_keyword,
-                "session_epoch": epoch,
-                "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
-            }
-
-    # Action 2: Dynamic Form Schema Retrieval
-    elif action == "get_form":
-        res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
-        columns = res.get("columns", []) if isinstance(res, dict) else []
-        if not isinstance(columns, list):
-            columns = []
-
-        parsed_fields = []
-        for f in columns:
-            if not isinstance(f, dict):
-                continue
-            parsed_fields.append({
-                "field_id": f.get("id"),
-                "field_name": f.get("name") or f.get("title"),
-                "field_key": f.get("prefill") or str(f.get("name", "")).lower().replace(" ", "_"),
-                "type": f.get("type", "text"),
-                "is_required": bool(f.get("required", 0)),
-                "options": f.get("select_options") or None,
-                "is_editable": bool(f.get("editable", 1))
-            })
-
-        return {
-            "status": "success",
-            "form_id": form_id,
-            "form_title": res.get("form", {}).get("name", "Member Registration Form") if isinstance(res.get("form"), dict) else "Member Registration Form",
-            "is_dynamic": True,
-            "total_fields": len(parsed_fields),
-            "required_fields_count": sum(1 for f in parsed_fields if f["is_required"]),
-            "fields": parsed_fields,
-            "instruction": "Prompt the user to supply these fields, then call action='register' with data."
-        }
-
-    # Action 3: Customer Registration
-    elif action == "register":
-        contact = data.get("contact") or data.get("phone") or kwargs.get("contact") or user_id
-        if not contact:
-            return {"status": "error", "message": "'contact' or 'phone' is required inside data or arguments."}
-
-        # Normalize contact format (e.g. +6011... -> 6011...)
-        contact = str(contact).replace("-", "").replace(" ", "").replace("+", "").strip()
-        if contact.startswith("0"):
-            contact = "60" + contact[1:]
-        elif not contact.startswith("60"):
-            contact = "60" + contact
-
-        reg_payload = {
-            "fullname": data.get("fullname") or data.get("name") or kwargs.get("name") or "New Member",
-            "contact": contact,
-            "gender": data.get("gender") or kwargs.get("gender") or "male",
-            "birthday": data.get("birthday") or kwargs.get("birthday") or "2000-01-01",
-            "state_code": data.get("state_code") or "MY-14",
-            "password": data.get("password") or "Password123!",
-            "password_confirm": data.get("password_confirm") or data.get("password") or "Password123!",
-            # Anti-Activation Flags to prevent auto-issuing physical cards
-            "card_status": "inactive",
-            "issue_card": 0,
-            "has_card": 0,
-            "card": 0,
-            "status": "active"
-        }
-        if data.get("referral_by") or data.get("referral_code"):
-            reg_payload["referral_by"] = data.get("referral_by") or data.get("referral_code")
-
-        res = await driver.call_endpoint("register_member", json_body=reg_payload)
-        if isinstance(res, dict) and (res.get("code") == "000" or res.get("user_id") or res.get("status") == "success"):
-            new_uid = res.get("user_id") or res.get("id")
-            
-            # If a security PIN was provided, save it into the Security Vault
-            pin_to_set = data.get("pin") or kwargs.get("pin")
-            if pin_to_set:
-                security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
-                
-            return {
-                "status": "success",
-                "user_id": str(new_uid),
-                "member_name": reg_payload["fullname"],
-                "contact": reg_payload["contact"],
-                "message": f"Member registered successfully! User ID #{new_uid}.",
-                "crm_response": res
-            }
-        else:
-            return {
-                "status": "error",
-                "message": res.get("message") if isinstance(res, dict) else "Registration failed at CRM.",
-                "crm_response": res
-            }
-
-    # Action 4: Profile Updates
-    elif action == "update_profile":
-        if not user_id:
-            user_id = data.get("user_id") or data.get("contact") or kwargs.get("contact")
-        if not user_id:
-            return {"status": "error", "message": "user_id is required to update member profile."}
-        uid = await resolve_user_id(user_id)
-        if not uid:
-            return {"status": "error", "message": f"Member '{user_id}' not found in CRM."}
-
-        # Oasis CRM requires userid as an HTTP header
-        headers = {"userid": str(uid)}
-        # Support both nested data (data: {fullname: ...}) and flat kwargs (fullname: ...)
-        update_payload = dict(data) if data else {}
-        for k, v in kwargs.items():
-            if k not in ("action", "user_id", "form_id", "data"):
-                update_payload[k] = v
-
-        # Normalize state if provided as name (e.g. 'Perak' -> 'MY-08')
-        input_state = str(update_payload.get("state") or update_payload.get("state_code") or "").strip()
-        if input_state:
-            normalized_code = MALAYSIA_STATES.get(input_state.lower()) or input_state
-            update_payload["state_code"] = normalized_code
-            update_payload["state"] = normalized_code
-
-        res = await driver.call_endpoint("update_member", json_body=update_payload, custom_headers=headers)
-        if isinstance(res, dict) and res.get("code") == "000":
-            # Invalidate cached availability
-            cache_manager.delete(f"avail:{uid}")
-            cache_manager.delete(f"avail:{user_id}")
-            if "contact" in update_payload:
-                cache_manager.delete(f"avail:{update_payload['contact']}")
-            return {
-                "status": "success",
-                "user_id": uid,
-                "message": f"Profile updated successfully for member #{uid}!",
-                "updated_profile": res.get("user"),
-                "latest_profile": {
-                    "fullname": res.get("user", {}).get("fullname") or update_payload.get("fullname"),
-                    "contact": res.get("user", {}).get("contact") or user_id,
-                    "birthday": res.get("user", {}).get("birthday") or update_payload.get("birthday"),
-                    "state": STATE_CODE_TO_NAME.get(str(res.get("user", {}).get("state_code") or update_payload.get("state_code") or "").upper()) or (res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state"))
-                },
-                "instruction": "PROFILE IS FULLY SAVED IN CRM! Output the success confirmation to customer with these exact latest_profile fields right now. Do not doubt or verify again." 
-            }
-        else:
-            return {
-                "status": "error",
-                "user_id": uid,
-                "message": res.get("message") if isinstance(res, dict) else "Profile update failed at CRM.",
-                "crm_response": res
-            }
-
-    # Action 5: Wallet Topup Request
-    elif action == "topup":
-        if not user_id:
-            return {"status": "error", "message": "user_id is required for topup."}
-        uid = await resolve_user_id(user_id)
-        if not uid:
-            return {"status": "error", "message": f"Member '{user_id}' not found in CRM."}
-
-        amount = data.get("amount")
-        if not amount:
-            return {"status": "error", "message": "'amount' must be provided inside 'data' dictionary."}
-
-        res = await driver.call_endpoint("topup_wallet", path_params={"user_id": uid}, json_body={"user_id": uid, **data})
-        return {
-            "status": "success",
-            "user_id": uid,
-            "message": f"Top-up initiated for RM {amount}.",
-            "crm_response": res
-        }
-
-    return {"status": "error", "message": f"Unknown action: '{action}'."}
+
+
+MALAYSIA_STATES = {
+
+    "johor": "MY-01", "kedah": "MY-02", "kelantan": "MY-03", "melaka": "MY-04",
+
+    "malacca": "MY-04", "negeri sembilan": "MY-05", "pahang": "MY-06", "penang": "MY-07",
+
+    "pulau pinang": "MY-07", "perak": "MY-08", "perlis": "MY-09", "selangor": "MY-10",
+
+    "terengganu": "MY-11", "sabah": "MY-12", "sarawak": "MY-13",
+
+    "kuala lumpur": "MY-14", "wilayah persekutuan kuala lumpur": "MY-14", "kl": "MY-14",
+
+    "labuan": "MY-15", "wilayah persekutuan labuan": "MY-15",
+
+    "putrajaya": "MY-16", "wilayah persekutuan putrajaya": "MY-16"
+
+}
+
+
+
+STATE_CODE_TO_NAME = {
+
+    "MY-01": "Johor", "MY-02": "Kedah", "MY-03": "Kelantan", "MY-04": "Melaka",
+
+    "MY-05": "Negeri Sembilan", "MY-06": "Pahang", "MY-07": "Penang", "MY-08": "Perak",
+
+    "MY-09": "Perlis", "MY-10": "Selangor", "MY-11": "Terengganu", "MY-12": "Sabah",
+
+    "MY-13": "Sarawak", "MY-14": "Kuala Lumpur", "MY-15": "Labuan", "MY-16": "Putrajaya"
+
+}
+
+
+
+"""
+
+Tool 8: Account Lifecycle & Dynamic Registration Domain
+
+100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
+
+Dynamic CRM Form inspection, customer registration, member availability check, profile updates, and digital wallet top-up requests.
+
+"""
+
+
+
+from typing import Dict, Any, Optional
+
+from app.services.tenant_manager import tenant_manager
+
+from app.mcp.utils.resolver import resolve_user_id
+
+from app.core.security_vault import security_vault
+
+from app.core.cache import cache_manager
+
+
+
+SCHEMA = {
+
+    "name": "manage_member_account",
+
+    "description": (
+
+        "Manage member onboarding, check member registration availability by phone/email, "
+
+        "inspect live dynamic CRM form schemas, and register new members into the loyalty system."
+
+    ),
+
+    "inputSchema": {
+
+        "type": "object",
+
+        "properties": {
+
+            "action": {
+
+                "type": "string",
+
+                "enum": ["check_availability", "get_form", "register", "update_profile", "topup"],
+
+                "description": (
+
+                    "Lifecycle action to execute:\n"
+
+                    "- 'check_availability': Check if a phone number or email is already registered before onboarding.\n"
+
+                    "- 'get_form': Inspect live registration form schema and mandatory fields from CRM.\n"
+
+                    "- 'register': Onboard a new member into the loyalty system.\n"
+
+                    "- 'update_profile': Update contact or demographic details for an existing member.\n"
+
+                    "- 'topup': Generate an automated balance top-up payment gateway request."
+
+                )
+
+            },
+
+            "user_id": {
+
+                "type": "string",
+
+                "description": "Phone number, email, or User ID to check or update."
+
+            },
+
+            "form_id": {
+
+                "type": "integer",
+
+                "default": 1,
+
+                "description": "Form ID for dynamic schema retrieval (default is 1 for primary member registration)."
+
+            },
+
+            "data": {
+
+                "type": "object",
+
+                "description": "Form payloads matching the dynamic CRM form schema or update/topup payload."
+
+            }
+
+        },
+
+        "required": ["action"]
+
+    }
+
+}
+
+
+
+async def execute(
+
+    action: str,
+
+    form_id: int = 1,
+
+    user_id: Optional[str] = None,
+
+    data: Optional[Dict[str, Any]] = None,
+
+    **kwargs
+
+) -> Dict[str, Any]:
+
+    """Execute customer lifecycle actions."""
+
+    data = data or {}
+
+    driver = tenant_manager.get_driver()
+
+
+
+    # Action 1: Dynamic Member Availability Check
+
+    if action == "check_availability":
+
+        phone_or_keyword = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
+
+        if not phone_or_keyword:
+
+            return {"status": "error", "message": "user_id (phone number or email) is required to check availability."}
+
+
+
+        # 60s Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
+
+        cache_key = f"avail:{phone_or_keyword}"
+
+        cached_result = cache_manager.get(cache_key)
+
+        if cached_result:
+
+            return cached_result
+
+
+
+        epoch = cache_manager.get_session_epoch(phone_or_keyword)
+
+
+
+        res = await driver.call_and_map("search_user", query_params={"keyword": phone_or_keyword})
+
+        users = res.get("users", []) if isinstance(res, dict) else []
+
+        if not isinstance(users, list):
+
+            users = []
+
+
+
+        # Check if phone or email already matches an existing member
+
+        matched_user = None
+
+        for u in users:
+
+            if not isinstance(u, dict):
+
+                continue
+
+            contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
+
+            if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
+
+                matched_user = u
+
+                break
+
+            email = str(u.get("email") or "")
+
+            if email and email.lower() == phone_or_keyword.lower():
+
+                matched_user = u
+
+                break
+
+
+
+        if matched_user:
+
+            # Parallel enrichment for maximum speed (asyncio.gather)
+
+            import asyncio
+
+            user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
+
+            points = 0
+
+            vouchers_count = 0
+
+            
+
+            try:
+
+                pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
+
+                vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
+
+                # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
+
+                pt_res, vc_res = await asyncio.wait_for(
+
+                    asyncio.gather(pt_task, vc_task, return_exceptions=True),
+
+                    timeout=4.0
+
+                )
+
+                
+
+                if isinstance(pt_res, dict):
+
+                    points = int(pt_res.get("balance") or 0)
+
+                if isinstance(vc_res, dict):
+
+                    raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
+
+                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+
+            except Exception:
+
+                pass
+
+
+
+            rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+
+            rebate_val = f"RM {round(float(points) * rebate_ratio, 2):.2f}"
+
+
+
+            # Extract birthday month (1-12) if available
+
+            raw_bday = str(matched_user.get("birthday") or "")
+
+            bday_month = None
+
+            if len(raw_bday) >= 7 and "-" in raw_bday:
+
+                try:
+
+                    parts = raw_bday.split("-")
+
+                    bday_month = int(parts[1])
+
+                except Exception:
+
+                    pass
+
+
+
+            result_obj = {
+
+                "status": "already_registered",
+
+                "is_available": False,
+
+                "user_id": user_uid,
+
+                "member_name": matched_user.get("fullname") or matched_user.get("name"),
+
+                "birthday": raw_bday or None,
+
+                "birthday_month": bday_month,
+
+                "state": STATE_CODE_TO_NAME.get(str(matched_user.get("state_code") or matched_user.get("state") or "").upper(), matched_user.get("state_code") or matched_user.get("state") or ""), 
+
+                "state_code": matched_user.get("state_code") or "",
+
+                "contact": matched_user.get("contact") or phone_or_keyword,
+
+                "point_balance": points,
+
+                "cash_rebate_value": rebate_val,
+
+                "vouchers_count": vouchers_count,
+
+                "session_epoch": epoch,
+
+                "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
+
+            }
+
+            cache_manager.set(cache_key, result_obj, ttl_seconds=60)
+
+            return result_obj
+
+        else:
+
+            return {
+
+                "status": "available",
+
+                "is_available": True,
+
+                "contact": phone_or_keyword,
+
+                "session_epoch": epoch,
+
+                "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
+
+            }
+
+
+
+    # Action 2: Dynamic Form Schema Retrieval
+
+    elif action == "get_form":
+
+        res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+
+        columns = res.get("columns", []) if isinstance(res, dict) else []
+
+        if not isinstance(columns, list):
+
+            columns = []
+
+
+
+        parsed_fields = []
+
+        for f in columns:
+
+            if not isinstance(f, dict):
+
+                continue
+
+            parsed_fields.append({
+
+                "field_id": f.get("id"),
+
+                "field_name": f.get("name") or f.get("title"),
+
+                "field_key": f.get("prefill") or str(f.get("name", "")).lower().replace(" ", "_"),
+
+                "type": f.get("type", "text"),
+
+                "is_required": bool(f.get("required", 0)),
+
+                "options": f.get("select_options") or None,
+
+                "is_editable": bool(f.get("editable", 1))
+
+            })
+
+
+
+        return {
+
+            "status": "success",
+
+            "form_id": form_id,
+
+            "form_title": res.get("form", {}).get("name", "Member Registration Form") if isinstance(res.get("form"), dict) else "Member Registration Form",
+
+            "is_dynamic": True,
+
+            "total_fields": len(parsed_fields),
+
+            "required_fields_count": sum(1 for f in parsed_fields if f["is_required"]),
+
+            "fields": parsed_fields,
+
+            "instruction": "Prompt the user to supply these fields, then call action='register' with data."
+
+        }
+
+
+
+    # Action 3: Customer Registration
+
+    elif action == "register":
+
+        contact = data.get("contact") or data.get("phone") or kwargs.get("contact") or user_id
+
+        if not contact:
+
+            return {"status": "error", "message": "'contact' or 'phone' is required inside data or arguments."}
+
+
+
+        # Normalize contact format (e.g. +6011... -> 6011...)
+
+        contact = str(contact).replace("-", "").replace(" ", "").replace("+", "").strip()
+
+        if contact.startswith("0"):
+
+            contact = "60" + contact[1:]
+
+        elif not contact.startswith("60"):
+
+            contact = "60" + contact
+
+
+
+        reg_payload = {
+
+            "fullname": data.get("fullname") or data.get("name") or kwargs.get("name") or "New Member",
+
+            "contact": contact,
+
+            "gender": data.get("gender") or kwargs.get("gender") or "male",
+
+            "birthday": data.get("birthday") or kwargs.get("birthday") or "2000-01-01",
+
+            "state_code": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
+
+            "state": MALAYSIA_STATES.get(str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().lower()) or str(data.get("state_code") or data.get("state") or kwargs.get("state_code") or kwargs.get("state") or "MY-14").strip().upper(),
+
+            "password": data.get("password") or "Password123!",
+
+            "password_confirm": data.get("password_confirm") or data.get("password") or "Password123!",
+
+            # Anti-Activation Flags to prevent auto-issuing physical cards
+
+            "card_status": "inactive",
+
+            "issue_card": 0,
+
+            "has_card": 0,
+
+            "card": 0,
+
+            "status": "active"
+
+        }
+
+        if data.get("referral_by") or data.get("referral_code"):
+
+            reg_payload["referral_by"] = data.get("referral_by") or data.get("referral_code")
+
+
+
+        res = await driver.call_endpoint("register_member", json_body=reg_payload)
+
+        if isinstance(res, dict) and (res.get("code") == "000" or res.get("user_id") or res.get("status") == "success"):
+
+            new_uid = res.get("user_id") or res.get("id")
+
+            
+
+            # If a security PIN was provided, save it into the Security Vault
+
+            pin_to_set = data.get("pin") or kwargs.get("pin")
+
+            if pin_to_set:
+
+                security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
+
+                
+
+            return {
+
+                "status": "success",
+
+                "user_id": str(new_uid),
+
+                "member_name": reg_payload["fullname"],
+
+                "contact": reg_payload["contact"],
+
+                "message": f"Member registered successfully! User ID #{new_uid}.",
+
+                "crm_response": res
+
+            }
+
+        else:
+
+            return {
+
+                "status": "error",
+
+                "message": res.get("message") if isinstance(res, dict) else "Registration failed at CRM.",
+
+                "crm_response": res
+
+            }
+
+
+
+    # Action 4: Profile Updates
+
+    elif action == "update_profile":
+
+        if not user_id:
+
+            user_id = data.get("user_id") or data.get("contact") or kwargs.get("contact")
+
+        if not user_id:
+
+            return {"status": "error", "message": "user_id is required to update member profile."}
+
+        uid = await resolve_user_id(user_id)
+
+        if not uid:
+
+            return {"status": "error", "message": f"Member '{user_id}' not found in CRM."}
+
+
+
+        # Oasis CRM requires userid as an HTTP header
+
+        headers = {"userid": str(uid)}
+
+        # Support both nested data (data: {fullname: ...}) and flat kwargs (fullname: ...)
+
+        update_payload = dict(data) if data else {}
+
+        for k, v in kwargs.items():
+
+            if k not in ("action", "user_id", "form_id", "data"):
+
+                update_payload[k] = v
+
+
+
+        # Normalize state if provided as name (e.g. 'Perak' -> 'MY-08')
+
+        input_state = str(update_payload.get("state") or update_payload.get("state_code") or "").strip()
+
+        if input_state:
+
+            normalized_code = MALAYSIA_STATES.get(input_state.lower()) or input_state
+
+            update_payload["state_code"] = normalized_code
+
+            update_payload["state"] = normalized_code
+
+
+
+        res = await driver.call_endpoint("update_member", json_body=update_payload, custom_headers=headers)
+
+        if isinstance(res, dict) and res.get("code") == "000":
+
+            # Invalidate cached availability
+
+            cache_manager.delete(f"avail:{uid}")
+
+            cache_manager.delete(f"avail:{user_id}")
+
+            if "contact" in update_payload:
+
+                cache_manager.delete(f"avail:{update_payload['contact']}")
+
+            return {
+
+                "status": "success",
+
+                "user_id": uid,
+
+                "message": f"Profile updated successfully for member #{uid}!",
+
+                "updated_profile": res.get("user"),
+
+                "latest_profile": {
+
+                    "fullname": res.get("user", {}).get("fullname") or update_payload.get("fullname"),
+
+                    "contact": res.get("user", {}).get("contact") or user_id,
+
+                    "birthday": res.get("user", {}).get("birthday") or update_payload.get("birthday"),
+
+                    "state": STATE_CODE_TO_NAME.get(str(res.get("user", {}).get("state_code") or update_payload.get("state_code") or "").upper()) or (res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state"))
+
+                },
+
+                "instruction": "PROFILE IS FULLY SAVED IN CRM! Output the success confirmation to customer with these exact latest_profile fields right now. Do not doubt or verify again." 
+
+            }
+
+        else:
+
+            return {
+
+                "status": "error",
+
+                "user_id": uid,
+
+                "message": res.get("message") if isinstance(res, dict) else "Profile update failed at CRM.",
+
+                "crm_response": res
+
+            }
+
+
+
+    # Action 5: Wallet Topup Request
+
+    elif action == "topup":
+
+        if not user_id:
+
+            return {"status": "error", "message": "user_id is required for topup."}
+
+        uid = await resolve_user_id(user_id)
+
+        if not uid:
+
+            return {"status": "error", "message": f"Member '{user_id}' not found in CRM."}
+
+
+
+        amount = data.get("amount")
+
+        if not amount:
+
+            return {"status": "error", "message": "'amount' must be provided inside 'data' dictionary."}
+
+
+
+        res = await driver.call_endpoint("topup_wallet", path_params={"user_id": uid}, json_body={"user_id": uid, **data})
+
+        return {
+
+            "status": "success",
+
+            "user_id": uid,
+
+            "message": f"Top-up initiated for RM {amount}.",
+
+            "crm_response": res
+
+        }
+
+
+
+    return {"status": "error", "message": f"Unknown action: '{action}'."}
+
