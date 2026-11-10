@@ -29,42 +29,6 @@ SCHEMA = {
     }
 }
 
-DEFAULT_OUTLETS = [
-    {
-        "outlet_id": 1,
-        "outlet_name": "Oasis Flagship Outlet (Wisma City Explorer)",
-        "address": "Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan",
-        "city": "Seremban",
-        "state": "Negeri Sembilan",
-        "contact_number": "+606-601-6110",
-        "operating_hours": "10:00 AM - 10:00 PM Daily",
-        "is_open_now": True,
-        "google_maps_url": "https://maps.google.com/?q=Wisma+City+Explorer+Seremban+2"
-    },
-    {
-        "outlet_id": 140,
-        "outlet_name": "Oasis Kuala Lumpur Hub",
-        "address": "Jalan Ampang, 50450 Kuala Lumpur, Wilayah Persekutuan",
-        "city": "Kuala Lumpur",
-        "state": "Kuala Lumpur",
-        "contact_number": "+603-2148-8888",
-        "operating_hours": "10:00 AM - 10:00 PM Daily",
-        "is_open_now": True,
-        "google_maps_url": "https://maps.google.com/?q=Oasis+Jalan+Ampang+Kuala+Lumpur"
-    },
-    {
-        "outlet_id": 2,
-        "outlet_name": "Oasis Selangor Experience Centre (The Starling)",
-        "address": "Level 1, The Starling Mall, Damansara Uptown, 47400 Petaling Jaya, Selangor",
-        "city": "Petaling Jaya",
-        "state": "Selangor",
-        "contact_number": "+603-7731-9999",
-        "operating_hours": "10:00 AM - 10:00 PM Daily",
-        "is_open_now": True,
-        "google_maps_url": "https://maps.google.com/?q=The+Starling+Mall+Petaling+Jaya"
-    }
-]
-
 async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     driver = tenant_manager.get_driver()
     raw_res = await driver.call_and_map("outlets")
@@ -76,7 +40,7 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
         for idx, o in enumerate(raw_outlets):
             if not isinstance(o, dict):
                 continue
-            name = o.get("name") or o.get("title") or f"Brand Store #{idx + 1}"
+            name = o.get("name") or o.get("title") or f"Store #{idx + 1}"
             address = o.get("address") or o.get("address1") or "Location details upon request"
             city = o.get("city") or ""
             state = o.get("state") or o.get("state_code") or ""
@@ -95,7 +59,8 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
                 "google_maps_url": f"https://maps.google.com/?q={name.replace(' ', '+')}"
             })
     else:
-        outlets_list = DEFAULT_OUTLETS
+        # Fallback dynamically to outlets configured in the active CRM profile YAML
+        outlets_list = driver.get_setting("outlets", [])
 
     # Filter by state/city or keyword if provided
     filtered = outlets_list

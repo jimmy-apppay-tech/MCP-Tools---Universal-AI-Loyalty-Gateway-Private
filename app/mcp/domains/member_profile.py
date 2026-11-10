@@ -92,9 +92,10 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     rebate = round(float(points) * rebate_ratio, 2)
     wallet_cash_balance = float(profile_data.get("balance") or 0.0)
 
-    # QR Code Token Generation: prioritize official CRM qrc.tf token, otherwise build dynamic pass URL
+    # QR Code Token Generation: prioritize official CRM qr_code, otherwise build dynamic pass token
     ref_code = profile_data.get("referral_code") or "MEMBER"
-    crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+    prefix = driver.get_setting("qr_code_prefix", "MEMBER-")
+    crm_qr = profile_data.get("qr_code") or f"{prefix}{ref_code}-{actual_uid}"
     encoded_data = urllib.parse.quote(str(crm_qr), safe="")
     # Universal Branded Pass Card URL
     qr_image_url = f"/api/member_qr/{actual_uid}.png"

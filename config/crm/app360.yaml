@@ -26,6 +26,18 @@ settings:
   brand_text_color: "#ffffff"
   stamp_target_count: 10
   stamp_reward_text: "COLLECT 10 STAMPS FOR A SPECIAL GIFT"
+  cdn_image_base: "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/"
+  calling_code: "60"
+  outlets:
+    - outlet_id: 1
+      outlet_name: "Flagship Outlet (Wisma City Explorer)"
+      address: "Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan"
+      city: "Seremban"
+      state: "Negeri Sembilan"
+      contact_number: "+606-601-6110"
+      operating_hours: "10:00 AM - 10:00 PM Daily"
+      is_open_now: true
+      google_maps_url: "https://maps.google.com/?q=Wisma+City+Explorer+Seremban+2"
 
 endpoints:
   # --------------------------------------------------------------------------

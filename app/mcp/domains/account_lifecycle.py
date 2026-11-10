@@ -428,12 +428,13 @@ async def execute(
         if not contact:
             return {"status": "error", "message": "'contact' or 'phone' is required inside data or arguments."}
 
-        # Normalize contact format (e.g. +6011... -> 6011...)
+        # Normalize contact format using tenant's calling code (default '60')
+        default_calling_code = str(driver.get_setting("calling_code", "60")).replace("+", "").strip()
         contact = str(contact).replace("-", "").replace(" ", "").replace("+", "").strip()
         if contact.startswith("0"):
-            contact = "60" + contact[1:]
-        elif not contact.startswith("60"):
-            contact = "60" + contact
+            contact = default_calling_code + contact[1:]
+        elif not contact.startswith(default_calling_code) and len(contact) <= 10:
+            contact = default_calling_code + contact
         reg_payload["contact"] = contact
 
         # Dynamic password check if password fields are provided

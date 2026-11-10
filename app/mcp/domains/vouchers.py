@@ -75,7 +75,8 @@ async def get_voucher_image_url(rid: Optional[int], cid: Optional[int], driver) 
                                             return src
                                         fn = img_obj.get("filename")
                                         if fn:
-                                            return f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
+                                            cdn_base = driver.get_setting("cdn_image_base", "").rstrip("/")
+                                            return f"{cdn_base}/{fn}" if cdn_base else fn
         except Exception as e:
             pass
 
@@ -86,7 +87,10 @@ async def get_voucher_image_url(rid: Optional[int], cid: Optional[int], driver) 
             camp = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
             c_img = camp.get("image")
             if c_img:
-                return str(c_img) if str(c_img).startswith("http") else f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{c_img}"
+                if str(c_img).startswith("http"):
+                    return str(c_img)
+                cdn_base = driver.get_setting("cdn_image_base", "").rstrip("/")
+                return f"{cdn_base}/{c_img}" if cdn_base else str(c_img)
         except Exception:
             pass
 
