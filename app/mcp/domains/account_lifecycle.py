@@ -59,8 +59,7 @@ from app.core.cache import cache_manager
 
 
 SCHEMA = {
-
-    "name": "manage_member_account",
+    "name": "member_manage_account",
 
     "description": (
 

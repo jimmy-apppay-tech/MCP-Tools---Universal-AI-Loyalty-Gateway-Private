@@ -8,7 +8,7 @@ from app.services.tenant_manager import tenant_manager
 from app.mcp.utils.resolver import resolve_user_id
 
 SCHEMA = {
-    "name": "get_program_rules_and_tiers",
+    "name": "loyalty_get_rules_and_tiers",
     "description": "Query program earn rate, cash rebate rate, membership tier thresholds, and member's stamp card progress.",
     "inputSchema": {
         "type": "object",

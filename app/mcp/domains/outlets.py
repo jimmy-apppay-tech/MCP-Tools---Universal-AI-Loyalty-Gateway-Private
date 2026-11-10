@@ -8,7 +8,7 @@ from typing import Dict, Any, List, Optional
 from app.services.tenant_manager import tenant_manager
 
 SCHEMA = {
-    "name": "lookup_outlets",
+    "name": "store_list_outlets",
     "description": (
         "Search physical brand locations, flagship stores, service hubs, operating hours, telephone numbers, "
         "and Google Maps directions for customer visit coordination. "

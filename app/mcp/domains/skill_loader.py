@@ -4,7 +4,7 @@ from typing import Dict, Any
 SKILLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "skills")
 
 SCHEMA = {
-    "name": "get_skill_guide",
+    "name": "agent_get_skill_guide",
     "description": (
         "Retrieve targeted behavioral guides, validation rules, and business playbooks for complex flows. "
         "Skills available: 'redemption' (2FA PIN voucher claims), 'registration' (guest member onboarding), "

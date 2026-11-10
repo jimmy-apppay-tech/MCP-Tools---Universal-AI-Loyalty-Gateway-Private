@@ -9,7 +9,7 @@ from app.services.tenant_manager import tenant_manager
 from app.mcp.utils.resolver import resolve_user_id
 
 SCHEMA = {
-    "name": "get_member_profile",
+    "name": "member_get_profile",
     "description": "Unified Member Profile & Wallet Status. Returns full member identity, tier, real-time points balance, cash rebate equivalent, official CRM QR scanner code, referral code, physical card status, active vouchers count, and wallet balance.",
     "inputSchema": {
         "type": "object",

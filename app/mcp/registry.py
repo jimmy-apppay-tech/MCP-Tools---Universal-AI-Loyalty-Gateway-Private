@@ -28,16 +28,28 @@ CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     skill_loader.SCHEMA,
 ]
 
-# Dispatcher mapping for instantaneous routing without nested layers
+# Dispatcher mapping: Supports BOTH the new Standard [domain]_[action] and legacy names for 100% backward compatibility
 TOOL_DISPATCH_MAP = {
+    # Standard [domain]_[action]
+    "member_get_profile": member_profile.execute,
+    "member_get_history": ledger_history.execute,
+    "member_manage_account": account_lifecycle.execute,
+    "voucher_list_available": vouchers.execute_list_vouchers,
+    "voucher_claim_or_redeem": vouchers.execute_redemption,
+    "loyalty_get_rules_and_tiers": loyalty_rules.execute,
+    "store_list_outlets": outlets.execute,
+    "marketing_get_promos_and_faq": marketing.execute,
+    "agent_get_skill_guide": skill_loader.execute,
+
+    # Backward Compatibility Aliases (legacy names)
     "get_member_profile": member_profile.execute,
     "get_member_history": ledger_history.execute,
+    "manage_member_account": account_lifecycle.execute,
     "list_available_vouchers": vouchers.execute_list_vouchers,
     "manage_voucher_redemption": vouchers.execute_redemption,
-    "explore_offers_and_faq": marketing.execute,
     "get_program_rules_and_tiers": loyalty_rules.execute,
     "lookup_outlets": outlets.execute,
-    "manage_member_account": account_lifecycle.execute,
+    "explore_offers_and_faq": marketing.execute,
     "get_skill_guide": skill_loader.execute,
 }
 

@@ -8,7 +8,7 @@ from app.services.tenant_manager import tenant_manager
 from app.mcp.utils.resolver import resolve_user_id
 
 SCHEMA = {
-    "name": "get_member_history",
+    "name": "member_get_history",
     "description": "Retrieve audit history for a member. Supports points transactions ledger, purchase spend receipts & invoices, or combined ledger.",
     "inputSchema": {
         "type": "object",

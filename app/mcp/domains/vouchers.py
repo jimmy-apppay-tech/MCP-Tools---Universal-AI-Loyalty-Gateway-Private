@@ -16,7 +16,7 @@ from app.core.security_vault import security_vault
 
 # --- Tool 3 Schema ---
 SCHEMA_LIST_VOUCHERS = {
-    "name": "list_available_vouchers",
+    "name": "voucher_list_available",
     "description": "List discount vouchers, coupons, and dining reward gifts in member wallet. Includes voucher terms, validity dates, status, and expiring alerts.",
     "inputSchema": {
         "type": "object",
@@ -147,7 +147,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
 
 # --- Tool 4 Schema ---
 SCHEMA_MANAGE_REDEMPTION = {
-    "name": "manage_voucher_redemption",
+    "name": "voucher_claim_or_redeem",
     "description": (
         "Handles voucher redemption lifecycle steps and security PIN enforcement.\n"
         "- 'quote': Pre-check point cost, eligibility, and whether the user has set up their PIN.\n"

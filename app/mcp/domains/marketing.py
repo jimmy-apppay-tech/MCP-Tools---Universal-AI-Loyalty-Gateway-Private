@@ -7,7 +7,7 @@ from typing import Dict, Any, Optional
 from app.services.tenant_manager import tenant_manager
 
 SCHEMA = {
-    "name": "explore_offers_and_faq",
+    "name": "marketing_get_promos_and_faq",
     "description": "Public Discovery tool. Fetches active promotional dining campaigns, live marketing hero banners, deal categories, and customer support policy FAQs.",
     "inputSchema": {
         "type": "object",
