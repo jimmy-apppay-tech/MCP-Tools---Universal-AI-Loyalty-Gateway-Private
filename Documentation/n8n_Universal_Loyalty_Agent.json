@@ -1,5 +1,5 @@
 {
-  "name": "Universal Loyalty AI Agent - Dual Mode (Guest vs Member)",
+  "name": "Universal Loyalty AI Agent - v1",
   "nodes": [
     {
       "parameters": {
@@ -662,7 +662,7 @@
         44672,
         10400
       ],
-      "id": "0dc35e38-92e6-4ba9-b49b-df804af3f09c",
+      "id": "a1d975c7-adea-4bd1-b2dc-908c0e6d3979",
       "name": "Is Profile Update?"
     },
     {
@@ -682,7 +682,7 @@
         44900,
         10320
       ],
-      "id": "7b75ea66-650f-496e-a9ec-f749ba49190d",
+      "id": "6964dbb4-c554-4de1-bbfe-311e1cbe2e85",
       "name": "Direct Update CRM Profile",
       "continueOnFail": true,
       "retryOnFail": true,
@@ -699,7 +699,7 @@
         45120,
         10320
       ],
-      "id": "d1d0cf60-a5ae-4a25-9899-fd9c7fa45d89",
+      "id": "2dde5b1e-11c5-4e4b-86d1-16765ecd9853",
       "name": "Format Update Reply"
     },
     {
@@ -713,7 +713,7 @@
           ]
         }
       },
-      "id": "3b2a5c04-11ec-4f53-a5fd-127aaffe4b73",
+      "id": "f9d41d0d-a17c-4c1e-b08a-e00277649465",
       "name": "Keep-Alive Schedule (Every 10m)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -734,7 +734,7 @@
           }
         }
       },
-      "id": "e1150962-8c88-4513-bc48-d360c73701bf",
+      "id": "615918de-ad2c-47e7-ab15-062a0df261c0",
       "name": "Keep Render Awake (Ping)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
