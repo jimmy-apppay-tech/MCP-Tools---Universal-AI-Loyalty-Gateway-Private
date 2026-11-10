@@ -124,9 +124,9 @@ async def health_check():
 
 # ------------------------------------------------------------------------------
 
-@router.get("/api/v2/stamp_card/{user_id}_{version}.png")
-@router.get("/api/v2/stamp_card/{user_id}.png")
-@router.get("/api/stamp_card/{user_id}.png")
+@router.api_route("/api/v2/stamp_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
 
 async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
     if "_" in user_id and not version:
@@ -307,9 +307,9 @@ async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
 
 # ------------------------------------------------------------------------------
 
-@router.get("/api/v2/member_qr/{user_id}_{version}.png")
-@router.get("/api/v2/member_qr/{user_id}.png")
-@router.get("/api/member_qr/{user_id}.png")
+@router.api_route("/api/v2/member_qr/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/member_qr/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/member_qr/{user_id}.png", methods=["GET", "HEAD"])
 
 async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None):
     if "_" in user_id and not version:
@@ -440,11 +440,10 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 
 # ------------------------------------------------------------------------------
 
-@router.get("/api/voucher_card/{user_id}.png")
-
-@router.get("/api/v2/voucher_photo/{user_id}_{version}.jpg")
-@router.get("/api/v2/voucher_photo/{user_id}.jpg")
-@router.get("/api/voucher_photo/{user_id}.jpg")
+@router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.jpg", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
+@router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
 
 async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None):
     if "_" in user_id and not version:
