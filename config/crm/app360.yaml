@@ -1,227 +1,171 @@
-# ==============================================================================
-# Oasis App360 CRM Declarative Provider Configuration
-# Universal AI Loyalty Gateway - Provider Profile
-# ==============================================================================
-
 provider:
-  name: "Oasis"
-  description: "Official Oasis loyalty, rewards, and member CRM"
-  base_url: "https://oasis.api.app360.my/client"
+  name: Oasis
+  description: Official Oasis loyalty, rewards, and member CRM
+  base_url: https://oasis.api.app360.my/client
   auth:
-    type: "header"
-    header_name: "apikey"
-    token_env: "CRM_API_KEY"
-    default_token: "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
-
+    type: header
+    header_name: apikey
+    token_env: CRM_API_KEY
+    default_token: 5012c3d895e6d7d9a9d4bdd387322c7ff2c24274
 settings:
-  brand_name: "Oasis"
-  program_name: "Oasis"
-  earn_rate: "1 point for every RM 1.00 spent"
-  cash_rebate_rate: "100 points = RM 1.00 instant rebate"
-  points_to_cash_ratio: 0.01  # Multiply points by 0.01 to get cash value (MYR)
-  qr_code_prefix: "OASIS-MEMBER-"
-  brand_color_primary: "#064e3b"   # Forest Green
-  brand_color_accent: "#f59e0b"    # Warm Gold/Amber
-  brand_card_bg: "#064e3b"         # Dark Emerald Green
-  brand_text_color: "#ffffff"
+  brand_name: Oasis
+  program_name: Oasis
+  earn_rate: 1 point for every RM 1.00 spent
+  cash_rebate_rate: 100 points = RM 1.00 instant rebate
+  points_to_cash_ratio: 0.01
+  qr_code_prefix: OASIS-MEMBER-
+  brand_color_primary: '#064e3b'
+  brand_color_accent: '#f59e0b'
+  brand_card_bg: '#064e3b'
+  brand_text_color: '#ffffff'
   stamp_target_count: 10
-  stamp_reward_text: "COLLECT 10 STAMPS FOR A SPECIAL GIFT"
-  cdn_image_base: "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/"
-  calling_code: "60"
+  stamp_reward_text: COLLECT 10 STAMPS FOR A SPECIAL GIFT
+  cdn_image_base: https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/
+  calling_code: '60'
   feedback_form_id: 113
-  feedback_form_url: "https://oasis.member.app360.my/tabs/form/113"
-  outlets:
-    - outlet_id: 1
-      outlet_name: "Flagship Outlet (Wisma City Explorer)"
-      address: "Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban 2, 70300 Seremban, Negeri Sembilan"
-      city: "Seremban"
-      state: "Negeri Sembilan"
-      contact_number: "+606-601-6110"
-      operating_hours: "10:00 AM - 10:00 PM Daily"
-      is_open_now: true
-      google_maps_url: "https://maps.google.com/?q=Wisma+City+Explorer+Seremban+2"
-
+  feedback_form_url: https://oasis.member.app360.my/tabs/form/113
+  outlets: []
+  outlets_page_url: https://oasis.member.app360.my/tabs/outlet?label=Outlets
+  campaigns_page_url: https://oasis.member.app360.my/tabs/campaign?label=Campaigns
+  promotions_page_url: https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12
 endpoints:
-  # --------------------------------------------------------------------------
-  # Member Identity & Availability (Used by Resolver & Check Availability)
-  # --------------------------------------------------------------------------
   search_user:
-    method: "GET"
-    path: "/search/user"
-    query_param_key: "keyword"
+    method: GET
+    path: /search/user
+    query_param_key: keyword
     response_mapping:
-      users: "users.data|data|[]"
-
-  # --------------------------------------------------------------------------
-  # Tool 1: Member Profile & Wallet Pass
-  # --------------------------------------------------------------------------
+      users: users.data|data|[]
   member_profile:
-    method: "GET"
-    path: "/details/user/{user_id}"
+    method: GET
+    path: /details/user/{user_id}
     response_mapping:
-      user_id: "user.id"
-      fullname: "user.fullname"
-      contact: "user.contact"
-      email: "user.email"
-      point_balance: "user.point|user.point_balance|0"
-      balance: "user.balance|0.0"
-      referral_code: "user.referral_code"
-      registered_date: "user.created_at"
-      card_expiry: "user.card_expiry"
-      card_status: "user.card_status"
-      birthday: "user.birthday"
-      state_code: "user.state_code"
-      qr_code: "user.qr_code"
-      tier_name: "user.tier.name|user.type.name|Member"
-      status: "user.status"
-
+      user_id: user.id
+      fullname: user.fullname
+      contact: user.contact
+      email: user.email
+      point_balance: user.point|user.point_balance|0
+      balance: user.balance|0.0
+      referral_code: user.referral_code
+      registered_date: user.created_at
+      card_expiry: user.card_expiry
+      card_status: user.card_status
+      birthday: user.birthday
+      state_code: user.state_code
+      qr_code: user.qr_code
+      tier_name: user.tier.name|user.type.name|Member
+      status: user.status
   member_card:
-    method: "GET"
-    path: "/user/card/{user_id}"
+    method: GET
+    path: /user/card/{user_id}
     response_mapping:
-      cards: "cards.data|cards|[]"
-
-  # --------------------------------------------------------------------------
-  # Tool 2: Transaction & Points Ledgers
-  # --------------------------------------------------------------------------
+      cards: cards.data|cards|[]
   point_history:
-    method: "GET"
-    path: "/user/point/{user_id}"
+    method: GET
+    path: /user/point/{user_id}
     response_mapping:
-      balance: "balance|0"
-      records: "transactions.data|points.data|data|[]"
-
+      balance: balance|0
+      records: transactions.data|points.data|data|[]
   spend_history:
-    method: "GET"
-    path: "/user/transaction/{user_id}"
+    method: GET
+    path: /user/transaction/{user_id}
     response_mapping:
-      records: "transactions.data|spendings.data|data|[]"
-
-  # --------------------------------------------------------------------------
-  # Tools 3 & 4: Vouchers & Redemptions
-  # --------------------------------------------------------------------------
+      records: transactions.data|spendings.data|data|[]
   user_vouchers:
-    method: "GET"
-    path: "/user/reward/{user_id}"
+    method: GET
+    path: /user/reward/{user_id}
     response_mapping:
-      records: "rewards.data|vouchers.data|data|[]"
-
+      records: rewards.data|vouchers.data|data|[]
   campaign_details:
-    method: "GET"
-    path: "/campaign/details/{campaign_id}"
+    method: GET
+    path: /campaign/details/{campaign_id}
     response_mapping:
-      campaign: "campaign|data|{}"
-
+      campaign: campaign|data|{}
   voucher_claim:
-    method: "POST"
-    path: "/reward/claim"
+    method: POST
+    path: /reward/claim
     response_mapping:
-      result: "data"
-
-  # --------------------------------------------------------------------------
-  # Tool 5: Marketing Discovery, Banners & FAQs
-  # --------------------------------------------------------------------------
+      result: data
   campaign_search:
-    method: "GET"
-    path: "/campaign/search"
+    method: GET
+    path: /campaign/search
     response_mapping:
-      campaigns: "campaigns.data|data|[]"
-
+      campaigns: campaigns.data|data|[]
   banners:
-    method: "GET"
-    path: "/post/banner"
+    method: GET
+    path: /post/banner
     response_mapping:
-      banners: "posts.data|data|[]"
-
+      banners: posts.data|data|[]
   categories:
-    method: "GET"
-    path: "/post/category/promo"
+    method: GET
+    path: /post/category/promo
     response_mapping:
-      categories: "categories.data|data|[]"
-
+      categories: categories.data|data|[]
   faq_and_info:
-    method: "GET"
-    path: "/post/info"
+    method: GET
+    path: /post/info
     response_mapping:
-      posts: "posts.data|data|[]"
-
-  # --------------------------------------------------------------------------
-  # Tool 6: Program Rules, VIP Tier Criteria & Stamps
-  # --------------------------------------------------------------------------
+      posts: posts.data|data|[]
   tiers:
-    method: "GET"
-    path: "/tiers"
+    method: GET
+    path: /tiers
     response_mapping:
-      tiers: "result|tiers|[]"
-
+      tiers: result|tiers|[]
   stamp_card:
-    method: "GET"
-    path: "/member/rewards/stamp"
-    query_param_key: "user_id"
+    method: GET
+    path: /member/rewards/stamp
+    query_param_key: user_id
     default_query_params:
-      status: "available"
+      status: available
     response_mapping:
-      stamps: "rewards.data|stamps|[]"
-
-  # --------------------------------------------------------------------------
-  # Tool 7: Brand Outlets & Physical Stores
-  # --------------------------------------------------------------------------
+      stamps: rewards.data|stamps|[]
   outlets:
-    method: "GET"
-    path: "/outlet"
+    method: GET
+    path: /outlet
     response_mapping:
-      outlets: "outlets|data|[]"
-
-  # --------------------------------------------------------------------------
-  # Tool 8: Dynamic Form Discovery, Registration & Profile Updates
-  # --------------------------------------------------------------------------
+      outlets: outlets|data|[]
   dynamic_form:
-    method: "GET"
-    path: "/form/details/{form_id}"
+    method: GET
+    path: /form/details/{form_id}
     response_mapping:
-      form: "form"
-      columns: "form.columns|form.form_field|[]"
-
+      form: form
+      columns: form.columns|form.form_field|[]
   register_member:
-    method: "POST"
-    path: "/register"
+    method: POST
+    path: /register
     response_mapping:
-      user_id: "user_id"
-      code: "code"
-      message: "message"
-
+      user_id: user_id
+      code: code
+      message: message
   update_member:
-    method: "POST"
-    path: "/profile/update"
+    method: POST
+    path: /profile/update
     response_mapping:
-      message: "message"
-
+      message: message
   topup_wallet:
-    method: "POST"
-    path: "/user/topup"
+    method: POST
+    path: /user/topup
     response_mapping:
-      message: "message"
-
-  # --------------------------------------------------------------------------
-  # Tool: Outbound Notification Dispatch
-  # --------------------------------------------------------------------------
+      message: message
   send_notification:
-    method: "POST"
-    path: "/message/notification"
+    method: POST
+    path: /message/notification
     response_mapping:
-      code: "code"
-      message: "message"
-
+      code: code
+      message: message
   send_email:
-    method: "POST"
-    path: "/message/email"
+    method: POST
+    path: /message/email
     response_mapping:
-      code: "code"
-      message: "message"
-
+      code: code
+      message: message
   send_sms:
-    method: "POST"
-    path: "/message/sms"
+    method: POST
+    path: /message/sms
     response_mapping:
-      code: "code"
-      message: "message"
+      code: code
+      message: message
+  promotions:
+    method: GET
+    path: /post/promo
+    response_mapping:
+      promotions: posts.data|data|[]

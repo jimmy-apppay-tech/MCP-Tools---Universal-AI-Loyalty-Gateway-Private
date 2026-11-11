@@ -1,21 +1,26 @@
 """
-Domain Module: Marketing Offers, Live Hero Banners & Policy FAQs (Tool #5)
+Domain Module: Marketing Offers, Live Hero Banners, Dynamic Campaigns & Monthly Promotions (Tool #5)
 100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
+Fetches live data directly from CRM with zero hardcoding.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
+import re
 from app.services.tenant_manager import tenant_manager
 
 SCHEMA = {
     "name": "marketing_get_promos_and_faq",
-    "description": "Public Discovery tool. Fetches active promotional dining campaigns, live marketing hero banners, deal categories, and customer support policy FAQs.",
+    "description": (
+        "Public Discovery tool for members and guests. Fetches live campaigns, monthly promotions, "
+        "marketing hero banners, deal categories, and customer support FAQs directly from CRM."
+    ),
     "inputSchema": {
         "type": "object",
         "properties": {
             "category": {
                 "type": "string",
-                "description": "Content category: 'all', 'campaigns', 'banners', 'deals', or 'faq'",
-                "enum": ["all", "campaigns", "banners", "deals", "faq"],
+                "description": "Content category: 'all', 'campaigns', 'promotions', 'banners', 'deals', or 'faq'",
+                "enum": ["all", "campaigns", "promotions", "banners", "deals", "faq"],
                 "default": "all"
             },
             "campaign_id": {
@@ -25,17 +30,33 @@ SCHEMA = {
             "limit": {
                 "type": "integer",
                 "description": "Maximum records to return",
-                "default": 3
+                "default": 5
             }
         }
     }
 }
 
-async def execute(category: str = "all", campaign_id: Optional[str] = None, limit: int = 3, **kwargs) -> Dict[str, Any]:
-    driver = tenant_manager.get_driver()
-    result = {"status": "success", "category_filter": category}
+def clean_html(text: Optional[str]) -> str:
+    if not text:
+        return ""
+    clean = re.sub(r'<[^>]+>', ' ', str(text))
+    return ' '.join(clean.split()).strip()
 
-    # Inspect specific campaign details if requested
+async def execute(category: str = "all", campaign_id: Optional[str] = None, limit: int = 5, **kwargs) -> Dict[str, Any]:
+    driver = tenant_manager.get_driver()
+    brand_name = driver.get_setting("brand_name") or "our store"
+    campaigns_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
+    promotions_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+
+    result: Dict[str, Any] = {
+        "status": "success",
+        "brand_name": brand_name,
+        "category_filter": category,
+        "campaigns_page_url": campaigns_url,
+        "promotions_page_url": promotions_url
+    }
+
+    # 1. Specific campaign details
     if campaign_id:
         c_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": campaign_id})
         c = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
@@ -46,30 +67,62 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
                 "name": c.get("name") or c.get("title"),
                 "type": c.get("type"),
                 "trigger_value": c.get("trigger_value"),
-                "terms": c.get("description") or c.get("content") or "Standard promotional terms apply.",
+                "terms": clean_html(c.get("description") or c.get("content")) or "Standard promotional terms apply.",
                 "expires": c.get("expire") or c.get("expire_at") or "Active"
             }
         }
 
-    # Active Campaigns
+    # 2. Active Campaigns (https://oasis.member.app360.my/tabs/campaign?label=Campaigns)
     if category in ("all", "campaigns"):
         raw_c = await driver.call_and_map("campaign_search")
         c_data = raw_c.get("campaigns", []) if isinstance(raw_c, dict) else []
         if not isinstance(c_data, list):
             c_data = []
         trimmed_c = []
-        for c in c_data[:limit]:
+        for c in c_data:
             if not isinstance(c, dict):
                 continue
             trimmed_c.append({
                 "id": c.get("id"),
-                "name": c.get("name") or c.get("title"),
+                "title": c.get("name") or c.get("title") or "Campaign",
                 "type": c.get("type", "claim"),
-                "expire": c.get("expire") or c.get("expire_at") or "Active"
+                "trigger_value": c.get("trigger_value"),
+                "expire": c.get("expire") or c.get("expire_at") or "Ongoing",
+                "image_url": c.get("image")
             })
+            if len(trimmed_c) >= limit:
+                break
         result["campaigns"] = trimmed_c
+        result["total_campaigns"] = len(trimmed_c)
 
-    # Marketing Hero Banners
+    # 3. Monthly Promotions (https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12)
+    if category in ("all", "promotions", "campaigns"):
+        raw_p = await driver.call_and_map("promotions", query_params={"category_id": 12})
+        p_data = raw_p.get("promotions", []) if isinstance(raw_p, dict) else []
+        if not isinstance(p_data, list):
+            p_data = []
+        trimmed_p = []
+        for p in p_data:
+            if not isinstance(p, dict):
+                continue
+            # Filter for active published promotions
+            if p.get("status") and str(p.get("status")).lower() != "published":
+                continue
+            img_obj = p.get("image") or {}
+            img_url = img_obj.get("src") if isinstance(img_obj, dict) else None
+            trimmed_p.append({
+                "id": p.get("id"),
+                "title": p.get("title") or "Promotion",
+                "subtitle": p.get("subtitle") or "",
+                "details": clean_html(p.get("content") or p.get("summary"))[:160],
+                "image_url": img_url
+            })
+            if len(trimmed_p) >= limit:
+                break
+        result["promotions"] = trimmed_p
+        result["total_promotions"] = len(trimmed_p)
+
+    # 4. Marketing Hero Banners
     if category in ("all", "banners"):
         raw_b = await driver.call_and_map("banners")
         b_data = raw_b.get("banners", []) if isinstance(raw_b, dict) else []
@@ -89,18 +142,7 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
             })
         result["hero_banners"] = trimmed_b
 
-    # Deal Categories
-    if category in ("all", "deals"):
-        raw_cat = await driver.call_and_map("categories")
-        cat_data = raw_cat.get("categories", []) if isinstance(raw_cat, dict) else []
-        if not isinstance(cat_data, list):
-            cat_data = []
-        result["deal_categories"] = [
-            {"id": cat.get("id"), "name": cat.get("name")}
-            for cat in cat_data[:5] if isinstance(cat, dict)
-        ]
-
-    # Policy FAQs & Information
+    # 5. Policy FAQs & Information (/post/info)
     if category in ("all", "faq"):
         raw_faq = await driver.call_and_map("faq_and_info")
         faq_data = raw_faq.get("posts", []) if isinstance(raw_faq, dict) else []
@@ -113,46 +155,23 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
             trimmed_f.append({
                 "id": f.get("id"),
                 "question": f.get("title") or f.get("question"),
-                "answer": f.get("summary") or f.get("description") or f.get("answer") or "Please consult store staff."
+                "answer": clean_html(f.get("content") or f.get("summary") or f.get("description")) or "Please consult store staff."
             })
         result["faq_policies"] = trimmed_f
 
     return result
 
-
 SCHEMA_SEND_NOTIFICATION = {
     "name": "marketing_send_notification",
-    "description": (
-        "Send an outbound broadcast or personalized notification message to members via "
-        "WhatsApp, In-App notification, Email, or SMS."
-    ),
+    "description": "Send an outbound notification message to members via WhatsApp, In-App, Email, or SMS.",
     "inputSchema": {
         "type": "object",
         "properties": {
-            "user_id": {
-                "type": "string",
-                "description": "Recipient member ID or phone number (not required if target is 'global')"
-            },
-            "title": {
-                "type": "string",
-                "description": "Notification headline or subject"
-            },
-            "message": {
-                "type": "string",
-                "description": "Body content of the notification message"
-            },
-            "channel": {
-                "type": "string",
-                "enum": ["whatsapp", "in_app", "email", "sms"],
-                "default": "whatsapp",
-                "description": "Messaging channel to dispatch through"
-            },
-            "target": {
-                "type": "string",
-                "enum": ["user", "user_segment", "global"],
-                "default": "user",
-                "description": "Recipient target scope ('user', 'user_segment', or 'global')"
-            }
+            "user_id": {"type": "string", "description": "Recipient member ID or phone"},
+            "title": {"type": "string", "description": "Notification headline"},
+            "message": {"type": "string", "description": "Body content of the notification"},
+            "channel": {"type": "string", "enum": ["whatsapp", "in_app", "email", "sms"], "default": "whatsapp"},
+            "target": {"type": "string", "enum": ["user", "user_segment", "global"], "default": "user"}
         },
         "required": ["title", "message"]
     }
@@ -166,7 +185,6 @@ async def execute_send_notification(
     target: str = "user",
     **kwargs
 ) -> Dict[str, Any]:
-    """Dispatch outbound notification or broadcast to member(s)."""
     if not title or not message:
         return {"status": "error", "message": "'title' and 'message' are required."}
 

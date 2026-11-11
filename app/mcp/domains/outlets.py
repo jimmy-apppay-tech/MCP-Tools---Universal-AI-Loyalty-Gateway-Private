@@ -31,6 +31,9 @@ SCHEMA = {
 
 async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     driver = tenant_manager.get_driver()
+    brand_name = driver.get_setting("brand_name") or "our store"
+    outlets_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
+
     raw_res = await driver.call_and_map("outlets")
     raw_outlets = raw_res.get("outlets", []) if isinstance(raw_res, dict) else []
     
@@ -64,23 +67,23 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
 
     # Filter by state/city or keyword if provided
     filtered = outlets_list
-    if state_or_city:
+    if state_or_city and filtered:
         s = state_or_city.lower()
-        filtered = [o for o in filtered if s in o["city"].lower() or s in o["state"].lower() or s in o["address"].lower()]
+        filtered = [o for o in filtered if s in str(o.get("city", "")).lower() or s in str(o.get("state", "")).lower() or s in str(o.get("address", "")).lower()]
 
-    if keyword:
+    if keyword and filtered:
         kw = keyword.lower()
-        filtered = [o for o in filtered if kw in o["outlet_name"].lower() or kw in o["address"].lower()]
-
-    if not filtered:
-        filtered = outlets_list[:3]
+        filtered = [o for o in filtered if kw in str(o.get("outlet_name", "")).lower() or kw in str(o.get("address", "")).lower()]
 
     return {
         "status": "success",
+        "brand_name": brand_name,
+        "outlets_page_url": outlets_url,
         "total_outlets_found": len(filtered),
         "filter_applied": {
             "state_or_city": state_or_city,
             "keyword": keyword
         },
-        "outlets": filtered
+        "outlets": filtered,
+        "message": f"View all branch locations and hours online: {outlets_url}" if not filtered else None
     }
