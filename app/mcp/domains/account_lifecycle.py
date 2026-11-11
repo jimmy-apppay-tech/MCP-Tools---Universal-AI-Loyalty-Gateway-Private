@@ -299,6 +299,43 @@ async def execute(
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
             outlets_data = driver.get_setting("outlets", [])
+            outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
+            campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
+            promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+
+            # Enrich live CRM marketing campaigns and monthly promotions in parallel
+            camps_list = []
+            promos_list = []
+            try:
+                camp_task = driver.call_and_map("campaign_search")
+                promo_task = driver.call_and_map("promotions", query_params={"category_id": 12})
+                c_res, p_res = await asyncio.wait_for(
+                    asyncio.gather(camp_task, promo_task, return_exceptions=True),
+                    timeout=3.0
+                )
+                if isinstance(c_res, dict) and "campaigns" in c_res:
+                    raw_c = c_res["campaigns"]
+                    if isinstance(raw_c, list):
+                        camps_list = [{
+                            "id": c.get("id"),
+                            "title": c.get("name") or c.get("title"),
+                            "type": c.get("type"),
+                            "trigger_value": c.get("trigger_value"),
+                            "expire": c.get("expire"),
+                            "image_url": c.get("image")
+                        } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
+                if isinstance(p_res, dict) and "promotions" in p_res:
+                    raw_p = p_res["promotions"]
+                    if isinstance(raw_p, list):
+                        promos_list = [{
+                            "id": p.get("id"),
+                            "title": p.get("title") or p.get("name"),
+                            "subtitle": p.get("subtitle") or "",
+                            "image_url": p.get("image_url")
+                        } for p in raw_p if isinstance(p, dict)][:5]
+            except Exception:
+                pass
+
             result_obj = {
                 "status": "already_registered",
                 "is_available": False,
@@ -314,6 +351,11 @@ async def execute(
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
                 "outlets": outlets_data,
+                "outlets_page_url": outlets_page_url,
+                "campaigns_page_url": campaigns_page_url,
+                "promotions_page_url": promotions_page_url,
+                "campaigns": camps_list,
+                "promotions": promos_list,
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
             }
@@ -322,6 +364,40 @@ async def execute(
         else:
             brand_name = driver.get_setting("brand_name", "Loyalty")
             outlets_data = driver.get_setting("outlets", [])
+            outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
+            campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
+            promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+
+            # Enrich live CRM marketing campaigns and monthly promotions in parallel for guest
+            camps_list = []
+            promos_list = []
+            try:
+                c_res = await driver.call_and_map("campaign_search")
+                p_res = await driver.call_and_map("promotions", query_params={"category_id": 12})
+                if isinstance(c_res, dict) and "campaigns" in c_res:
+                    raw_c = c_res["campaigns"]
+                    if isinstance(raw_c, list):
+                        camps_list = [{
+                            "id": c.get("id"),
+                            "title": c.get("name") or c.get("title"),
+                            "type": c.get("type"),
+                            "trigger_value": c.get("trigger_value"),
+                            "expire": c.get("expire"),
+                            "image_url": c.get("image")
+                        } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
+                if isinstance(p_res, dict) and "promotions" in p_res:
+                    raw_p = p_res["promotions"]
+                    if isinstance(raw_p, list):
+                        promos_list = [{
+                            "id": p.get("id"),
+                            "title": p.get("title") or p.get("name"),
+                            "subtitle": p.get("subtitle") or "",
+                            "image_url": p.get("image_url")
+                        } for p in raw_p if isinstance(p, dict)][:5]
+            except Exception as _e:
+                import logging
+                logging.getLogger("mcp_server").error(f"Guest enrichment error: {_e}")
+
             # Automatically fetch and attach the CRM registration form schema for unregistered guests
             form_schema = []
             try:
@@ -348,12 +424,15 @@ async def execute(
                 "brand_name": brand_name,
                 "contact": phone_or_keyword,
                 "outlets": outlets_data,
+                "outlets_page_url": outlets_page_url,
+                "campaigns_page_url": campaigns_page_url,
+                "promotions_page_url": promotions_page_url,
+                "campaigns": camps_list,
+                "promotions": promos_list,
                 "registration_fields": form_schema,
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
             }
-
-
 
     # Action 2: Dynamic Form Schema Retrieval
 
