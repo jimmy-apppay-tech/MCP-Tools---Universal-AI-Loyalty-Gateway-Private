@@ -350,6 +350,29 @@ async def execute(
             except Exception:
                 pass
 
+            # Fetch dynamic profile edit schema (e.g. Form 2 or configured profile_form_id)
+            profile_form_id = driver.get_setting("profile_form_id", 2)
+            profile_fields = []
+            try:
+                pf_res = await driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
+                cols = pf_res.get("columns", []) if isinstance(pf_res, dict) else []
+                if not cols and isinstance(pf_res, dict):
+                    cols = pf_res.get("form", {}).get("columns", [])
+                for col in cols:
+                    if not isinstance(col, dict):
+                        continue
+                    pk = col.get("prefill") or str(col.get("name", "")).lower().replace(" ", "_")
+                    pname = col.get("name") or pk
+                    is_ed = bool(col.get("editable", 1))
+                    profile_fields.append({
+                        "key": pk,
+                        "name": pname,
+                        "is_editable": is_ed,
+                        "type": col.get("type", "text")
+                    })
+            except Exception as e:
+                logger.warning(f"Failed to fetch dynamic profile form schema: {e}")
+
             result_obj = {
                 "status": "already_registered",
                 "is_available": False,
@@ -370,6 +393,9 @@ async def execute(
                 "promotions_page_url": promotions_page_url,
                 "campaigns": camps_list,
                 "promotions": promos_list,
+                "profile_fields": profile_fields,
+                "profile_editable_fields": [f["key"] for f in profile_fields if f["is_editable"]],
+                "profile_locked_fields": [f["key"] for f in profile_fields if not f["is_editable"]],
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
             }
@@ -655,6 +681,31 @@ async def execute(
             update_payload["state"] = normalized_code
 
 
+
+        # Dynamic CRM editability enforcement
+        profile_form_id = driver.get_setting("profile_form_id", 2)
+        try:
+            pf_res = await driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
+            cols = pf_res.get("columns", []) if isinstance(pf_res, dict) else []
+            if not cols and isinstance(pf_res, dict):
+                cols = pf_res.get("form", {}).get("columns", [])
+            for col in cols:
+                if not isinstance(col, dict):
+                    continue
+                pk = col.get("prefill") or str(col.get("name", "")).lower().replace(" ", "_")
+                is_ed = bool(col.get("editable", 1))
+                if not is_ed:
+                    # Check if incoming update attempts to modify this locked field
+                    if pk in update_payload or (pk == "birthday" and ("birthday" in update_payload or "dob" in update_payload)) or (pk == "contact" and ("contact" in update_payload or "phone" in update_payload)):
+                        field_name = col.get("name") or pk
+                        return {
+                            "status": "error",
+                            "user_id": uid,
+                            "message": f"'{field_name}' is configured as a non-editable field in the CRM profile rules.",
+                            "instruction": f"Inform the customer that {field_name} is locked in the CRM and cannot be modified online."
+                        }
+        except Exception as e:
+            logger.warning(f"Failed to verify dynamic form editability: {e}")
 
         res = await driver.call_endpoint("update_member", json_body=update_payload, custom_headers=headers)
 
