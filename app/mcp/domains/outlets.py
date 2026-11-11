@@ -96,6 +96,13 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                                     "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
                                 })
 
+        # Always merge configured outlets from app360.yaml (e.g. Default Outlet or manually added branches)
+        yaml_outlets = driver.get_setting("outlets", []) or []
+        existing_ids = {o.get("outlet_id") for o in outlets_list}
+        for yo in yaml_outlets:
+            if yo.get("outlet_id") not in existing_ids:
+                outlets_list.append(yo)
+
         if outlets_list:
             cache_manager.set(cache_key, outlets_list, ttl_seconds=300)
             return outlets_list
@@ -103,7 +110,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     except Exception as e:
         logger.warning(f"Error fetching dynamic CRM outlets: {e}")
 
-    # Fallback to configured settings if CRM returns nothing
+    # Fallback to configured settings if CRM fetch fails
     yaml_outlets = driver.get_setting("outlets", [])
     if isinstance(yaml_outlets, list) and yaml_outlets:
         return yaml_outlets
