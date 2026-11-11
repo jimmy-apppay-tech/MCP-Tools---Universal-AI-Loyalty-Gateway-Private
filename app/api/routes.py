@@ -1231,16 +1231,14 @@ async def mcp_runner(
 
 
     # Clean leading '=' or spaces if n8n sends raw expression prefix
-
     tool_name = str(tool_name or "").lstrip("=").strip()
 
-
-
-    # Smart default: If tool is missing or empty, default to get_member_profile
-
+    # Smart default: If tool is missing or empty, infer from arguments!
     if not tool_name:
-
-        tool_name = "get_member_profile"
+        if isinstance(arguments, dict) and arguments.get("action") == "register":
+            tool_name = "manage_member_account"
+        else:
+            tool_name = "get_member_profile"
 
 
 
