@@ -679,29 +679,61 @@ async def execute(
             except Exception:
                 pass
 
+            # LIVE READ-AFTER-WRITE VERIFICATION DIRECTLY FROM CRM
+            verify_res = await driver.call_and_map("member_profile", path_params={"user_id": str(uid)})
+            verified_name = verify_res.get("fullname") if isinstance(verify_res, dict) else None
+            verified_state = verify_res.get("state_code") if isinstance(verify_res, dict) else None
+            verified_bday = verify_res.get("birthday") if isinstance(verify_res, dict) else None
+
+            # Verify that requested fields actually persisted in CRM
+            is_verified = True
+            mismatch_field = None
+            if update_payload.get("fullname") and verified_name != update_payload.get("fullname"):
+                is_verified = False
+                mismatch_field = "Full Name"
+            if update_payload.get("state_code") and verified_state != update_payload.get("state_code"):
+                is_verified = False
+                mismatch_field = "State"
+            if update_payload.get("birthday") and str(verified_bday)[:10] != str(update_payload.get("birthday"))[:10]:
+                is_verified = False
+                mismatch_field = "Birthday"
+
+            if not is_verified:
+                return {
+                    "status": "error",
+                    "user_id": uid,
+                    "message": f"CRM verification failed: {mismatch_field} was not saved by CRM.",
+                    "crm_response": res,
+                    "verified_profile": verify_res
+                }
+
+            final_name = verified_name or update_payload.get("fullname")
+            final_bday = verified_bday or update_payload.get("birthday")
+            final_state = STATE_CODE_TO_NAME.get(str(verified_state or update_payload.get("state_code") or "").upper()) or verified_state
+
             return {
 
                 "status": "success",
 
                 "user_id": uid,
 
-                "message": f"Profile updated successfully for member #{uid}!",
+                "message": f"Profile updated and verified in CRM for member #{uid}!",
 
                 "updated_profile": res.get("user"),
 
                 "latest_profile": {
 
-                    "fullname": res.get("user", {}).get("fullname") or update_payload.get("fullname"),
+                    "fullname": final_name,
 
-                    "contact": res.get("user", {}).get("contact") or user_id,
+                    "contact": verify_res.get("contact") or user_id,
 
-                    "birthday": res.get("user", {}).get("birthday") or update_payload.get("birthday"),
+                    "birthday": final_bday,
 
-                    "state": STATE_CODE_TO_NAME.get(str(res.get("user", {}).get("state_code") or update_payload.get("state_code") or "").upper()) or (res.get("user", {}).get("state_code") or update_payload.get("state_code") or update_payload.get("state"))
+                    "state": final_state
 
                 },
 
-                "instruction": "PROFILE IS FULLY SAVED IN CRM! Output the success confirmation to customer with these exact latest_profile fields right now. Do not doubt or verify again." 
+                "instruction": "PROFILE IS FULLY SAVED AND VERIFIED IN CRM! Output the success confirmation to customer with these exact latest_profile fields right now."
 
             }
 
