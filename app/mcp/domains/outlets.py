@@ -1,11 +1,16 @@
 """
 Tool 7: Store & Outlets Domain
-100% CRM-Agnostic: Driven by Universal CRM Driver & YAML profiles.
+100% CRM-Agnostic: Driven by Universal CRM Driver & App360 User Engine.
 Provides directory, geolocation, operating hours, and live open status.
+Fetches all outlets directly from CRM (including uncategorized ones).
 """
 
 import asyncio
 import re
+import time
+import random
+import hashlib
+import httpx
 import logging
 from typing import Dict, Any, List, Optional
 from app.services.tenant_manager import tenant_manager
@@ -25,7 +30,7 @@ SCHEMA = {
         "properties": {
             "state_or_city": {
                 "type": "string",
-                "description": "Optional geographic filter (e.g. 'Selangor', 'Puchong', 'Subang')."
+                "description": "Optional geographic filter (e.g. 'Selangor', 'Puchong', 'Subang', 'Bukit Jalil')."
             },
             "keyword": {
                 "type": "string",
@@ -35,12 +40,27 @@ SCHEMA = {
     }
 }
 
+def generate_crm_token(endpoint_path: str, secret_key: str) -> str:
+    """
+    Generate dynamic HMAC cryptographic token required by App360 API.
+    """
+    now_sec = time.time() + 14400
+    exp_hex = hex(round(now_sec))[2:]
+    rand_hex = hex(round(random.random() * (2**32 - 1)))[2:]
+
+    ne = hashlib.sha1((rand_hex + secret_key).encode("utf-8")).hexdigest()
+    he = hashlib.sha1((endpoint_path + secret_key).encode("utf-8")).hexdigest()
+    sig = hashlib.sha256((he + ne + exp_hex + secret_key).encode("utf-8")).hexdigest()
+
+    return ne + sig + exp_hex
+
 async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     """
-    Fetch all active brand outlets dynamically from the CRM categories and category detail endpoints.
-    Cached for 5 minutes (300s) to keep responses blazing fast (<5ms).
+    Fetch all brand outlets dynamically from the App360 user/outlets endpoint.
+    Retrieves all branches regardless of whether they have a category assigned.
+    Cached for 5 minutes (300s) for blazing-fast responses.
     """
-    cache_key = "dynamic_crm_outlets_v1"
+    cache_key = "dynamic_crm_all_outlets_v2"
     cached = cache_manager.get(cache_key)
     if isinstance(cached, list) and cached:
         return cached
@@ -48,55 +68,59 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     outlets_list: List[Dict[str, Any]] = []
 
     try:
-        # Step 1: Fetch outlet categories
-        cat_res = await driver.call_and_map("outlet_categories")
-        categories = cat_res.get("categories", []) if isinstance(cat_res, dict) else []
+        api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+        license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+        endpoint_path = "user/outlets"
 
-        if isinstance(categories, list) and categories:
-            tasks = []
-            for c in categories:
-                if isinstance(c, dict) and "id" in c:
-                    cid = c["id"]
-                    tasks.append(driver.call_and_map("outlet_category_details", path_params={"category_id": cid}))
+        crm_token = generate_crm_token(endpoint_path, api_key)
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain",
+            "license_key": license_key,
+            "apikey": crm_token,
+            "token": crm_token,
+            "platform": "web"
+        }
 
-            if tasks:
-                results = await asyncio.gather(*tasks, return_exceptions=True)
-                for res in results:
-                    if isinstance(res, dict) and "outlets" in res:
-                        raw_outs = res["outlets"]
-                        if isinstance(raw_outs, list):
-                            for o in raw_outs:
-                                if not isinstance(o, dict):
-                                    continue
-                                name = o.get("name") or "Store"
-                                raw_addr = o.get("address") or o.get("address1") or ""
-                                clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
-                                clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
-                                city = o.get("city") or ""
-                                state_obj = o.get("state")
-                                state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
-                                phone = o.get("phone") or o.get("contact") or ""
-                                hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
-                                lat = o.get("latitude")
-                                lng = o.get("longitude")
-                                img_obj = o.get("image")
-                                img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
+        base_url = "https://oasis.api.app360.my"
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.get(f"{base_url}/{endpoint_path}?limit=100&page=1", headers=headers)
+            if res.status_code == 200:
+                data = res.json()
+                raw_outlets = data.get("outlets", [])
+                if isinstance(raw_outlets, list):
+                    for o in raw_outlets:
+                        if not isinstance(o, dict):
+                            continue
+                        name = o.get("name") or "Store"
+                        raw_addr = o.get("address") or o.get("address1") or ""
+                        clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
+                        clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
+                        city = o.get("city") or ""
+                        state_obj = o.get("state")
+                        state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
+                        phone = o.get("phone") or o.get("contact") or ""
+                        hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
+                        lat = o.get("latitude")
+                        lng = o.get("longitude")
+                        img_obj = o.get("image")
+                        img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
 
-                                outlets_list.append({
-                                    "outlet_id": o.get("id"),
-                                    "outlet_name": name,
-                                    "address": clean_address or "Location details upon request",
-                                    "city": city,
-                                    "state": state,
-                                    "contact_number": phone,
-                                    "operating_hours": hours,
-                                    "latitude": lat,
-                                    "longitude": lng,
-                                    "image_url": img_url,
-                                    "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
-                                })
+                        outlets_list.append({
+                            "outlet_id": o.get("id"),
+                            "outlet_name": name,
+                            "address": clean_address or "Location details upon request",
+                            "city": city,
+                            "state": state,
+                            "contact_number": phone,
+                            "operating_hours": hours,
+                            "latitude": lat,
+                            "longitude": lng,
+                            "image_url": img_url,
+                            "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
+                        })
 
-        # Always merge configured outlets from app360.yaml (e.g. Default Outlet or manually added branches)
+        # Merge any configured outlets from app360.yaml if not already present
         yaml_outlets = driver.get_setting("outlets", []) or []
         existing_ids = {o.get("outlet_id") for o in outlets_list}
         for yo in yaml_outlets:
@@ -108,7 +132,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
             return outlets_list
 
     except Exception as e:
-        logger.warning(f"Error fetching dynamic CRM outlets: {e}")
+        logger.warning(f"Error fetching dynamic CRM outlets via user/outlets: {e}")
 
     # Fallback to configured settings if CRM fetch fails
     yaml_outlets = driver.get_setting("outlets", [])
