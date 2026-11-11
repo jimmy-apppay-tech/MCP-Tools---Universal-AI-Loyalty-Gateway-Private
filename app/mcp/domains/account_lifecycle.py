@@ -327,12 +327,25 @@ async def execute(
                 if isinstance(p_res, dict) and "promotions" in p_res:
                     raw_p = p_res["promotions"]
                     if isinstance(raw_p, list):
-                        promos_list = [{
-                            "id": p.get("id"),
-                            "title": p.get("title") or p.get("name"),
-                            "subtitle": p.get("subtitle") or "",
-                            "image_url": p.get("image_url")
-                        } for p in raw_p if isinstance(p, dict)][:5]
+                        promos_list = []
+                        for p in raw_p:
+                            if isinstance(p, dict):
+                                img = p.get("image")
+                                img_url = None
+                                if isinstance(img, dict):
+                                    img_url = img.get("src") or img.get("url")
+                                elif isinstance(img, str) and img.startswith("http"):
+                                    img_url = img
+                                elif p.get("image_url"):
+                                    img_url = p.get("image_url")
+                                promos_list.append({
+                                    "id": p.get("id"),
+                                    "title": p.get("title") or p.get("name"),
+                                    "subtitle": p.get("subtitle") or "",
+                                    "image_url": img_url
+                                })
+                                if len(promos_list) >= 5:
+                                    break
             except Exception:
                 pass
 
@@ -388,12 +401,25 @@ async def execute(
                 if isinstance(p_res, dict) and "promotions" in p_res:
                     raw_p = p_res["promotions"]
                     if isinstance(raw_p, list):
-                        promos_list = [{
-                            "id": p.get("id"),
-                            "title": p.get("title") or p.get("name"),
-                            "subtitle": p.get("subtitle") or "",
-                            "image_url": p.get("image_url")
-                        } for p in raw_p if isinstance(p, dict)][:5]
+                        promos_list = []
+                        for p in raw_p:
+                            if isinstance(p, dict):
+                                img = p.get("image")
+                                img_url = None
+                                if isinstance(img, dict):
+                                    img_url = img.get("src") or img.get("url")
+                                elif isinstance(img, str) and img.startswith("http"):
+                                    img_url = img
+                                elif p.get("image_url"):
+                                    img_url = p.get("image_url")
+                                promos_list.append({
+                                    "id": p.get("id"),
+                                    "title": p.get("title") or p.get("name"),
+                                    "subtitle": p.get("subtitle") or "",
+                                    "image_url": img_url
+                                })
+                                if len(promos_list) >= 5:
+                                    break
             except Exception as _e:
                 import logging
                 logging.getLogger("mcp_server").error(f"Guest enrichment error: {_e}")
