@@ -118,6 +118,16 @@ endpoints:
       status: available
     response_mapping:
       stamps: rewards.data|stamps|[]
+  outlet_categories:
+    method: GET
+    path: /outlet_categories
+    response_mapping:
+      categories: outlet_categories.data|data|[]
+  outlet_category_details:
+    method: GET
+    path: /outlet_category/{category_id}
+    response_mapping:
+      outlets: outlet_category.outlets|outlets|[]
   outlets:
     method: GET
     path: /outlet

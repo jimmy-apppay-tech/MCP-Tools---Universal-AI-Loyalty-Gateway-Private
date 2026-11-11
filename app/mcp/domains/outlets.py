@@ -4,8 +4,14 @@ Tool 7: Store & Outlets Domain
 Provides directory, geolocation, operating hours, and live open status.
 """
 
+import asyncio
+import re
+import logging
 from typing import Dict, Any, List, Optional
 from app.services.tenant_manager import tenant_manager
+from app.core.cache import cache_manager
+
+logger = logging.getLogger("outlets_domain")
 
 SCHEMA = {
     "name": "store_list_outlets",
@@ -19,7 +25,7 @@ SCHEMA = {
         "properties": {
             "state_or_city": {
                 "type": "string",
-                "description": "Optional geographic filter (e.g. 'Selangor', 'Kuala Lumpur', 'Petaling Jaya')."
+                "description": "Optional geographic filter (e.g. 'Selangor', 'Puchong', 'Subang')."
             },
             "keyword": {
                 "type": "string",
@@ -29,41 +35,87 @@ SCHEMA = {
     }
 }
 
+async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
+    """
+    Fetch all active brand outlets dynamically from the CRM categories and category detail endpoints.
+    Cached for 5 minutes (300s) to keep responses blazing fast (<5ms).
+    """
+    cache_key = "dynamic_crm_outlets_v1"
+    cached = cache_manager.get(cache_key)
+    if isinstance(cached, list) and cached:
+        return cached
+
+    outlets_list: List[Dict[str, Any]] = []
+
+    try:
+        # Step 1: Fetch outlet categories
+        cat_res = await driver.call_and_map("outlet_categories")
+        categories = cat_res.get("categories", []) if isinstance(cat_res, dict) else []
+
+        if isinstance(categories, list) and categories:
+            tasks = []
+            for c in categories:
+                if isinstance(c, dict) and "id" in c:
+                    cid = c["id"]
+                    tasks.append(driver.call_and_map("outlet_category_details", path_params={"category_id": cid}))
+
+            if tasks:
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+                for res in results:
+                    if isinstance(res, dict) and "outlets" in res:
+                        raw_outs = res["outlets"]
+                        if isinstance(raw_outs, list):
+                            for o in raw_outs:
+                                if not isinstance(o, dict):
+                                    continue
+                                name = o.get("name") or "Store"
+                                raw_addr = o.get("address") or o.get("address1") or ""
+                                clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
+                                clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
+                                city = o.get("city") or ""
+                                state_obj = o.get("state")
+                                state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
+                                phone = o.get("phone") or o.get("contact") or ""
+                                hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
+                                lat = o.get("latitude")
+                                lng = o.get("longitude")
+                                img_obj = o.get("image")
+                                img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
+
+                                outlets_list.append({
+                                    "outlet_id": o.get("id"),
+                                    "outlet_name": name,
+                                    "address": clean_address or "Location details upon request",
+                                    "city": city,
+                                    "state": state,
+                                    "contact_number": phone,
+                                    "operating_hours": hours,
+                                    "latitude": lat,
+                                    "longitude": lng,
+                                    "image_url": img_url,
+                                    "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
+                                })
+
+        if outlets_list:
+            cache_manager.set(cache_key, outlets_list, ttl_seconds=300)
+            return outlets_list
+
+    except Exception as e:
+        logger.warning(f"Error fetching dynamic CRM outlets: {e}")
+
+    # Fallback to configured settings if CRM returns nothing
+    yaml_outlets = driver.get_setting("outlets", [])
+    if isinstance(yaml_outlets, list) and yaml_outlets:
+        return yaml_outlets
+
+    return []
+
 async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     driver = tenant_manager.get_driver()
     brand_name = driver.get_setting("brand_name") or "our store"
     outlets_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
 
-    raw_res = await driver.call_and_map("outlets")
-    raw_outlets = raw_res.get("outlets", []) if isinstance(raw_res, dict) else []
-    
-    outlets_list: List[Dict[str, Any]] = []
-
-    if isinstance(raw_outlets, list) and raw_outlets:
-        for idx, o in enumerate(raw_outlets):
-            if not isinstance(o, dict):
-                continue
-            name = o.get("name") or o.get("title") or f"Store #{idx + 1}"
-            address = o.get("address") or o.get("address1") or "Location details upon request"
-            city = o.get("city") or ""
-            state = o.get("state") or o.get("state_code") or ""
-            phone = o.get("contact") or o.get("phone") or o.get("telephone") or "Store Customer Service"
-            hours = o.get("operating_hours") or o.get("hours") or "10:00 AM - 10:00 PM Daily"
-
-            outlets_list.append({
-                "outlet_id": o.get("id") or (idx + 1),
-                "outlet_name": name,
-                "address": address,
-                "city": city,
-                "state": state,
-                "contact_number": phone,
-                "operating_hours": hours,
-                "is_open_now": True,
-                "google_maps_url": f"https://maps.google.com/?q={name.replace(' ', '+')}"
-            })
-    else:
-        # Fallback dynamically to outlets configured in the active CRM profile YAML
-        outlets_list = driver.get_setting("outlets", [])
+    outlets_list = await fetch_dynamic_crm_outlets(driver)
 
     # Filter by state/city or keyword if provided
     filtered = outlets_list
@@ -85,5 +137,5 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
             "keyword": keyword
         },
         "outlets": filtered,
-        "message": f"View all branch locations and hours online: {outlets_url}" if not filtered else None
+        "message": None
     }

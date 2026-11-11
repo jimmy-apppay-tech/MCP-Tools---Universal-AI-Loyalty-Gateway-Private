@@ -298,7 +298,8 @@ async def execute(
 
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
-            outlets_data = driver.get_setting("outlets", [])
+            from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
+            outlets_data = await fetch_dynamic_crm_outlets(driver)
             outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
             campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
             promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
@@ -376,7 +377,8 @@ async def execute(
             return result_obj
         else:
             brand_name = driver.get_setting("brand_name", "Loyalty")
-            outlets_data = driver.get_setting("outlets", [])
+            from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
+            outlets_data = await fetch_dynamic_crm_outlets(driver)
             outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
             campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
             promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
