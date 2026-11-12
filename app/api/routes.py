@@ -1289,7 +1289,7 @@ async def mcp_runner(
         calling_code = str(driver.get_setting("calling_code", "60") or "60").strip().lstrip("+")
         default_state_code = str(driver.get_setting("default_state_code", "MY-14") or "MY-14")
 
-        if contact:
+        if contact and action != "update_profile" and arguments.get("action") != "update_profile":
 
             clean_contact = _normalize_caller_phone(contact, calling_code, require_min_len=0)
 
