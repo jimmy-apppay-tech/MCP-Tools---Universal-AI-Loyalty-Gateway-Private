@@ -1317,6 +1317,8 @@ async def mcp_runner(
 
                 "card_status": "inactive",
 
+                "card_expiry": "1970-01-01",
+
                 "issue_card": 0,
 
                 "has_card": 0,

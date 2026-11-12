@@ -797,6 +797,11 @@ async def execute(
         if "referral_code" in reg_payload and "referral_by" not in reg_payload:
             reg_payload["referral_by"] = str(reg_payload["referral_code"]).strip()
 
+        # Prevent automatic digital/physical card assignment upon registration.
+        # Oasis CRM Laravel backend auto-activates card validity (+1 month) unless card_expiry is set to an unactivated / expired marker.
+        if "card_expiry" not in reg_payload:
+            reg_payload["card_expiry"] = "1970-01-01"
+
         # Send strictly the collected dynamic form fields to the CRM driver
         try:
             res = await driver.call_endpoint("register_member", json_body=reg_payload)
