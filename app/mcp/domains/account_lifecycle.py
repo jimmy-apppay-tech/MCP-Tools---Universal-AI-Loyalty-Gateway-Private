@@ -46,15 +46,206 @@ Dynamic CRM Form inspection, customer registration, member availability check, p
 
 
 
+import asyncio
+import json
+import logging
 from typing import Dict, Any, Optional
 
 from app.services.tenant_manager import tenant_manager
-
+from app.services.universal_crm_driver import looks_like_html, strip_html_to_text
 from app.mcp.utils.resolver import resolve_user_id
-
 from app.core.security_vault import security_vault
-
 from app.core.cache import cache_manager
+
+logger = logging.getLogger("account_lifecycle")
+
+
+def _safe_raw_error(raw_val: Any, max_len: int = 300) -> str:
+    """Convert raw error payloads into bounded plain text without HTML markup."""
+    if raw_val is None:
+        return ""
+    if isinstance(raw_val, (dict, list)):
+        try:
+            text = json.dumps(raw_val, ensure_ascii=False)
+        except Exception:
+            text = str(raw_val)
+    else:
+        text = str(raw_val)
+    text = text.strip()
+    if not text:
+        return ""
+    if looks_like_html(text):
+        return strip_html_to_text(text, max_len=max_len)
+    collapsed = " ".join(text.split())
+    if len(collapsed) > max_len:
+        return collapsed[: max_len - 3].rstrip() + "..."
+    return collapsed
+
+
+def _build_register_error(code: str, message: str, raw: Any = "") -> Dict[str, Any]:
+    """Return the standardized registration error envelope."""
+    safe_message = strip_html_to_text(message) if looks_like_html(message) else str(message).strip()
+    safe_raw = _safe_raw_error(raw)
+    return {
+        "status": "error",
+        "message": safe_message,
+        "error": {
+            "code": code,
+            "message": safe_message,
+            "raw": safe_raw,
+        },
+    }
+
+
+def _normalize_register_crm_error(res: Any) -> Dict[str, Any]:
+    """Classify any CRM failure or non-JSON response during registration into a clean envelope."""
+    if not isinstance(res, dict):
+        raw_str = _safe_raw_error(res)
+        if looks_like_html(str(res or "")) or "500" in raw_str or "502" in raw_str or "503" in raw_str:
+            return _build_register_error(
+                "CRM_SERVER_ERROR",
+                "The loyalty system encountered a temporary error. Please try again shortly.",
+                raw_str,
+            )
+        return _build_register_error(
+            "REGISTRATION_FAILED",
+            "Registration could not be completed. Please try again.",
+            raw_str,
+        )
+
+    http_status = res.get("http_status")
+    if http_status is None and isinstance(res.get("code"), int) and res.get("code") >= 400:
+        http_status = res.get("code")
+
+    raw_source = res.get("raw") if res.get("raw") is not None else res
+    safe_raw = _safe_raw_error(raw_source)
+    msg_candidate = str(res.get("message") or res.get("error") or "").strip()
+    if looks_like_html(msg_candidate):
+        msg_candidate = strip_html_to_text(msg_candidate)
+    errors_field = res.get("errors")
+    combined_lower = f"{msg_candidate} {safe_raw} {errors_field or ''}".lower()
+    crm_code = str(res.get("code") or "").strip().upper()
+
+    if crm_code == "TIMEOUT" or "timed out" in combined_lower or "timeout" in combined_lower:
+        return _build_register_error(
+            "CRM_TIMEOUT",
+            "The loyalty system is taking too long to respond. Please try again in a moment.",
+            safe_raw or msg_candidate,
+        )
+
+    if crm_code == "REQUEST_FAILED" and any(k in combined_lower for k in ("connect", "dns", "refused", "unreachable", "network")):
+        return _build_register_error(
+            "CRM_UNAVAILABLE",
+            "The loyalty system is temporarily unavailable. Please try again shortly.",
+            safe_raw or msg_candidate,
+        )
+
+    if isinstance(http_status, int) and http_status >= 500:
+        return _build_register_error(
+            "CRM_SERVER_ERROR",
+            "The loyalty system encountered a temporary error. Please try again shortly.",
+            safe_raw or f"HTTP {http_status}",
+        )
+
+    if http_status == 429 or "too many requests" in combined_lower or "rate limit" in combined_lower:
+        return _build_register_error(
+            "RATE_LIMITED",
+            "Too many registration attempts. Please wait a moment and try again.",
+            safe_raw or msg_candidate,
+        )
+
+    has_dup_word = any(w in combined_lower for w in ("exist", "already", "taken", "duplicate", "registered", "in use"))
+    if has_dup_word and any(w in combined_lower for w in ("phone", "contact", "mobile", "number", "msisdn")):
+        return _build_register_error(
+            "PHONE_EXISTS",
+            "This phone number is already registered.",
+            safe_raw or msg_candidate,
+        )
+
+    if has_dup_word and "email" in combined_lower:
+        return _build_register_error(
+            "EMAIL_EXISTS",
+            "This email address is already registered.",
+            safe_raw or msg_candidate,
+        )
+
+    if "already registered" in combined_lower:
+        return _build_register_error(
+            "PHONE_EXISTS",
+            "This phone number is already registered.",
+            safe_raw or msg_candidate,
+        )
+
+    if any(w in combined_lower for w in ("referral", "referrer")) and any(w in combined_lower for w in ("invalid", "not found", "exist")):
+        return _build_register_error(
+            "INVALID_REFERRAL",
+            "The referral code provided is invalid or not found.",
+            safe_raw or msg_candidate,
+        )
+
+    if any(w in combined_lower for w in ("birthday", "birth_date", "dob")) and any(w in combined_lower for w in ("invalid", "format", "valid")):
+        return _build_register_error(
+            "INVALID_BIRTHDAY",
+            "Please provide a valid birthday date (YYYY-MM-DD).",
+            safe_raw or msg_candidate,
+        )
+
+    if any(w in combined_lower for w in ("phone", "contact", "mobile")) and any(w in combined_lower for w in ("invalid", "format", "valid")):
+        return _build_register_error(
+            "INVALID_PHONE",
+            "Please provide a valid phone number.",
+            safe_raw or msg_candidate,
+        )
+
+    if any(w in combined_lower for w in ("required", "missing", "cannot be blank", "is mandatory")):
+        clean_msg = msg_candidate if msg_candidate and not msg_candidate.lower().startswith("crm returned") else "Please provide all required registration fields."
+        return _build_register_error(
+            "MISSING_REQUIRED_FIELD",
+            clean_msg,
+            safe_raw or msg_candidate,
+        )
+
+    if http_status in (401, 403):
+        return _build_register_error(
+            "CRM_AUTH_ERROR",
+            "Unable to complete registration due to a gateway configuration error.",
+            safe_raw or f"HTTP {http_status}",
+        )
+
+    if http_status in (400, 422) or errors_field or (crm_code and crm_code != "000"):
+        clean_msg = msg_candidate if msg_candidate and not msg_candidate.lower().startswith("crm upstream") else "Please check your registration details and try again."
+        return _build_register_error(
+            "VALIDATION_ERROR",
+            clean_msg,
+            safe_raw or msg_candidate,
+        )
+
+    clean_fallback = msg_candidate if msg_candidate else "Registration could not be completed. Please try again."
+    return _build_register_error(
+        "REGISTRATION_FAILED",
+        clean_fallback,
+        safe_raw or msg_candidate,
+    )
+
+
+def _extract_brand_urls(driver) -> Dict[str, str]:
+    """Return configured portal URLs without leaking Oasis URLs to non-Oasis tenants."""
+    tid = (getattr(driver, "tenant_id", None) or "").lower()
+    is_oasis = tid in ("", "oasis", "app360")
+    return {
+        "outlets_page_url": driver.get_setting(
+            "outlets_page_url",
+            "https://oasis.member.app360.my/tabs/outlet?label=Outlets" if is_oasis else "",
+        ),
+        "campaigns_page_url": driver.get_setting(
+            "campaigns_page_url",
+            "https://oasis.member.app360.my/tabs/campaign?label=Campaigns" if is_oasis else "",
+        ),
+        "promotions_page_url": driver.get_setting(
+            "promotions_page_url",
+            "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12" if is_oasis else "",
+        ),
+    }
 
 
 
@@ -224,81 +415,52 @@ async def execute(
 
 
         if matched_user:
-
             # Parallel enrichment for maximum speed (asyncio.gather)
-
-            import asyncio
-
             user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
+            # Warm tenant-scoped uid_map so follow-up /api/v2/member_qr/{phone}.png skips /search/user
+            cache_manager.set(f"uid_map:{phone_or_keyword}", user_uid, ttl_seconds=300)
+            matched_contact = str(matched_user.get("contact") or matched_user.get("phone") or matched_user.get("mobile") or "").strip()
+            if matched_contact:
+                cache_manager.set(f"uid_map:{matched_contact}", user_uid, ttl_seconds=300)
+            matched_ref = str(matched_user.get("referral_code") or "").strip().upper()
+            if matched_ref:
+                cache_manager.set(f"uid_map:{matched_ref}", user_uid, ttl_seconds=300)
 
             points = 0
-
             vouchers_count = 0
 
-            
-
             try:
-
                 pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
-
                 vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
-
                 # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-
                 pt_res, vc_res = await asyncio.wait_for(
-
                     asyncio.gather(pt_task, vc_task, return_exceptions=True),
-
                     timeout=4.0
-
                 )
 
-                
-
                 if isinstance(pt_res, dict):
-
                     points = int(pt_res.get("balance") or 0)
-
                 if isinstance(vc_res, dict):
-
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-
                     vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
-
             except Exception:
-
                 pass
-
-
-
-            rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-
-            rebate_val = f"RM {round(float(points) * rebate_ratio, 2):.2f}"
-
-
-
-            # Extract birthday month (1-12) if available
-
-            raw_bday = str(matched_user.get("birthday") or "")
-
-            bday_month = None
-
-            if len(raw_bday) >= 7 and "-" in raw_bday:
-
-                try:
-
-                    parts = raw_bday.split("-")
-
-                    bday_month = int(parts[1])
-
-                except Exception:
-
-                    pass
-
-
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
+            rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+            rebate_val = f"{currency} {round(float(points) * rebate_ratio, 2):.2f}"
+
+            # Extract birthday month (1-12) if available
+            raw_bday = str(matched_user.get("birthday") or "")
+            bday_month = None
+            if len(raw_bday) >= 7 and "-" in raw_bday:
+                try:
+                    parts = raw_bday.split("-")
+                    bday_month = int(parts[1])
+                except Exception:
+                    pass
+
             allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
             brand_config = {
                 "brand_name": brand_name,
@@ -307,9 +469,10 @@ async def execute(
             }
             from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
             outlets_data = await fetch_dynamic_crm_outlets(driver)
-            outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
-            campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
-            promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+            brand_urls = _extract_brand_urls(driver)
+            outlets_page_url = brand_urls["outlets_page_url"]
+            campaigns_page_url = brand_urls["campaigns_page_url"]
+            promotions_page_url = brand_urls["promotions_page_url"]
 
             # Enrich live CRM marketing campaigns and monthly promotions in parallel
             camps_list = []
@@ -420,16 +583,25 @@ async def execute(
             }
             from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
             outlets_data = await fetch_dynamic_crm_outlets(driver)
-            outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
-            campaigns_page_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
-            promotions_page_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+            brand_urls = _extract_brand_urls(driver)
+            outlets_page_url = brand_urls["outlets_page_url"]
+            campaigns_page_url = brand_urls["campaigns_page_url"]
+            promotions_page_url = brand_urls["promotions_page_url"]
 
-            # Enrich live CRM marketing campaigns and monthly promotions in parallel for guest
+            # Enrich live CRM marketing campaigns, monthly promotions, and registration form in parallel for guest
             camps_list = []
             promos_list = []
+            form_schema = []
             try:
-                c_res = await driver.call_and_map("campaign_search")
-                p_res = await driver.call_and_map("promotions", query_params={"category_id": 12})
+                c_res, p_res, form_res = await asyncio.wait_for(
+                    asyncio.gather(
+                        driver.call_and_map("campaign_search"),
+                        driver.call_and_map("promotions", query_params={"category_id": 12}),
+                        driver.call_and_map("dynamic_form", path_params={"form_id": form_id}),
+                        return_exceptions=True,
+                    ),
+                    timeout=3.5,
+                )
                 if isinstance(c_res, dict) and "campaigns" in c_res:
                     raw_c = c_res["campaigns"]
                     if isinstance(raw_c, list):
@@ -463,14 +635,6 @@ async def execute(
                                 })
                                 if len(promos_list) >= 5:
                                     break
-            except Exception as _e:
-                import logging
-                logging.getLogger("mcp_server").error(f"Guest enrichment error: {_e}")
-
-            # Automatically fetch and attach the CRM registration form schema for unregistered guests
-            form_schema = []
-            try:
-                form_res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
                 cols = form_res.get("columns", []) if isinstance(form_res, dict) else []
                 if isinstance(cols, list):
                     for f in cols:
@@ -484,8 +648,8 @@ async def execute(
                                 "options": f.get("select_options") or None,
                                 "is_editable": bool(f.get("editable", 1))
                             })
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.error(f"Guest enrichment error: {_e}")
 
             return {
                 "status": "available",
@@ -578,7 +742,11 @@ async def execute(
 
         contact = reg_payload.get("contact") or reg_payload.get("phone") or user_id
         if not contact:
-            return {"status": "error", "message": "'contact' or 'phone' is required inside data or arguments."}
+            return _build_register_error(
+                "MISSING_PHONE",
+                "Phone number is required to register.",
+                "missing_contact",
+            )
 
         # Normalize contact format using tenant's calling code (default '60')
         default_calling_code = str(driver.get_setting("calling_code", "60")).replace("+", "").strip()
@@ -593,10 +761,11 @@ async def execute(
         raw_pwd = str(reg_payload.get("password") or reg_payload.get("pin") or "").strip()
         raw_pwd_confirm = str(reg_payload.get("password_confirm") or "").strip()
         if raw_pwd and raw_pwd_confirm and raw_pwd != raw_pwd_confirm:
-            return {
-                "status": "error",
-                "message": "Password and Confirm Password do not match. Please ensure both passwords are identical."
-            }
+            return _build_register_error(
+                "PASSWORD_MISMATCH",
+                "Password and Confirm Password do not match. Please ensure both passwords are identical.",
+                "password_mismatch",
+            )
 
         # Normalize gender if present
         if "gender" in reg_payload:
@@ -615,16 +784,38 @@ async def execute(
             reg_payload["referral_by"] = str(reg_payload["referral_code"]).strip()
 
         # Send strictly the collected dynamic form fields to the CRM driver
-        res = await driver.call_endpoint("register_member", json_body=reg_payload)
+        try:
+            res = await driver.call_endpoint("register_member", json_body=reg_payload)
+        except Exception as exc:
+            logger.error(f"Registration CRM call raised exception: {exc}")
+            if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+                return _normalize_register_crm_error({"status": "error", "code": "TIMEOUT", "message": str(exc)})
+            return _build_register_error(
+                "CRM_UNAVAILABLE",
+                "The loyalty system is temporarily unavailable. Please try again shortly.",
+                str(exc),
+            )
 
-        if isinstance(res, dict) and (res.get("code") == "000" or res.get("user_id") or res.get("status") == "success"):
-            new_uid = res.get("user_id") or res.get("id")
-            
+        is_success = (
+            isinstance(res, dict)
+            and res.get("status") != "error"
+            and (res.get("code") == "000" or bool(res.get("user_id")) or res.get("status") == "success")
+        )
+        if is_success:
+            data_obj = res.get("data") if isinstance(res.get("data"), dict) else {}
+            new_uid = res.get("user_id") or res.get("id") or data_obj.get("user_id") or data_obj.get("id")
+
             # If a security PIN was provided, save it into the Security Vault
-            pin_to_set = data.get("pin") or kwargs.get("pin")
-            if pin_to_set:
+            pin_to_set = reg_payload.get("pin")
+            if pin_to_set and new_uid:
                 security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
-                
+
+            cache_manager.delete(f"avail:{reg_payload['contact']}")
+            if new_uid:
+                cache_manager.set(f"uid_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=300)
+            else:
+                cache_manager.delete(f"uid_map:{reg_payload['contact']}")
+
             return {
                 "status": "success",
                 "user_id": str(new_uid),
@@ -634,17 +825,7 @@ async def execute(
                 "crm_response": res
             }
 
-        else:
-
-            return {
-
-                "status": "error",
-
-                "message": res.get("message") if isinstance(res, dict) else "Registration failed at CRM.",
-
-                "crm_response": res
-
-            }
+        return _normalize_register_crm_error(res)
 
 
 

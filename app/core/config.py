@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
 
+    # Redis & Multi-Tenant Configuration
+    REDIS_URL: str = ""
+    DEFAULT_TENANT_ID: str = "oasis"
+    TENANT_API_KEYS_JSON: str = ""
+    ALLOWED_ORIGINS: str = "https://n8n.app360.my,https://mcp-tools-universal-ai-loyalty-gateway.onrender.com"
+
     # Google Wallet Configuration
     GOOGLE_WALLET_ISSUER_ID: str = ""
     GOOGLE_WALLET_SERVICE_ACCOUNT_FILE: str = "google_wallet_service_account.json"
@@ -28,6 +34,9 @@ class Settings(BaseSettings):
 
     def get_allowed_keys_list(self) -> List[str]:
         return [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]
+
+    def get_allowed_origins_list(self) -> List[str]:
+        return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
 
     class Config:
         env_file = ".env"

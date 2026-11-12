@@ -1,8 +1,12 @@
 """
-Cache Manager supporting both in-memory TTL and Redis distributed caching.
-Supports seamless failover to in-memory if Redis is offline or not configured.
+Cache Manager supporting both in-memory TTL/LRU and Redis distributed caching.
+Supports tenant-isolated key namespacing, binary media caching, and seamless failover to in-memory if Redis is offline or not configured.
 """
 
+import base64
+from collections import OrderedDict
+import os
+import threading
 import time
 import json
 import logging
@@ -11,15 +15,26 @@ from app.core.config import settings
 
 logger = logging.getLogger("cache_manager")
 
+
+def _active_tenant(tenant_id: Optional[str] = None) -> str:
+    if tenant_id:
+        return str(tenant_id).strip().lower()
+    from app.services.tenant_manager import tenant_manager
+    return tenant_manager.get_current_tenant_id()
+
+
 class HybridCacheManager:
-    def __init__(self):
-        self._memory_cache = {}
-        self._pin_attempts = {}
-        self._locked_users = {}
+    def __init__(self, max_bytes_entries: int = 512):
+        self._memory_cache: dict[str, tuple[Any, float]] = {}
+        self._bytes_cache: OrderedDict[str, tuple[bytes, float]] = OrderedDict()
+        self._max_bytes_entries = max_bytes_entries
+        self._lock = threading.RLock()
+        self._pin_attempts: dict[str, int] = {}
+        self._locked_users: dict[str, float] = {}
         self._redis_client = None
         self._use_redis = False
 
-        redis_url = getattr(settings, "REDIS_URL", None)
+        redis_url = getattr(settings, "REDIS_URL", None) or os.getenv("REDIS_URL")
         if redis_url:
             try:
                 import redis
@@ -31,25 +46,34 @@ class HybridCacheManager:
                 logger.warning(f"Redis connection failed, falling back to in-memory cache: {e}")
                 self._use_redis = False
 
-    def set(self, key: str, value: Any, ttl_seconds: int = 900) -> None:
-        """Store value with TTL (default 15 minutes)."""
+    def _scoped_key(self, key: str, tenant_id: Optional[str] = None) -> str:
+        if key.startswith("global:") or key.startswith("t:"):
+            return key
+        tid = _active_tenant(tenant_id)
+        return f"t:{tid}:{key}"
+
+    def set(self, key: str, value: Any, ttl_seconds: int = 900, tenant_id: Optional[str] = None) -> None:
+        """Store value with TTL (default 15 minutes), scoped per tenant."""
+        scoped = self._scoped_key(key, tenant_id=tenant_id)
         if self._use_redis and self._redis_client:
             try:
-                val_str = json.dumps(value) if isinstance(value, (dict, list)) else str(value)
-                self._redis_client.setex(key, ttl_seconds, val_str)
+                val_str = json.dumps(value) if isinstance(value, (dict, list, bool, int, float)) else str(value)
+                self._redis_client.setex(scoped, ttl_seconds, val_str)
                 return
             except Exception as e:
                 logger.error(f"Redis set failed: {e}")
 
         # In-memory fallback
         expires_at = time.time() + ttl_seconds
-        self._memory_cache[key] = (value, expires_at)
+        with self._lock:
+            self._memory_cache[scoped] = (value, expires_at)
 
-    def get(self, key: str) -> Optional[Any]:
-        """Retrieve unexpired value."""
+    def get(self, key: str, tenant_id: Optional[str] = None) -> Optional[Any]:
+        """Retrieve unexpired tenant-scoped value."""
+        scoped = self._scoped_key(key, tenant_id=tenant_id)
         if self._use_redis and self._redis_client:
             try:
-                val = self._redis_client.get(key)
+                val = self._redis_client.get(scoped)
                 if val is not None:
                     try:
                         return json.loads(val)
@@ -60,41 +84,111 @@ class HybridCacheManager:
                 logger.error(f"Redis get failed: {e}")
 
         # In-memory lookup
-        if key in self._memory_cache:
-            value, expires_at = self._memory_cache[key]
-            if time.time() < expires_at:
-                return value
-            else:
-                del self._memory_cache[key]
+        with self._lock:
+            if scoped in self._memory_cache:
+                value, expires_at = self._memory_cache[scoped]
+                if time.time() < expires_at:
+                    return value
+                del self._memory_cache[scoped]
         return None
 
-    def delete(self, key: str) -> None:
-        """Invalidate key."""
+    def delete(self, key: str, tenant_id: Optional[str] = None) -> None:
+        """Invalidate tenant-scoped key."""
+        scoped = self._scoped_key(key, tenant_id=tenant_id)
         if self._use_redis and self._redis_client:
             try:
-                self._redis_client.delete(key)
+                self._redis_client.delete(scoped)
             except Exception:
                 pass
-        self._memory_cache.pop(key, None)
+        with self._lock:
+            self._memory_cache.pop(scoped, None)
+            self._bytes_cache.pop(scoped, None)
 
-    # PIN security and account lockout
-    def record_failed_pin(self, user_id: str) -> int:
-        attempts = self._pin_attempts.get(user_id, 0) + 1
-        self._pin_attempts[user_id] = attempts
+    def set_bytes(self, key: str, data: bytes, ttl_seconds: int = 3600, tenant_id: Optional[str] = None) -> None:
+        """Store binary media bytes in bounded L1 LRU and optional L2 Redis."""
+        scoped = self._scoped_key(key, tenant_id=tenant_id)
+        expires_at = time.time() + ttl_seconds
+        with self._lock:
+            self._bytes_cache[scoped] = (data, expires_at)
+            self._bytes_cache.move_to_end(scoped)
+            while len(self._bytes_cache) > self._max_bytes_entries:
+                self._bytes_cache.popitem(last=False)
+
+        if self._use_redis and self._redis_client:
+            try:
+                encoded = base64.b64encode(data).decode("ascii")
+                self._redis_client.setex(scoped, ttl_seconds, encoded)
+            except Exception as e:
+                logger.error(f"Redis set_bytes failed: {e}")
+
+    def get_bytes(self, key: str, ttl_seconds: int = 3600, tenant_id: Optional[str] = None) -> Optional[bytes]:
+        """Retrieve binary media bytes from L1 LRU, falling back to L2 Redis."""
+        scoped = self._scoped_key(key, tenant_id=tenant_id)
+        now = time.time()
+        with self._lock:
+            entry = self._bytes_cache.get(scoped)
+            if entry is not None:
+                data, expires_at = entry
+                if now < expires_at:
+                    self._bytes_cache.move_to_end(scoped)
+                    return data
+                self._bytes_cache.pop(scoped, None)
+
+        if self._use_redis and self._redis_client:
+            try:
+                encoded = self._redis_client.get(scoped)
+                if encoded:
+                    data = base64.b64decode(encoded)
+                    ttl_rem = self._redis_client.ttl(scoped)
+                    effective_ttl = ttl_rem if isinstance(ttl_rem, int) and ttl_rem > 0 else ttl_seconds
+                    with self._lock:
+                        self._bytes_cache[scoped] = (data, now + effective_ttl)
+                        self._bytes_cache.move_to_end(scoped)
+                        while len(self._bytes_cache) > self._max_bytes_entries:
+                            self._bytes_cache.popitem(last=False)
+                    return data
+            except Exception as e:
+                logger.error(f"Redis get_bytes failed: {e}")
+        return None
+
+    def delete_prefix(self, prefix: str, tenant_id: Optional[str] = None) -> None:
+        """Invalidate all keys starting with prefix for the active or specified tenant."""
+        scoped_prefix = self._scoped_key(prefix, tenant_id=tenant_id)
+        with self._lock:
+            for k in [k for k in self._memory_cache if k.startswith(scoped_prefix)]:
+                self._memory_cache.pop(k, None)
+            for k in [k for k in self._bytes_cache if k.startswith(scoped_prefix)]:
+                self._bytes_cache.pop(k, None)
+
+        if self._use_redis and self._redis_client:
+            try:
+                keys = list(self._redis_client.scan_iter(match=f"{scoped_prefix}*", count=100))
+                if keys:
+                    self._redis_client.delete(*keys)
+            except Exception as e:
+                logger.error(f"Redis delete_prefix failed: {e}")
+
+    # PIN security and account lockout (tenant-scoped)
+    def record_failed_pin(self, user_id: str, tenant_id: Optional[str] = None) -> int:
+        scoped_uid = self._scoped_key(str(user_id), tenant_id=tenant_id)
+        attempts = self._pin_attempts.get(scoped_uid, 0) + 1
+        self._pin_attempts[scoped_uid] = attempts
         if attempts >= settings.MAX_PIN_ATTEMPTS:
-            self._locked_users[user_id] = time.time() + 900  # 15 min lock
+            self._locked_users[scoped_uid] = time.time() + 900  # 15 min lock
         return attempts
 
-    def reset_failed_pin(self, user_id: str) -> None:
-        self._pin_attempts.pop(user_id, None)
+    def reset_failed_pin(self, user_id: str, tenant_id: Optional[str] = None) -> None:
+        scoped_uid = self._scoped_key(str(user_id), tenant_id=tenant_id)
+        self._pin_attempts.pop(scoped_uid, None)
 
-    def is_user_locked(self, user_id: str) -> bool:
-        if user_id in self._locked_users:
-            if time.time() < self._locked_users[user_id]:
+    def is_user_locked(self, user_id: str, tenant_id: Optional[str] = None) -> bool:
+        scoped_uid = self._scoped_key(str(user_id), tenant_id=tenant_id)
+        if scoped_uid in self._locked_users:
+            if time.time() < self._locked_users[scoped_uid]:
                 return True
             else:
-                del self._locked_users[user_id]
-                self.reset_failed_pin(user_id)
+                del self._locked_users[scoped_uid]
+                self.reset_failed_pin(user_id, tenant_id=tenant_id)
         return False
 
     def lock_session(self, user_id: str, ttl_seconds: int = 86400) -> None:

@@ -37,28 +37,25 @@ SCHEMA_LIST_VOUCHERS = {
 }
 
 
-_VOUCHER_CATALOG_CACHE = {"data": None, "ts": 0}
-
 async def get_voucher_image_url(rid: Optional[int], cid: Optional[int], driver) -> Optional[str]:
     """
     Dynamically resolves the uploaded voucher picture URL from CRM asset storage.
     In App360, reward photos are attached to reward definitions via /vouchers -> post_id -> image.
     """
-    now = time.time()
     base_url = driver.base_url
     headers = driver.headers
 
     # 1. Primary: Lookup reward_id in /vouchers catalog -> post_id -> image.src
     if rid:
         try:
-            catalog = _VOUCHER_CATALOG_CACHE.get("data")
-            if not catalog or (now - _VOUCHER_CATALOG_CACHE.get("ts", 0)) > 300:
+            catalog = cache_manager.get("voucher_catalog")
+            if not isinstance(catalog, list):
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     r_v = await client.get(f"{base_url}/vouchers", headers=headers)
                     if r_v.status_code == 200:
                         catalog = r_v.json().get("result", [])
-                        _VOUCHER_CATALOG_CACHE["data"] = catalog
-                        _VOUCHER_CATALOG_CACHE["ts"] = now
+                        if isinstance(catalog, list):
+                            cache_manager.set("voucher_catalog", catalog, ttl_seconds=300)
 
             if isinstance(catalog, list):
                 for item in catalog:

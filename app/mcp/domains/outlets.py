@@ -56,9 +56,8 @@ def generate_crm_token(endpoint_path: str, secret_key: str) -> str:
 
 async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     """
-    Fetch all brand outlets dynamically from the App360 user/outlets endpoint.
-    Retrieves all branches regardless of whether they have a category assigned.
-    Cached for 5 minutes (300s) for blazing-fast responses.
+    Fetch all brand outlets dynamically for the active tenant driver.
+    Cached per tenant for 5 minutes (300s) for blazing-fast responses.
     """
     cache_key = "dynamic_crm_all_outlets_v2"
     cached = cache_manager.get(cache_key)
@@ -66,65 +65,96 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
         return cached
 
     outlets_list: List[Dict[str, Any]] = []
+    tid = (getattr(driver, "tenant_id", None) or "").lower()
+    use_app360_hmac = tid in ("", "oasis", "app360") or bool(driver.get_setting("app360_hmac_outlets"))
 
     try:
-        api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
-        license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
-        endpoint_path = "user/outlets"
+        if use_app360_hmac:
+            api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+            license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+            endpoint_path = "user/outlets"
 
-        crm_token = generate_crm_token(endpoint_path, api_key)
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/plain",
-            "license_key": license_key,
-            "apikey": crm_token,
-            "token": crm_token,
-            "platform": "web"
-        }
+            crm_token = generate_crm_token(endpoint_path, api_key)
+            headers = {
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/plain",
+                "license_key": license_key,
+                "apikey": crm_token,
+                "token": crm_token,
+                "platform": "web"
+            }
 
-        base_url = "https://oasis.api.app360.my"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            res = await client.get(f"{base_url}/{endpoint_path}?limit=100&page=1", headers=headers)
-            if res.status_code == 200:
-                data = res.json()
-                raw_outlets = data.get("outlets", [])
-                if isinstance(raw_outlets, list):
-                    for o in raw_outlets:
-                        if not isinstance(o, dict):
-                            continue
-                        name = o.get("name") or "Store"
-                        raw_addr = o.get("address") or o.get("address1") or ""
-                        clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
-                        clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
-                        city = o.get("city") or ""
-                        state_obj = o.get("state")
-                        state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
-                        phone = o.get("phone") or o.get("contact") or ""
-                        hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
-                        lat = o.get("latitude")
-                        lng = o.get("longitude")
-                        img_obj = o.get("image")
-                        img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
+            base_url = "https://oasis.api.app360.my"
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.get(f"{base_url}/{endpoint_path}?limit=100&page=1", headers=headers)
+                if res.status_code == 200:
+                    data = res.json()
+                    raw_outlets = data.get("outlets", [])
+                    if isinstance(raw_outlets, list):
+                        for o in raw_outlets:
+                            if not isinstance(o, dict):
+                                continue
+                            name = o.get("name") or "Store"
+                            raw_addr = o.get("address") or o.get("address1") or ""
+                            clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
+                            clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
+                            city = o.get("city") or ""
+                            state_obj = o.get("state")
+                            state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
+                            phone = o.get("phone") or o.get("contact") or ""
+                            hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
+                            lat = o.get("latitude")
+                            lng = o.get("longitude")
+                            img_obj = o.get("image")
+                            img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
 
-                        outlets_list.append({
-                            "outlet_id": o.get("id"),
-                            "outlet_name": name,
-                            "address": clean_address or "Location details upon request",
-                            "city": city,
-                            "state": state,
-                            "contact_number": phone,
-                            "operating_hours": hours,
-                            "latitude": lat,
-                            "longitude": lng,
-                            "image_url": img_url,
-                            "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
-                        })
+                            outlets_list.append({
+                                "outlet_id": o.get("id"),
+                                "outlet_name": name,
+                                "address": clean_address or "Location details upon request",
+                                "city": city,
+                                "state": state,
+                                "contact_number": phone,
+                                "operating_hours": hours,
+                                "latitude": lat,
+                                "longitude": lng,
+                                "image_url": img_url,
+                                "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
+                            })
+        elif "outlets" in (getattr(driver, "endpoints", {}) or {}):
+            mapped = await driver.call_and_map("outlets")
+            raw_outlets = []
+            if isinstance(mapped, dict):
+                raw_outlets = (
+                    mapped.get("outlets")
+                    or mapped.get("records")
+                    or (mapped.get("data") if isinstance(mapped.get("data"), list) else None)
+                    or []
+                )
+            if isinstance(raw_outlets, list):
+                for o in raw_outlets:
+                    if not isinstance(o, dict):
+                        continue
+                    name = o.get("outlet_name") or o.get("name") or "Store"
+                    outlets_list.append({
+                        "outlet_id": o.get("outlet_id") or o.get("id"),
+                        "outlet_name": name,
+                        "address": o.get("address") or "Location details upon request",
+                        "city": o.get("city") or "",
+                        "state": o.get("state") or "",
+                        "contact_number": o.get("contact_number") or o.get("phone") or "",
+                        "operating_hours": o.get("operating_hours") or "10:00 AM - 10:00 PM Daily",
+                        "latitude": o.get("latitude"),
+                        "longitude": o.get("longitude"),
+                        "image_url": o.get("image_url"),
+                        "google_maps_url": o.get("google_maps_url") or f"https://maps.google.com/?q={name.replace(' ', '+')}",
+                    })
 
-        # Merge any configured outlets from app360.yaml if not already present
+        # Merge any configured outlets from tenant YAML if not already present
         yaml_outlets = driver.get_setting("outlets", []) or []
         existing_ids = {o.get("outlet_id") for o in outlets_list}
         for yo in yaml_outlets:
-            if yo.get("outlet_id") not in existing_ids:
+            if isinstance(yo, dict) and yo.get("outlet_id") not in existing_ids:
                 outlets_list.append(yo)
 
         if outlets_list:
@@ -132,7 +162,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
             return outlets_list
 
     except Exception as e:
-        logger.warning(f"Error fetching dynamic CRM outlets via user/outlets: {e}")
+        logger.warning(f"Error fetching dynamic CRM outlets: {e}")
 
     # Fallback to configured settings if CRM fetch fails
     yaml_outlets = driver.get_setting("outlets", [])
@@ -144,7 +174,9 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
 async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     driver = tenant_manager.get_driver()
     brand_name = driver.get_setting("brand_name") or "our store"
-    outlets_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
+    tid = (getattr(driver, "tenant_id", None) or "").lower()
+    default_outlets_url = "https://oasis.member.app360.my/tabs/outlet?label=Outlets" if tid in ("", "oasis", "app360") else ""
+    outlets_url = driver.get_setting("outlets_page_url", default_outlets_url)
 
     outlets_list = await fetch_dynamic_crm_outlets(driver)
 

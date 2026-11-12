@@ -88,6 +88,7 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     except Exception:
         points = int(profile_data.get("point_balance") or 0)
 
+    currency = driver.get_setting("currency", "RM")
     rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
     rebate = round(float(points) * rebate_ratio, 2)
     wallet_cash_balance = float(profile_data.get("balance") or 0.0)
@@ -138,8 +139,8 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         "card_number": card_number,
         "referral_code": profile_data.get("referral_code") or "",
         "point_balance": points,
-        "cash_rebate_value": f"RM {rebate:.2f}",
-        "wallet_stored_cash": f"RM {wallet_cash_balance:.2f}",
+        "cash_rebate_value": f"{currency} {rebate:.2f}",
+        "wallet_stored_cash": f"{currency} {wallet_cash_balance:.2f}",
         "vouchers_count": len(active_vouchers),
         "active_vouchers": active_vouchers,
         "points_expiring_soon": 0,

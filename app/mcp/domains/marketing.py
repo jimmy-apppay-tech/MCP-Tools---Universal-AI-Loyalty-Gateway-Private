@@ -44,9 +44,17 @@ def clean_html(text: Optional[str]) -> str:
 
 async def execute(category: str = "all", campaign_id: Optional[str] = None, limit: int = 5, **kwargs) -> Dict[str, Any]:
     driver = tenant_manager.get_driver()
+    tid = tenant_manager.get_current_tenant_id()
     brand_name = driver.get_setting("brand_name") or "our store"
-    campaigns_url = driver.get_setting("campaigns_page_url", "https://oasis.member.app360.my/tabs/campaign?label=Campaigns")
-    promotions_url = driver.get_setting("promotions_page_url", "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12")
+    is_oasis = tid in ("oasis", "app360")
+    campaigns_url = driver.get_setting(
+        "campaigns_page_url",
+        "https://oasis.member.app360.my/tabs/campaign?label=Campaigns" if is_oasis else "",
+    )
+    promotions_url = driver.get_setting(
+        "promotions_page_url",
+        "https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12" if is_oasis else "",
+    )
 
     result: Dict[str, Any] = {
         "status": "success",

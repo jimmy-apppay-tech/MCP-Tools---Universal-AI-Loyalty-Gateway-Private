@@ -14,6 +14,34 @@ from typing import Dict, Any, Optional, List
 logger = logging.getLogger("audit_ledger")
 DB_PATH = os.path.join("data", "audit_ledger.db")
 
+SCRUB_KEYS = {
+    "password",
+    "password_confirm",
+    "pin",
+    "token",
+    "secret",
+    "apikey",
+    "api_key",
+    "authorization",
+    "birthday",
+    "dob",
+    "contact",
+    "phone",
+    "mobile",
+}
+
+
+def scrub_sensitive_data(value: Any) -> Any:
+    """Recursively mask credentials and sensitive PII before persisting or logging."""
+    if isinstance(value, dict):
+        return {
+            k: ("***" if str(k).strip().lower() in SCRUB_KEYS else scrub_sensitive_data(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [scrub_sensitive_data(item) for item in value]
+    return value
+
 class AuditLedger:
     def __init__(self, db_path: str = DB_PATH):
         self.db_path = db_path
@@ -66,8 +94,8 @@ class AuditLedger:
                 await self.init_db()
 
             now = datetime.now(timezone.utc).isoformat()
-            args_json = json.dumps(arguments or {})
-            details_json = json.dumps(details or {})
+            args_json = json.dumps(scrub_sensitive_data(arguments or {}))
+            details_json = json.dumps(scrub_sensitive_data(details or {}))
 
             async with aiosqlite.connect(self.db_path) as db:
                 await db.execute("""

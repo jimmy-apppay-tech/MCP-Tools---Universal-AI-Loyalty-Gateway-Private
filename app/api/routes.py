@@ -12,7 +12,15 @@ FastAPI Routes for:
 
 
 
+import asyncio
+
+import hashlib
+
 import json
+
+import re
+
+import secrets
 
 import time
 
@@ -20,9 +28,9 @@ import httpx
 
 import logging
 
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional, Set, Tuple
 
-from fastapi import APIRouter, Request, HTTPException, Depends, Response
+from fastapi import APIRouter, Request, HTTPException, Depends, Response, Query
 from fastapi.responses import StreamingResponse, RedirectResponse
 
 from sse_starlette.sse import EventSourceResponse
@@ -31,11 +39,18 @@ from app.mcp.tools import TOOL_SCHEMAS, execute_tool
 
 from app.mcp.registry import CONSOLIDATED_TOOL_SCHEMAS, execute_consolidated_tool
 
+from app.core.cache import cache_manager
+
 from app.core.config import settings
 
-from app.core.audit_ledger import audit_ledger
+from app.core.audit_ledger import audit_ledger, scrub_sensitive_data
 
-from app.services.tenant_manager import tenant_manager
+from app.services.tenant_manager import (
+    InvalidTenantError,
+    TenantAccessError,
+    TenantNotFoundError,
+    tenant_manager,
+)
 
 from app.services.card_renderer import render_stamp_card, render_member_qr_badge
 
@@ -47,9 +62,32 @@ logger = logging.getLogger("mcp_server")
 
 router = APIRouter()
 
-_MEDIA_IMAGE_CACHE: Dict[str, Any] = {}
-_QR_IMAGE_CACHE: Dict[str, Tuple[float, bytes, str]] = {}
 _QR_CACHE_MAX_AGE_SECONDS = 3600
+_MEDIA_CACHE_MAX_AGE_SECONDS = 120
+_QR_INFLIGHT: Dict[str, asyncio.Future] = {}
+_QR_ALIAS_MAP: Dict[str, Set[str]] = {}
+_VALID_MEDIA_UID_RE = re.compile(r"^[A-Za-z0-9_+.-]{1,64}$")
+
+
+def _validate_media_user_id(user_id: str, label: str = "identifier") -> str:
+    """Validate path identifier to block path traversal and cache-key injection."""
+    clean = str(user_id or "").strip()
+    if not clean or ".." in clean or not _VALID_MEDIA_UID_RE.match(clean):
+        raise HTTPException(status_code=400, detail=f"Invalid member {label}.")
+    return clean
+
+
+def _split_user_and_version(user_id: str, version: Optional[str]) -> Tuple[str, Optional[str]]:
+    """Split optional _{version} suffix cleanly and validate both components."""
+    raw_uid = str(user_id or "").strip()
+    raw_ver = str(version).strip() if version is not None else None
+    if "_" in raw_uid and not raw_ver:
+        parts = raw_uid.rsplit("_", 1)
+        raw_uid = parts[0]
+        raw_ver = parts[1]
+    clean_uid = _validate_media_user_id(raw_uid, "identifier")
+    clean_ver = _validate_media_user_id(raw_ver, "version") if raw_ver else None
+    return clean_uid, clean_ver
 
 
 def _qr_cache_key(user_id: str, version: Optional[str]) -> str:
@@ -57,26 +95,66 @@ def _qr_cache_key(user_id: str, version: Optional[str]) -> str:
     return f"qr:{str(user_id).strip()}:{version or ''}"
 
 
+def _record_qr_alias(tenant_id: str, canonical_uid: str, cache_key: str) -> None:
+    """Track alias keys (phone/referral) mapped to a canonical user ID for invalidation."""
+    map_key = f"{tenant_id}:{canonical_uid}"
+    bucket = _QR_ALIAS_MAP.setdefault(map_key, set())
+    bucket.add(cache_key)
+    while len(_QR_ALIAS_MAP) > 1024:
+        oldest = next(iter(_QR_ALIAS_MAP))
+        if oldest == map_key:
+            break
+        _QR_ALIAS_MAP.pop(oldest, None)
+
+
 def _png_response(image: bytes, *, max_age: int) -> Response:
     """Return scraper-friendly PNG headers for both GET and HEAD requests."""
+    etag = f'"{hashlib.md5(image).hexdigest()}"'
     return Response(
         content=image,
         media_type="image/png",
         headers={
             "Cache-Control": f"public, max-age={max_age}",
             "Content-Length": str(len(image)),
+            "ETag": etag,
+            "X-Content-Type-Options": "nosniff",
         },
     )
 
-def invalidate_user_media_cache(user_id: str):
-    """Purge rendered media cache for a user when their profile or stamps update."""
+
+def _resolve_body_tenant(request: Request, body_tenant: Optional[str] = None) -> str:
+    """Resolve effective request tenant including optional JSON body fallback."""
+    if not body_tenant or not str(body_tenant).strip():
+        return tenant_manager.get_current_tenant_id()
+
+    auth_header = request.headers.get("Authorization", "")
+    api_key = request.headers.get("X-API-Key", "").strip()
+    if auth_header.startswith("Bearer "):
+        api_key = auth_header.split("Bearer ", 1)[1].strip()
+
+    try:
+        return tenant_manager.resolve_request_tenant(
+            header_tenant=request.headers.get("X-Tenant-ID"),
+            query_tenant=request.query_params.get("tenant_id"),
+            body_tenant=str(body_tenant).strip(),
+            host=request.headers.get("Host"),
+            api_key=api_key or None,
+        )
+    except TenantAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except (InvalidTenantError, TenantNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+def invalidate_user_media_cache(user_id: str, tenant_id: Optional[str] = None):
+    """Purge rendered media caches for a user within their tenant namespace."""
     uid = str(user_id).strip()
-    keys_to_del = [k for k in _MEDIA_IMAGE_CACHE.keys() if f":{uid}:" in k or k.endswith(f":{uid}") or f":{uid}" in k]
-    for k in keys_to_del:
-        _MEDIA_IMAGE_CACHE.pop(k, None)
-    for key, (_, _, cached_user_id) in list(_QR_IMAGE_CACHE.items()):
-        if cached_user_id == uid:
-            _QR_IMAGE_CACHE.pop(key, None)
+    tid = tenant_id or tenant_manager.get_current_tenant_id()
+    cache_manager.delete_prefix(f"qr:{uid}:", tenant_id=tid)
+    cache_manager.delete_prefix(f"stamp:{uid}:", tenant_id=tid)
+    cache_manager.delete_prefix(f"voucher:{uid}:", tenant_id=tid)
+    for alias_key in _QR_ALIAS_MAP.pop(f"{tid}:{uid}", ()):
+        cache_manager.delete(alias_key, tenant_id=tid)
 
 
 
@@ -110,9 +188,9 @@ async def verify_client_key(request: Request):
 
     allowed = settings.get_allowed_keys_list()
 
-    # If keys are defined, verify. Allow development flexibility if testing locally
-
-    if allowed and token and token not in allowed and settings.ENVIRONMENT == "production":
+    # Always enforce API key validation whenever client keys are configured (all environments)
+    tenant_key_owner = tenant_manager.resolve_tenant_for_api_key(token) if token else None
+    if allowed and (not token or (token not in allowed and not tenant_key_owner)):
 
         raise HTTPException(status_code=403, detail="Invalid Gateway Client API Key.")
 
@@ -150,176 +228,129 @@ async def health_check():
 @router.api_route("/api/v2/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
 
-async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
-    if "_" in user_id and not version:
-        parts = user_id.rsplit("_", 1)
-        user_id = parts[0]
-        version = parts[1]
+async def get_visual_stamp_card(
+    user_id: str,
+    version: Optional[str] = None,
+    tenant_id: Optional[str] = Query(None),
+):
+    user_id, version = _split_user_and_version(user_id, version)
+    tid = tenant_manager.get_current_tenant_id()
 
-    driver = tenant_manager.get_driver()
+    requested_cache_key = f"stamp:{user_id}:{version or ''}"
+    cached_bytes = cache_manager.get_bytes(
+        requested_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+    )
+    if cached_bytes is not None:
+        return _png_response(cached_bytes, max_age=30)
 
+    driver = tenant_manager.get_driver(tid)
     actual_uid = await resolve_user_id(user_id) or user_id
+    canonical_cache_key = f"stamp:{actual_uid}:{version or ''}"
+    if canonical_cache_key != requested_cache_key:
+        cached_bytes = cache_manager.get_bytes(
+            canonical_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+        )
+        if cached_bytes is not None:
+            cache_manager.set_bytes(
+                requested_cache_key, cached_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+            )
+            return _png_response(cached_bytes, max_age=30)
 
-    cache_key = f"stamp:{actual_uid}:{version or ''}"
-    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
-    if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=30"})
+    # Fetch profile, general campaign, and member stamps concurrently
+    profile_task = asyncio.wait_for(
+        driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
+        timeout=5.0,
+    )
+    gen_task = asyncio.wait_for(
+        driver.call_endpoint("stamp_card", query_params={"status": "available"}),
+        timeout=5.0,
+    )
+    user_stamps_task = asyncio.wait_for(
+        driver.call_and_map("stamp_card", query_params={"user_id": actual_uid, "status": "available"}),
+        timeout=5.0,
+    )
+    profile_res, gen_res, stamps_res = await asyncio.gather(
+        profile_task, gen_task, user_stamps_task, return_exceptions=True
+    )
 
-
-
-    # 1. Fetch dynamic profile details (name, etc.)
-
-    profile_data = {}
-
-    try:
-
-        profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
-
-    except Exception as e:
-
-        logger.warning(f"Could not load member profile for stamp card: {e}")
-
-
+    profile_data = profile_res if isinstance(profile_res, dict) else {}
+    if isinstance(profile_res, Exception):
+        logger.warning(f"Could not load member profile for stamp card: {profile_res}")
 
     member_name = profile_data.get("fullname") or "Valued Member"
 
-
-
-    # 2. Fetch live stamp progress and photo from CRM (strictly dynamic)
-
     current_stamps = 0
-
     stamp_img_data = None
-
     gen_stamps = []
 
+    if isinstance(gen_res, dict):
+        gen_stamps = gen_res.get("rewards", {}).get("data", []) or []
+        cdn_base = driver.get_setting("cdn_image_base")
+        if not cdn_base and tid in ("oasis", "app360"):
+            cdn_base = "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/"
+        if cdn_base:
+            cdn_prefix = cdn_base.rstrip("/") + "/"
+            for s in gen_stamps:
+                if isinstance(s, dict) and s.get("filename"):
+                    fn = s["filename"]
+                    img_url = f"{cdn_prefix}{fn}"
+                    try:
+                        async with httpx.AsyncClient(timeout=6.0) as client:
+                            resp = await client.get(img_url)
+                            if resp.status_code == 200:
+                                stamp_img_data = resp.content
+                                break
+                    except Exception:
+                        pass
+    elif isinstance(gen_res, Exception):
+        logger.warning(f"Could not query general stamp campaign: {gen_res}")
 
-
-    # Query active stamp campaign from CRM for title, subtitle, and reward image
-
-    try:
-
-        gen_res = await driver.call_endpoint("stamp_card", query_params={"status": "available"})
-
-        gen_stamps = gen_res.get("rewards", {}).get("data", []) if isinstance(gen_res, dict) else []
-
-        for s in gen_stamps:
-
-            if isinstance(s, dict) and s.get("filename"):
-
-                fn = s["filename"]
-
-                img_url = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}"
-
-                try:
-
-                    async with httpx.AsyncClient(timeout=6.0) as client:
-
-                        resp = await client.get(img_url)
-
-                        if resp.status_code == 200:
-
-                            stamp_img_data = resp.content
-
-                            break
-
-                except Exception:
-
-                    pass
-
-    except Exception as e:
-
-        logger.warning(f"Could not query general stamp campaign: {e}")
-
-
-
-    try:
-
-        stamps_res = await driver.call_and_map("stamp_card", query_params={"user_id": actual_uid, "status": "available"})
-
-        raw_stamps = stamps_res.get("stamps", []) if isinstance(stamps_res, dict) else []
-
+    if isinstance(stamps_res, dict):
+        raw_stamps = stamps_res.get("stamps", [])
         if isinstance(raw_stamps, list):
-
             current_stamps = len(raw_stamps)
-
-    except Exception as e:
-
-        logger.warning(f"Could not query stamp counts: {e}")
-
-
-
-    # 3. Pull brand theming & reward settings dynamically from tenant settings (Zero hardcoding)
+    elif isinstance(stamps_res, Exception):
+        logger.warning(f"Could not query stamp counts: {stamps_res}")
 
     brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
-
     primary_color = driver.get_setting("brand_color_primary", "#064e3b")
-
     accent_color = driver.get_setting("brand_color_accent", "#f59e0b")
-
     reward_text = driver.get_setting("stamp_reward_text") or ""
-
     reward_subtitle = ""
-
     target_stamps = int(driver.get_setting("stamp_target_count", 8))
-
     tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
 
-
-
     if gen_stamps:
-
         first_s = gen_stamps[0]
-
         if isinstance(first_s, dict):
-
             if first_s.get("title"):
-
                 reward_text = first_s["title"]
-
             if first_s.get("subtitle"):
-
                 reward_subtitle = first_s["subtitle"]
-
             elif first_s.get("description"):
-
                 reward_subtitle = first_s["description"]
 
-
-
-    img_buffer = render_stamp_card(
-
+    img_buffer = await asyncio.to_thread(
+        render_stamp_card,
         brand_name=brand_name,
-
         member_name=member_name,
-
         member_id=str(actual_uid),
-
         current_stamps=current_stamps,
-
         target_stamps=target_stamps,
-
         reward_text=reward_text,
-
         reward_subtitle=reward_subtitle,
-
         primary_color_hex=primary_color,
-
         accent_color_hex=accent_color,
-
         card_bg_hex="#FFFFFF",
-
         stamp_img_data=stamp_img_data,
-
-        tier_name=tier_name
-
+        tier_name=tier_name,
     )
 
-
-
     raw_bytes = img_buffer.getvalue()
-    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
+    cache_manager.set_bytes(canonical_cache_key, raw_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+    if requested_cache_key != canonical_cache_key:
+        cache_manager.set_bytes(requested_cache_key, raw_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+    return _png_response(raw_bytes, max_age=30)
 
 
 
@@ -329,131 +360,179 @@ async def get_visual_stamp_card(user_id: str, version: Optional[str] = None):
 
 # ------------------------------------------------------------------------------
 
+async def _render_and_cache_qr_badge(
+    user_id: str,
+    version: Optional[str] = None,
+) -> Tuple[bytes, bool]:
+    """Resolve/render/cache branded member QR PNG with singleflight coalescing."""
+    clean_uid, clean_ver = _split_user_and_version(user_id, version)
+    tid = tenant_manager.get_current_tenant_id()
+
+    requested_cache_key = _qr_cache_key(clean_uid, clean_ver)
+    cached_bytes = cache_manager.get_bytes(
+        requested_cache_key, ttl_seconds=_QR_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+    )
+    if cached_bytes is not None:
+        return cached_bytes, True
+
+    inflight_key = f"{tid}:{requested_cache_key}"
+    existing = _QR_INFLIGHT.get(inflight_key)
+    if existing is not None:
+        result = await asyncio.shield(existing)
+        return result, True
+
+    loop = asyncio.get_running_loop()
+    fut: asyncio.Future = loop.create_future()
+    _QR_INFLIGHT[inflight_key] = fut
+
+    try:
+        driver = tenant_manager.get_driver(tid)
+        actual_uid = await resolve_user_id(clean_uid) or clean_uid
+        canonical_cache_key = _qr_cache_key(actual_uid, clean_ver)
+
+        if canonical_cache_key != requested_cache_key:
+            canonical_cached = cache_manager.get_bytes(
+                canonical_cache_key, ttl_seconds=_QR_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+            )
+            if canonical_cached is not None:
+                cache_manager.set_bytes(
+                    requested_cache_key,
+                    canonical_cached,
+                    ttl_seconds=_QR_CACHE_MAX_AGE_SECONDS,
+                    tenant_id=tid,
+                )
+                _record_qr_alias(tid, str(actual_uid), requested_cache_key)
+                if not fut.done():
+                    fut.set_result(canonical_cached)
+                return canonical_cached, True
+
+        # Fetch profile and voucher count concurrently to minimize cold-cache latency
+        profile_task = asyncio.wait_for(
+            driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
+            timeout=5.0,
+        )
+        vouchers_task = asyncio.wait_for(
+            driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
+            timeout=5.0,
+        )
+        profile_res, vouchers_res = await asyncio.gather(
+            profile_task, vouchers_task, return_exceptions=True
+        )
+
+        profile_data = profile_res if isinstance(profile_res, dict) else {}
+        if isinstance(profile_res, Exception):
+            logger.warning(f"Could not load member profile for QR badge: {profile_res}")
+
+        member_name = profile_data.get("fullname") or "Valued Member"
+        ref_code = profile_data.get("referral_code") or "MEMBER"
+
+        qr_template = driver.get_setting("qr_url_template")
+        if qr_template:
+            try:
+                crm_qr = str(qr_template).format(tenant=tid, ref_code=ref_code, user_id=actual_uid)
+            except Exception:
+                crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
+        elif tid in ("oasis", "app360"):
+            crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+        else:
+            crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
+
+        brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
+        tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
+        wallet_balance = float(profile_data.get("balance") or 0.0)
+        points = int(profile_data.get("point_balance") or 0)
+        rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
+        rebate = round(float(points) * rebate_ratio, 2)
+        currency = str(driver.get_setting("currency", "RM") or "RM").strip()
+        cash_rebate = f"{currency} {rebate:.2f}"
+
+        logo_setting = driver.get_setting("logo_path")
+        if logo_setting is not None:
+            logo_path = str(logo_setting)
+        elif tid in ("oasis", "app360"):
+            logo_path = None
+        else:
+            logo_path = ""
+
+        active_vouchers_count = 0
+        if isinstance(vouchers_res, dict):
+            raw_v = vouchers_res.get("records", []) or []
+            active_vouchers_count = len([
+                v for v in raw_v
+                if isinstance(v, dict)
+                and str(v.get("status") or "").lower() == "active"
+                and str(v.get("type") or "").strip().lower() != "stamp"
+            ])
+
+        img_buffer = await asyncio.to_thread(
+            render_member_qr_badge,
+            brand_name=brand_name,
+            member_name=member_name,
+            member_id=str(actual_uid),
+            qr_data=crm_qr,
+            header_bg="#FFFFFF",
+            badge_bg="#F3F4F6",
+            tier_name=tier_name,
+            wallet_balance=wallet_balance,
+            points=points,
+            cash_rebate=cash_rebate,
+            vouchers_count=active_vouchers_count,
+            logo_path=logo_path,
+            currency=currency,
+        )
+
+        raw_bytes = img_buffer.getvalue()
+        cache_manager.set_bytes(
+            canonical_cache_key, raw_bytes, ttl_seconds=_QR_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+        )
+        if requested_cache_key != canonical_cache_key:
+            cache_manager.set_bytes(
+                requested_cache_key, raw_bytes, ttl_seconds=_QR_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+            )
+            _record_qr_alias(tid, str(actual_uid), requested_cache_key)
+
+        if not fut.done():
+            fut.set_result(raw_bytes)
+        return raw_bytes, False
+    except BaseException as exc:
+        if not fut.done():
+            fut.set_exception(exc)
+        raise
+    finally:
+        if _QR_INFLIGHT.get(inflight_key) is fut:
+            _QR_INFLIGHT.pop(inflight_key, None)
+
+
+@router.api_route("/api/v2/member_qr/{user_id}/prefetch", methods=["GET", "POST"])
+async def prefetch_member_qr_badge(
+    user_id: str,
+    version: Optional[str] = Query(None),
+    tenant_id: Optional[str] = Query(None),
+):
+    """Pre-warm L1/L2 cache for member QR badge PNG so WhatsApp fetches hit instantly."""
+    raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version)
+    tid = tenant_manager.get_current_tenant_id()
+    suffix = f"_{version}" if version else ""
+    return {
+        "status": "success",
+        "tenant_id": tid,
+        "user_id": user_id,
+        "bytes": len(raw_bytes),
+        "cache_hit": cache_hit,
+        "media_url": f"/api/v2/member_qr/{user_id}{suffix}.png",
+    }
+
+
 @router.api_route("/api/v2/member_qr/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/member_qr/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/member_qr/{user_id}.png", methods=["GET", "HEAD"])
 
-async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None):
-    if "_" in user_id and not version:
-        parts = user_id.rsplit("_", 1)
-        user_id = parts[0]
-        version = parts[1]
-
-    # Check the requested identifier before CRM resolution. Phone numbers and referral
-    # codes otherwise make every cache hit wait for a CRM search request.
-    requested_cache_key = _qr_cache_key(user_id, version)
-    cached = _QR_IMAGE_CACHE.get(requested_cache_key)
-    if cached and (time.time() - cached[0] < _QR_CACHE_MAX_AGE_SECONDS):
-        return _png_response(cached[1], max_age=_QR_CACHE_MAX_AGE_SECONDS)
-
-    driver = tenant_manager.get_driver()
-
-    actual_uid = await resolve_user_id(user_id) or user_id
-    canonical_cache_key = _qr_cache_key(actual_uid, version)
-    if canonical_cache_key != requested_cache_key:
-        cached = _QR_IMAGE_CACHE.get(canonical_cache_key)
-        if cached and (time.time() - cached[0] < _QR_CACHE_MAX_AGE_SECONDS):
-            _QR_IMAGE_CACHE[requested_cache_key] = cached
-            return _png_response(cached[1], max_age=_QR_CACHE_MAX_AGE_SECONDS)
-
-
-
-    # 1. Fetch dynamic profile details
-
-    profile_data = {}
-
-    try:
-
-        profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
-
-    except Exception as e:
-
-        logger.warning(f"Could not load member profile for QR badge: {e}")
-
-
-
-    member_name = profile_data.get("fullname") or "Valued Member"
-
-
-
-    # 2. Extract or build official CRM qrc.tf token
-
-    ref_code = profile_data.get("referral_code") or "MEMBER"
-
-    crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
-
-
-
-    # 3. Pull brand theming dynamically from tenant settings (Zero hardcoding)
-
-    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
-
-
-
-    # 4. Pull live loyalty metrics (Wallet, Points, Vouchers, Tier - NO fake VIP Member)
-
-    tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
-
-    wallet_balance = float(profile_data.get("balance") or 0.0)
-
-    points = int(profile_data.get("point_balance") or 0)
-
-    rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-
-    rebate = round(float(points) * rebate_ratio, 2)
-
-    cash_rebate = f"RM {rebate:.2f}"
-
-
-
-    active_vouchers_count = 0
-
-    try:
-
-        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
-
-        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
-
-        active_vouchers_count = len([v for v in raw_v if str(v.get("status") or "").lower() == "active" and str(v.get("type") or "").strip().lower() != "stamp"])
-
-    except Exception:
-
-        pass
-
-
-
-    img_buffer = render_member_qr_badge(
-
-        brand_name=brand_name,
-
-        member_name=member_name,
-
-        member_id=str(actual_uid),
-
-        qr_data=crm_qr,
-
-        header_bg="#FFFFFF",
-
-        badge_bg="#F3F4F6",
-
-        tier_name=tier_name,
-
-        wallet_balance=wallet_balance,
-
-        points=points,
-
-        cash_rebate=cash_rebate,
-
-        vouchers_count=active_vouchers_count
-
-    )
-
-
-
-    raw_bytes = img_buffer.getvalue()
-    cache_entry = (time.time(), raw_bytes, str(actual_uid))
-    _QR_IMAGE_CACHE[canonical_cache_key] = cache_entry
-    _QR_IMAGE_CACHE[requested_cache_key] = cache_entry
+async def get_visual_member_qr_badge(
+    user_id: str,
+    version: Optional[str] = None,
+    tenant_id: Optional[str] = Query(None),
+):
+    raw_bytes, _ = await _render_and_cache_qr_badge(user_id, version)
     return _png_response(raw_bytes, max_age=_QR_CACHE_MAX_AGE_SECONDS)
 
 
@@ -477,156 +556,114 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 @router.api_route("/api/v2/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
 @router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
 
-async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None):
-    if "_" in user_id and not version:
-        parts = user_id.rsplit("_", 1)
-        user_id = parts[0]
-        version = parts[1]
-
+async def get_dynamic_voucher_photo(
+    user_id: str,
+    version: Optional[str] = None,
+    tenant_id: Optional[str] = Query(None),
+):
     from app.services.card_renderer import render_voucher_ticket_card
-
     import datetime
 
+    user_id, version = _split_user_and_version(user_id, version)
+    tid = tenant_manager.get_current_tenant_id()
 
+    requested_cache_key = f"voucher:{user_id}:{version or ''}"
+    cached_bytes = cache_manager.get_bytes(
+        requested_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+    )
+    if cached_bytes is not None:
+        return _png_response(cached_bytes, max_age=30)
 
-    driver = tenant_manager.get_driver()
-
+    driver = tenant_manager.get_driver(tid)
     actual_uid = await resolve_user_id(user_id) or user_id
-
-    cache_key = f"voucher:{actual_uid}:{version or ''}"
-    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
-    if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=30"})
-
-
-
-    # 1. Fetch Dynamic Member Profile
-
-    fullname = "Valued Member"
-
-    brand_name = driver.get_setting("brand_name") or "Oasis"
-
-    try:
-
-        profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
-
-        fullname = profile_data.get("fullname") or "Valued Member"
-
-    except Exception as e:
-
-        logger.warning(f"Could not load member profile for voucher ticket: {e}")
-
-
-
-    # 2. Fetch Active Vouchers
-
-    voucher_title = "CASH VOUCHER"
-
-    voucher_val = "REWARD"
-
-    voucher_code = "OASIS"
-
-    expires_at = "LIMITED TIME"
-
-
-
-    try:
-
-        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
-
-        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
-
-        active_v = [
-
-            v for v in raw_v
-
-            if isinstance(v, dict)
-
-            and str(v.get("type") or "").strip().lower() != "stamp"
-
-            and str(v.get("status") or "").lower() in ("active", "valid", "available")
-
-        ]
-
-
-
-        if active_v:
-
-            top_v = active_v[0]
-
-            voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
-
-            voucher_code = str(top_v.get("code") or top_v.get("voucher_code") or "WWTRWNJHSDS").strip()
-
-
-
-            raw_val = str(top_v.get("value") or top_v.get("amount") or "").strip()
-
-            if raw_val:
-
-                try:
-
-                    f_val = float(raw_val)
-
-                    voucher_val = f"RM {f_val:.2f}"
-
-                except Exception:
-
-                    voucher_val = raw_val if "%" in raw_val else f"RM {raw_val}"
-
-            else:
-
-                voucher_val = "RM 1.00"
-
-
-
-            raw_exp = str(top_v.get("expires_at") or top_v.get("valid_to") or top_v.get("expiry_date") or "").strip()
-
-            if raw_exp:
-
-                try:
-
-                    clean_date = raw_exp.split(" ")[0]
-
-                    dt = datetime.datetime.strptime(clean_date, "%Y-%m-%d")
-
-                    expires_at = dt.strftime("%d %b %Y").upper()
-
-                except Exception:
-
-                    expires_at = raw_exp.split(" ")[0].upper()
-
-    except Exception as e:
-
-        logger.warning(f"Error resolving active voucher for {user_id}: {e}")
-
-
-
-    output = render_voucher_ticket_card(
-
-        brand_name=brand_name,
-
-        member_name=fullname,
-
-        member_id=str(actual_uid),
-
-        voucher_title=voucher_title,
-
-        voucher_value=voucher_val,
-
-        voucher_code=voucher_code,
-
-        expires_at=expires_at,
-
-        target_h=320
-
+    canonical_cache_key = f"voucher:{actual_uid}:{version or ''}"
+    if canonical_cache_key != requested_cache_key:
+        cached_bytes = cache_manager.get_bytes(
+            canonical_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+        )
+        if cached_bytes is not None:
+            cache_manager.set_bytes(
+                requested_cache_key, cached_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
+            )
+            return _png_response(cached_bytes, max_age=30)
+
+    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or tid.upper()
+    currency = str(driver.get_setting("currency", "RM") or "RM").strip()
+
+    profile_task = asyncio.wait_for(
+        driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
+        timeout=5.0,
+    )
+    vouchers_task = asyncio.wait_for(
+        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
+        timeout=5.0,
+    )
+    profile_res, v_res = await asyncio.gather(
+        profile_task, vouchers_task, return_exceptions=True
     )
 
+    profile_data = profile_res if isinstance(profile_res, dict) else {}
+    if isinstance(profile_res, Exception):
+        logger.warning(f"Could not load member profile for voucher ticket: {profile_res}")
+    fullname = profile_data.get("fullname") or "Valued Member"
 
+    voucher_title = "CASH VOUCHER"
+    voucher_val = "REWARD"
+    voucher_code = str(brand_name).upper().replace(" ", "")[:10] or "MEMBER"
+    expires_at = "LIMITED TIME"
+
+    if isinstance(v_res, Exception):
+        logger.warning(f"Error resolving active voucher for {user_id}: {v_res}")
+    else:
+        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
+        active_v = [
+            v for v in raw_v
+            if isinstance(v, dict)
+            and str(v.get("type") or "").strip().lower() != "stamp"
+            and str(v.get("status") or "").lower() in ("active", "valid", "available")
+        ]
+
+        if active_v:
+            top_v = active_v[0]
+            voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
+            voucher_code = str(top_v.get("code") or top_v.get("voucher_code") or voucher_code).strip()
+
+            raw_val = str(top_v.get("value") or top_v.get("amount") or "").strip()
+            if raw_val:
+                try:
+                    f_val = float(raw_val)
+                    voucher_val = f"{currency} {f_val:.2f}"
+                except Exception:
+                    voucher_val = raw_val if "%" in raw_val else f"{currency} {raw_val}"
+            else:
+                voucher_val = f"{currency} 1.00"
+
+            raw_exp = str(top_v.get("expires_at") or top_v.get("valid_to") or top_v.get("expiry_date") or "").strip()
+            if raw_exp:
+                try:
+                    clean_date = raw_exp.split(" ")[0]
+                    dt = datetime.datetime.strptime(clean_date, "%Y-%m-%d")
+                    expires_at = dt.strftime("%d %b %Y").upper()
+                except Exception:
+                    expires_at = raw_exp.split(" ")[0].upper()
+
+    output = await asyncio.to_thread(
+        render_voucher_ticket_card,
+        brand_name=brand_name,
+        member_name=fullname,
+        member_id=str(actual_uid),
+        voucher_title=voucher_title,
+        voucher_value=voucher_val,
+        voucher_code=voucher_code,
+        expires_at=expires_at,
+        target_h=320,
+    )
 
     raw_bytes = output.getvalue()
-    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
+    cache_manager.set_bytes(canonical_cache_key, raw_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+    if requested_cache_key != canonical_cache_key:
+        cache_manager.set_bytes(requested_cache_key, raw_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+    return _png_response(raw_bytes, max_age=30)
 
 
 
@@ -638,99 +675,81 @@ async def get_dynamic_voucher_photo(user_id: str, version: Optional[str] = None)
 
 @router.get("/api/wallet/google/{user_id}")
 
-async def get_google_wallet_pass(user_id: str, redirect: bool = False):
+async def get_google_wallet_pass(
+    user_id: str,
+    redirect: bool = False,
+    tenant_id: Optional[str] = Query(None),
+):
 
     from fastapi.responses import RedirectResponse
 
     from app.services.google_wallet import google_wallet_service
 
-
-
-    driver = tenant_manager.get_driver()
+    user_id = _validate_media_user_id(user_id)
+    tid = tenant_manager.get_current_tenant_id()
+    driver = tenant_manager.get_driver(tid)
 
     actual_uid = await resolve_user_id(user_id) or user_id
 
-
-
-    profile_data = {}
-
-    try:
-
-        profile_data = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
-
-    except Exception as e:
-
-        logger.warning(f"Could not load member profile for Google Wallet: {e}")
-
-
-
-    fullname = profile_data.get("fullname") or "Valued Member"
-
-    ref_code = profile_data.get("referral_code") or "MEMBER"
-
-    crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
-
-    
-
-    # Points & balance
-
-    points = int(profile_data.get("point_balance") or 0)
-
-    wallet_balance = float(profile_data.get("balance") or 0.0)
-
-    tier_name = profile_data.get("tier_name") or "VIP Member"
-
-
-
-    # Vouchers count
-
-    active_vouchers_count = 0
-
-    try:
-
-        v_res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
-
-        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
-
-        active_vouchers_count = len([v for v in raw_v if str(v.get("status") or "").lower() == "active" and str(v.get("type") or "").strip().lower() != "stamp"])
-
-    except Exception:
-
-        pass
-
-
-
-    brand_name = driver.get_setting("brand_name") or "Oasis Loyalty"
-
-
-
-    result = google_wallet_service.create_save_url(
-
-        user_id=str(actual_uid),
-
-        fullname=fullname,
-
-        crm_qr_token=crm_qr,
-
-        points=points,
-
-        wallet_balance=wallet_balance,
-
-        tier_name=tier_name,
-
-        vouchers_count=active_vouchers_count,
-
-        brand_name=brand_name
-
+    profile_task = asyncio.wait_for(
+        driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
+        timeout=5.0,
+    )
+    vouchers_task = asyncio.wait_for(
+        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
+        timeout=5.0,
+    )
+    profile_res, v_res = await asyncio.gather(
+        profile_task, vouchers_task, return_exceptions=True
     )
 
+    profile_data = profile_res if isinstance(profile_res, dict) else {}
+    if isinstance(profile_res, Exception):
+        logger.warning(f"Could not load member profile for Google Wallet: {profile_res}")
 
+    fullname = profile_data.get("fullname") or "Valued Member"
+    ref_code = profile_data.get("referral_code") or "MEMBER"
+
+    qr_template = driver.get_setting("qr_url_template")
+    if qr_template:
+        try:
+            crm_qr = str(qr_template).format(tenant=tid, ref_code=ref_code, user_id=actual_uid)
+        except Exception:
+            crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
+    elif tid in ("oasis", "app360"):
+        crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+    else:
+        crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
+
+    points = int(profile_data.get("point_balance") or 0)
+    wallet_balance = float(profile_data.get("balance") or 0.0)
+    tier_name = profile_data.get("tier_name") or "VIP Member"
+
+    active_vouchers_count = 0
+    if isinstance(v_res, dict):
+        raw_v = v_res.get("records", []) or []
+        active_vouchers_count = len([
+            v for v in raw_v
+            if isinstance(v, dict)
+            and str(v.get("status") or "").lower() == "active"
+            and str(v.get("type") or "").strip().lower() != "stamp"
+        ])
+
+    brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or f"{tid.title()} Loyalty"
+
+    result = google_wallet_service.create_save_url(
+        user_id=str(actual_uid),
+        fullname=fullname,
+        crm_qr_token=crm_qr,
+        points=points,
+        wallet_balance=wallet_balance,
+        tier_name=tier_name,
+        vouchers_count=active_vouchers_count,
+        brand_name=brand_name,
+    )
 
     if redirect and result.get("configured") and result.get("save_url"):
-
         return RedirectResponse(url=result["save_url"], status_code=307)
-
-
 
     return result
 
@@ -835,30 +854,34 @@ async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verif
         tool_name = params.get("name")
 
         arguments = params.get("arguments", {})
+        if not isinstance(arguments, dict):
+            arguments = {}
 
-        tenant_id = request.headers.get("X-Tenant-ID", "oasis")
+        body_tenant = params.get("tenant_id") or arguments.get("tenant_id")
+        tenant_id = _resolve_body_tenant(request, body_tenant)
 
         client_ip = request.client.host if request.client else "127.0.0.1"
 
-        user_id = arguments.get("user_id") or arguments.get("data", {}).get("contact") or ""
+        user_id = arguments.get("user_id") or (arguments.get("data", {}) if isinstance(arguments.get("data"), dict) else {}).get("contact") or ""
 
         
 
         t0 = time.time()
 
-        if ACTIVE_TOOL_MODE == "consolidated":
+        with tenant_manager.tenant_context(tenant_id):
+            if ACTIVE_TOOL_MODE == "consolidated":
 
-            result_payload = await execute_consolidated_tool(tool_name, arguments)
+                result_payload = await execute_consolidated_tool(tool_name, arguments)
 
-            # Fallback to classic if caller asks for an old tool name
+                # Fallback to classic if caller asks for an old tool name
 
-            if result_payload.get("status") == "error" and "not recognized" in result_payload.get("message", ""):
+                if result_payload.get("status") == "error" and "not recognized" in result_payload.get("message", ""):
+
+                    result_payload = await execute_tool(tool_name, arguments)
+
+            else:
 
                 result_payload = await execute_tool(tool_name, arguments)
-
-        else:
-
-            result_payload = await execute_tool(tool_name, arguments)
 
             
 
@@ -996,7 +1019,7 @@ async def mcp_sse_stream(request: Request):
 
 @router.post("/mcp/messages")
 
-async def mcp_messages_post(request: Request):
+async def mcp_messages_post(request: Request, client_key: str = Depends(verify_client_key)):
 
     """
 
@@ -1004,7 +1027,7 @@ async def mcp_messages_post(request: Request):
 
     """
 
-    return await mcp_jsonrpc_endpoint(request)
+    return await mcp_jsonrpc_endpoint(request, client_key=client_key)
 
 
 
@@ -1038,7 +1061,7 @@ async def reset_session(request: Request):
 
         
 
-    phone = str(body.get("phone") or request.query_params.get("phone") or "").strip()
+    phone = str((body.get("phone") if isinstance(body, dict) else None) or request.query_params.get("phone") or "").strip()
 
     
 
@@ -1046,23 +1069,23 @@ async def reset_session(request: Request):
 
         return {"status": "error", "message": "Phone number is required to reset session."}
 
-        
-
-    from app.core.cache import cache_manager
-
-    new_epoch = cache_manager.increment_session_epoch(phone)
-
-    # Clear any residual simulation keys
-
-    cache_manager.delete(f"sim_guest:{phone}")
-
-    
+    tid = _resolve_body_tenant(request, body.get("tenant_id") if isinstance(body, dict) else None)
+    with tenant_manager.tenant_context(tid):
+        driver = tenant_manager.get_driver(tid)
+        brand_name = (
+            driver.get_setting("brand_name")
+            or driver.get_setting("program_name")
+            or driver.provider.get("name")
+            or "our Loyalty Club"
+        )
+        new_epoch = cache_manager.increment_session_epoch(phone)
+        cache_manager.delete(f"sim_guest:{phone}")
 
     reply = (
 
         "🔄 *Session Reset Successfully!*\n\n"
 
-        "Your chat memory has been cleared. Hello! Welcome to Oasis Loyalty Club. How can I assist you today?"
+        f"Your chat memory has been cleared. Hello! Welcome to {brand_name}. How can I assist you today?"
 
     )
 
@@ -1071,6 +1094,8 @@ async def reset_session(request: Request):
     return {
 
         "status": "success",
+
+        "tenant_id": tid,
 
         "phone": phone,
 
@@ -1082,6 +1107,33 @@ async def reset_session(request: Request):
 
     }
 
+
+
+def _generate_temp_password(length: int = 14) -> str:
+    """Generate a CSPRNG temporary registration password without hardcoded literals."""
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%"
+    required = [
+        secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ"),
+        secrets.choice("abcdefghjkmnpqrstuvwxyz"),
+        secrets.choice("23456789"),
+        secrets.choice("!@#$%"),
+    ]
+    rest = [secrets.choice(alphabet) for _ in range(max(4, length - len(required)))]
+    chars = required + rest
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def _normalize_caller_phone(raw_value: str, calling_code: str, *, require_min_len: int = 0) -> str:
+    """Normalize local phone input using the active tenant's calling_code."""
+    clean = str(raw_value).replace("-", "").replace(" ", "").replace("+", "").strip()
+    if not clean or not calling_code or not clean.isdigit():
+        return clean
+    if clean.startswith("0"):
+        return calling_code + clean[1:]
+    if not clean.startswith(calling_code) and len(clean) >= require_min_len:
+        return calling_code + clean
+    return clean
 
 
 @router.api_route("/api/mcp_runner", methods=["GET", "POST"])
@@ -1116,7 +1168,7 @@ async def mcp_runner(
 
             body = await request.json()
 
-            logger.info(f"===> Incoming mcp_runner POST body: {body}")
+            logger.info(f"===> Incoming mcp_runner POST body: {scrub_sensitive_data(body)}")
 
             tool_name = body.get("tool") or tool_name
 
@@ -1128,7 +1180,7 @@ async def mcp_runner(
 
             action = body.get("action") or action
 
-        except Exception as e:
+        except Exception:
 
             pass
 
@@ -1154,9 +1206,9 @@ async def mcp_runner(
 
 
 
-    gender = request.query_params.get("gender")
+    gender = (body.get("gender") if isinstance(body, dict) else None) or request.query_params.get("gender")
 
-    birthday = request.query_params.get("birthday")
+    birthday = (body.get("birthday") if isinstance(body, dict) else None) or request.query_params.get("birthday")
 
 
 
@@ -1200,157 +1252,149 @@ async def mcp_runner(
 
         arguments["action"] = action
 
-    if contact:
+    body_tenant = (body.get("tenant_id") if isinstance(body, dict) else None) or arguments.get("tenant_id")
+    resolved_tid = _resolve_body_tenant(request, body_tenant)
 
-        clean_contact = str(contact).replace("-", "").replace(" ", "").replace("+", "").strip()
+    with tenant_manager.tenant_context(resolved_tid):
+        driver = tenant_manager.get_driver(resolved_tid)
+        calling_code = str(driver.get_setting("calling_code", "60") or "60").strip().lstrip("+")
+        default_state_code = str(driver.get_setting("default_state_code", "MY-14") or "MY-14")
 
-        if clean_contact.startswith("0"):
+        if contact:
 
-            clean_contact = "60" + clean_contact[1:]
+            clean_contact = _normalize_caller_phone(contact, calling_code, require_min_len=0)
 
-        elif not clean_contact.startswith("60"):
+            temp_password = _generate_temp_password()
 
-            clean_contact = "60" + clean_contact
+            arguments["user_id"] = clean_contact
 
+            arguments["data"] = {
 
+                "fullname": name or "New Member",
 
-        arguments["user_id"] = clean_contact
+                "contact": clean_contact,
 
-        arguments["data"] = {
+                "gender": gender or "male",
 
-            "fullname": name or "New Member",
+                "birthday": birthday or "2000-01-01",
 
-            "contact": clean_contact,
+                "state_code": default_state_code,
 
-            "gender": gender or "male",
+                "password": temp_password,
 
-            "birthday": birthday or "2000-01-01",
+                "password_confirm": temp_password,
 
-            "state_code": "MY-14",
+                # Anti-Activation Flags: Prevent Oasis from auto-generating physical cards!
 
-            "password": "Password123!",
+                "card_status": "inactive",
 
-            "password_confirm": "Password123!",
+                "issue_card": 0,
 
-            # Anti-Activation Flags: Prevent Oasis from auto-generating physical cards!
+                "has_card": 0,
 
-            "card_status": "inactive",
+                "card": 0,
 
-            "issue_card": 0,
+                "card_number": ""
 
-            "has_card": 0,
+            }
 
-            "card": 0,
+            if not action and (name or "register" in str(tool_name).lower()):
 
-            "card_number": ""
+                arguments["action"] = "register"
 
-        }
 
-        if not action and (name or "register" in str(tool_name).lower()):
 
-            arguments["action"] = "register"
+        # If user_id is still missing in arguments, check root body parameters
 
+        if "user_id" not in arguments:
 
+            if isinstance(body, dict) and body.get("user_id"):
 
-    # If user_id is still missing in arguments, check root body parameters
+                arguments["user_id"] = body.get("user_id")
 
-    if "user_id" not in arguments:
 
-        if isinstance(body, dict) and body.get("user_id"):
 
-            arguments["user_id"] = body.get("user_id")
+        # Clean leading '=' or spaces if n8n sends raw expression prefix
+        tool_name = str(tool_name or "").lstrip("=").strip()
 
+        # Smart default: If tool is missing or empty, infer from arguments!
+        if not tool_name:
+            if isinstance(arguments, dict) and arguments.get("action") == "register":
+                tool_name = "manage_member_account"
+            else:
+                tool_name = "get_member_profile"
 
 
-    # Clean leading '=' or spaces if n8n sends raw expression prefix
-    tool_name = str(tool_name or "").lstrip("=").strip()
 
-    # Smart default: If tool is missing or empty, infer from arguments!
-    if not tool_name:
-        if isinstance(arguments, dict) and arguments.get("action") == "register":
-            tool_name = "manage_member_account"
-        else:
-            tool_name = "get_member_profile"
+        # Zero-Trust Authorization:
+        # Authenticated transport identity strictly overrides LLM hallucinated user_id!
 
+        verified_caller = (
 
+            request.headers.get("x-verified-phone")
 
-    # Zero-Trust Authorization:
+            or request.headers.get("x-user-id")
 
-    # Authenticated transport identity (header or top-level request parameter) strictly overrides LLM hallucinated user_id!
+            or request.query_params.get("contact")
 
-    verified_caller = (
+            or request.query_params.get("user_id")
 
-        request.headers.get("x-verified-phone")
+            or (body.get("user_id") if isinstance(body, dict) else None)
 
-        or request.headers.get("x-user-id")
+            or (body.get("contact") if isinstance(body, dict) else None)
 
-        or request.query_params.get("contact")
+        )
 
-        or request.query_params.get("user_id")
+        if verified_caller:
 
-        or (body.get("user_id") if isinstance(body, dict) else None)
+            clean_verified = _normalize_caller_phone(verified_caller, calling_code, require_min_len=9)
 
-        or (body.get("contact") if isinstance(body, dict) else None)
+            # Force immutable caller binding for all sensitive user operations
 
-    )
+            arguments["user_id"] = clean_verified
 
-    if verified_caller:
+            if "data" in arguments and isinstance(arguments["data"], dict):
 
-        clean_verified = str(verified_caller).replace("-", "").replace(" ", "").replace("+", "").strip()
+                arguments["data"]["contact"] = clean_verified
 
-        if clean_verified.startswith("0"):
 
-            clean_verified = "60" + clean_verified[1:]
 
-        elif not clean_verified.startswith("60") and len(clean_verified) >= 9:
+        logger.info(
+            f"mcp_runner invoking tool='{tool_name}' tenant='{resolved_tid}' "
+            f"with verified caller='{arguments.get('user_id')}' and args={scrub_sensitive_data(arguments)}"
+        )
 
-            clean_verified = "60" + clean_verified
 
 
+        try:
 
-        # Force immutable caller binding for all sensitive user operations
+            if ACTIVE_TOOL_MODE == "consolidated":
 
-        arguments["user_id"] = clean_verified
+                res = await execute_consolidated_tool(tool_name, arguments)
 
-        if "data" in arguments and isinstance(arguments["data"], dict):
+                if res.get("status") == "error" and "Unknown tool" in res.get("message", ""):
 
-            arguments["data"]["contact"] = clean_verified
+                    res = await execute_tool(tool_name, arguments)
 
+                return res
 
+            else:
 
-    logger.info(f"mcp_runner invoking tool='{tool_name}' with verified caller='{arguments.get('user_id')}' and args={arguments}")
+                return await execute_tool(tool_name, arguments)
 
+        except Exception as e:
 
+            logger.error(f"Error executing tool {tool_name}: {e}", exc_info=True)
 
-    try:
+            return {
 
-        if ACTIVE_TOOL_MODE == "consolidated":
+                "status": "error",
 
-            res = await execute_consolidated_tool(tool_name, arguments)
+                "tool": tool_name,
 
-            if res.get("status") == "error" and "Unknown tool" in res.get("message", ""):
+                "message": str(e),
 
-                res = await execute_tool(tool_name, arguments)
+                "hint": "Check that all required arguments (e.g. user_id) were provided in args."
 
-            return res
-
-        else:
-
-            return await execute_tool(tool_name, arguments)
-
-    except Exception as e:
-
-        logger.error(f"Error executing tool {tool_name}: {e}", exc_info=True)
-
-        return {
-
-            "status": "error",
-
-            "tool": tool_name,
-
-            "message": str(e),
-
-            "hint": "Check that all required arguments (e.g. user_id) were provided in args."
-
-        }
+            }
 

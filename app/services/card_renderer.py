@@ -13,6 +13,7 @@ from functools import lru_cache
 from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+@lru_cache(maxsize=32)
 def get_font(size: int, bold: bool = False):
     font_names = ["arialbd.ttf" if bold else "arial.ttf", "segoeuib.ttf" if bold else "segoeui.ttf"]
     for name in font_names:
@@ -23,6 +24,27 @@ def get_font(size: int, bold: bool = False):
             except Exception:
                 pass
     return ImageFont.load_default()
+
+
+@lru_cache(maxsize=16)
+def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.Image]:
+    if not resolved_logo or not os.path.exists(resolved_logo):
+        return None
+    try:
+        logo = Image.open(resolved_logo).convert("RGBA")
+        logo = logo.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
+
+        emblem_diam = l_diam + 8
+        emblem = Image.new("RGBA", (emblem_diam, emblem_diam), (0, 0, 0, 0))
+        e_draw = ImageDraw.Draw(emblem)
+        e_draw.ellipse([0, 0, emblem_diam - 1, emblem_diam - 1], fill=(255, 255, 255))
+
+        mask = Image.new("L", (l_diam, l_diam), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, l_diam, l_diam], fill=255)
+        emblem.paste(logo, (4, 4), mask)
+        return emblem
+    except Exception:
+        return None
 
 @lru_cache(maxsize=32)
 def get_bebas_font(size: int):
@@ -310,7 +332,8 @@ def render_member_qr_badge(
     points: int = 0,
     cash_rebate: str = "RM 0.00",
     vouchers_count: int = 0,
-    logo_path: Optional[str] = None
+    logo_path: Optional[str] = None,
+    currency: str = "RM",
 ) -> io.BytesIO:
     """
     Renders the modern, minimalist Counter Pass powered 100% by Bebas Neue typography:
@@ -323,7 +346,7 @@ def render_member_qr_badge(
 
     W, H = 720, 960
     bg_color = (241, 244, 248)
-    img = Image.new("RGBA", (W, H), bg_color)
+    img = Image.new("RGB", (W, H), bg_color)
     draw = ImageDraw.Draw(img)
 
     font_brand = get_bebas_font(20)
@@ -395,29 +418,24 @@ def render_member_qr_badge(
         draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(241, 245, 249))
         draw.text((start_x + badge_pad_x, pill_y + badge_pad_y + 1), id_text, fill=(100, 116, 139), font=font_id)
 
-    # 2. White QR Card Container (Shadow + Rounded Surface)
+    # 2. White QR Card Container (Pre-blended Shadow + Rounded Surface avoids full-canvas alpha_composite)
     card_w, card_h = 520, 520
     card_x = (W - card_w) // 2
     card_y = 195
 
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    s_draw = ImageDraw.Draw(shadow)
-    s_draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=48, fill=(100, 116, 139, 45))
-    img = Image.alpha_composite(img, shadow)
-    draw = ImageDraw.Draw(img)
-
+    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=48, fill=(216, 221, 229))
     draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=48, fill=(255, 255, 255), outline=(255, 255, 255), width=1)
 
     # 3. QR Code with Level H error correction (30% redundancy)
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
-        box_size=10,
+        box_size=1,
         border=2,
     )
     qr.add_data(qr_data or "https://qrc.tf")
     qr.make(fit=True)
-    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGBA")
+    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
     qr_size = 456
     qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
@@ -425,41 +443,32 @@ def render_member_qr_badge(
     qr_y = card_y + (card_h - qr_size) // 2
     img.paste(qr_matrix, (qr_x, qr_y))
 
-    # Center Brand Emblem (Company Logo)
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    resolved_logo = logo_path or os.path.join(base_dir, "templates", "company_logo.png")
-    if os.path.exists(resolved_logo):
-        try:
-            logo = Image.open(resolved_logo).convert("RGBA")
-            l_diam = 86
-            logo = logo.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
+    # Center Brand Emblem (Cached Company Logo; explicit "" disables default logo for non-default brands)
+    if logo_path is None:
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        resolved_logo = os.path.join(base_dir, "templates", "company_logo.png")
+    else:
+        resolved_logo = logo_path
 
-            emblem_diam = l_diam + 8
-            emblem = Image.new("RGBA", (emblem_diam, emblem_diam), (0, 0, 0, 0))
-            e_draw = ImageDraw.Draw(emblem)
-            e_draw.ellipse([0, 0, emblem_diam - 1, emblem_diam - 1], fill=(255, 255, 255))
-
-            mask = Image.new("L", (l_diam, l_diam), 0)
-            ImageDraw.Draw(mask).ellipse([0, 0, l_diam, l_diam], fill=255)
-            emblem.paste(logo, (4, 4), mask)
-
-            emb_x = card_x + (card_w - emblem_diam) // 2
-            emb_y = card_y + (card_h - emblem_diam) // 2
-            img.paste(emblem, (emb_x, emb_y), emblem)
-        except Exception:
-            pass
+    emblem = _get_cached_emblem(resolved_logo, l_diam=86) if resolved_logo else None
+    if emblem is not None:
+        emblem_diam = emblem.width
+        emb_x = card_x + (card_w - emblem_diam) // 2
+        emb_y = card_y + (card_h - emblem_diam) // 2
+        img.paste(emblem, (emb_x, emb_y), emblem)
 
     # 4. Bottom Cashier Metrics Shelf (Wallet, Points, Vouchers)
     shelf_w, shelf_h = 520, 105
     shelf_x = (W - shelf_w) // 2
     shelf_y = 750
 
-    draw.rounded_rectangle([shelf_x, shelf_y, shelf_x + shelf_w, shelf_y + shelf_h], radius=26, fill=(255, 255, 255, 225), outline=(255, 255, 255), width=1)
+    draw.rounded_rectangle([shelf_x, shelf_y, shelf_x + shelf_w, shelf_y + shelf_h], radius=26, fill=(253, 254, 254), outline=(255, 255, 255), width=1)
     col_w = shelf_w // 3
 
     # Col 1: Wallet Balance
     col1_cx = shelf_x + col_w // 2
-    w_val = f"RM {wallet_balance:.2f}"
+    curr_clean = (currency or "RM").strip()
+    w_val = f"{curr_clean} {wallet_balance:.2f}"
     try:
         w_box = font_stat_val.getbbox(w_val)
         w_w = w_box[2] - w_box[0]
@@ -536,7 +545,7 @@ def render_member_qr_badge(
     draw.text((foot_start + dot_r * 2 + dot_gap, foot_y), footer_text, fill=(100, 116, 139), font=font_footer)
 
     output = io.BytesIO()
-    img.convert("RGB").save(output, format="PNG", quality=95)
+    img.save(output, format="PNG")
     output.seek(0)
     return output
 
