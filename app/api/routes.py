@@ -20,7 +20,7 @@ import httpx
 
 import logging
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
 
 from fastapi import APIRouter, Request, HTTPException, Depends, Response
 from fastapi.responses import StreamingResponse, RedirectResponse
@@ -48,6 +48,25 @@ logger = logging.getLogger("mcp_server")
 router = APIRouter()
 
 _MEDIA_IMAGE_CACHE: Dict[str, Any] = {}
+_QR_IMAGE_CACHE: Dict[str, Tuple[float, bytes, str]] = {}
+_QR_CACHE_MAX_AGE_SECONDS = 3600
+
+
+def _qr_cache_key(user_id: str, version: Optional[str]) -> str:
+    """Return a stable cache key without resolving phone/referral identifiers."""
+    return f"qr:{str(user_id).strip()}:{version or ''}"
+
+
+def _png_response(image: bytes, *, max_age: int) -> Response:
+    """Return scraper-friendly PNG headers for both GET and HEAD requests."""
+    return Response(
+        content=image,
+        media_type="image/png",
+        headers={
+            "Cache-Control": f"public, max-age={max_age}",
+            "Content-Length": str(len(image)),
+        },
+    )
 
 def invalidate_user_media_cache(user_id: str):
     """Purge rendered media cache for a user when their profile or stamps update."""
@@ -55,6 +74,9 @@ def invalidate_user_media_cache(user_id: str):
     keys_to_del = [k for k in _MEDIA_IMAGE_CACHE.keys() if f":{uid}:" in k or k.endswith(f":{uid}") or f":{uid}" in k]
     for k in keys_to_del:
         _MEDIA_IMAGE_CACHE.pop(k, None)
+    for key, (_, _, cached_user_id) in list(_QR_IMAGE_CACHE.items()):
+        if cached_user_id == uid:
+            _QR_IMAGE_CACHE.pop(key, None)
 
 
 
@@ -317,14 +339,22 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
         user_id = parts[0]
         version = parts[1]
 
+    # Check the requested identifier before CRM resolution. Phone numbers and referral
+    # codes otherwise make every cache hit wait for a CRM search request.
+    requested_cache_key = _qr_cache_key(user_id, version)
+    cached = _QR_IMAGE_CACHE.get(requested_cache_key)
+    if cached and (time.time() - cached[0] < _QR_CACHE_MAX_AGE_SECONDS):
+        return _png_response(cached[1], max_age=_QR_CACHE_MAX_AGE_SECONDS)
+
     driver = tenant_manager.get_driver()
 
     actual_uid = await resolve_user_id(user_id) or user_id
-
-    cache_key = f"qr:{actual_uid}:{version or ''}"
-    cached = _MEDIA_IMAGE_CACHE.get(cache_key)
-    if cached and (time.time() - cached[0] < 120):
-        return Response(content=cached[1], media_type=cached[2], headers={"Cache-Control": "public, max-age=30"})
+    canonical_cache_key = _qr_cache_key(actual_uid, version)
+    if canonical_cache_key != requested_cache_key:
+        cached = _QR_IMAGE_CACHE.get(canonical_cache_key)
+        if cached and (time.time() - cached[0] < _QR_CACHE_MAX_AGE_SECONDS):
+            _QR_IMAGE_CACHE[requested_cache_key] = cached
+            return _png_response(cached[1], max_age=_QR_CACHE_MAX_AGE_SECONDS)
 
 
 
@@ -421,8 +451,10 @@ async def get_visual_member_qr_badge(user_id: str, version: Optional[str] = None
 
 
     raw_bytes = img_buffer.getvalue()
-    _MEDIA_IMAGE_CACHE[cache_key] = (time.time(), raw_bytes, "image/png")
-    return Response(content=raw_bytes, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
+    cache_entry = (time.time(), raw_bytes, str(actual_uid))
+    _QR_IMAGE_CACHE[canonical_cache_key] = cache_entry
+    _QR_IMAGE_CACHE[requested_cache_key] = cache_entry
+    return _png_response(raw_bytes, max_age=_QR_CACHE_MAX_AGE_SECONDS)
 
 
 

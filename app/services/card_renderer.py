@@ -9,6 +9,7 @@ Universal Loyalty Visual Card Renderer
 import io
 import math
 import os
+from functools import lru_cache
 from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -23,6 +24,7 @@ def get_font(size: int, bold: bool = False):
                 pass
     return ImageFont.load_default()
 
+@lru_cache(maxsize=32)
 def get_bebas_font(size: int):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     f_bebas = os.path.join(base_dir, "templates", "fonts", "BebasNeue-Regular.ttf")
