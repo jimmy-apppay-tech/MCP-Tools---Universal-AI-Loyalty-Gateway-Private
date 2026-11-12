@@ -134,18 +134,23 @@ def render_stamp_card(
     bg_noir = (24, 24, 27, 255)
     card_surface = Image.new("RGBA", (W, H), bg_noir)
 
-    # 1. Right side photo with smooth gradient fade
+    # 1. Right side photo with smooth gradient fade (4:3 dedicated aspect window)
     if stamp_img_data:
         try:
             p_img = Image.open(io.BytesIO(stamp_img_data)).convert("RGBA")
-            photo_w = int(W * 0.58)
+            # Dedicated 4:3 window: width = H * (4/3) = 800px at 2x
+            photo_w = int(H * (4.0 / 3.0))
             orig_w, orig_h = p_img.size
             scale = max(photo_w / orig_w, H / orig_h)
             nw, nh = int(orig_w * scale), int(orig_h * scale)
             p_resized = p_img.resize((nw, nh), Image.Resampling.LANCZOS)
-            p_cropped = p_resized.crop((0, 0, photo_w, H))
+            cx = (nw - photo_w) // 2
+            cy = (nh - H) // 2
+            p_cropped = p_resized.crop((cx, cy, cx + photo_w, cy + H))
 
-            fade_mask = make_horizontal_gradient_mask(photo_w, H, int(photo_w * 0.05), int(photo_w * 0.60))
+            # Fade only the outer left 22% of the 4:3 window into the charcoal
+            fade_len = int(photo_w * 0.22)
+            fade_mask = make_horizontal_gradient_mask(photo_w, H, 0, fade_len)
             card_surface.paste(p_cropped, (W - photo_w, 0), fade_mask)
         except Exception:
             pass
@@ -267,18 +272,23 @@ def render_voucher_ticket_card(
     bg_noir = (24, 24, 27, 255)
     card_surface = Image.new("RGBA", (W, H), bg_noir)
 
-    # 1. Right side photo with smooth gradient fade
+    # 1. Right side photo with smooth gradient fade (4:3 dedicated aspect window)
     if voucher_img_data:
         try:
             v_img = Image.open(io.BytesIO(voucher_img_data)).convert("RGBA")
-            photo_w = int(W * 0.58)
+            # Dedicated 4:3 window: width = H * (4/3) = 800px at 2x
+            photo_w = int(H * (4.0 / 3.0))
             orig_w, orig_h = v_img.size
             scale = max(photo_w / orig_w, H / orig_h)
             nw, nh = int(orig_w * scale), int(orig_h * scale)
             v_resized = v_img.resize((nw, nh), Image.Resampling.LANCZOS)
-            v_cropped = v_resized.crop((0, 0, photo_w, H))
+            cx = (nw - photo_w) // 2
+            cy = (nh - H) // 2
+            v_cropped = v_resized.crop((cx, cy, cx + photo_w, cy + H))
 
-            fade_mask = make_horizontal_gradient_mask(photo_w, H, int(photo_w * 0.05), int(photo_w * 0.60))
+            # Fade only the outer left 22% of the 4:3 window into the charcoal
+            fade_len = int(photo_w * 0.22)
+            fade_mask = make_horizontal_gradient_mask(photo_w, H, 0, fade_len)
             card_surface.paste(v_cropped, (W - photo_w, 0), fade_mask)
         except Exception:
             pass
