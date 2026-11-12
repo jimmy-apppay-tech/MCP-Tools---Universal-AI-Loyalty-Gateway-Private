@@ -82,6 +82,22 @@ def draw_thick_tick(draw_ctx: ImageDraw.ImageDraw, cx: float, cy: float, r: floa
         draw_ctx.ellipse([p[0] - cap_r, p[1] - cap_r, p[0] + cap_r, p[1] + cap_r], fill=color)
 
 
+def make_horizontal_gradient_mask(w: int, h: int, fade_start: int, fade_end: int) -> Image.Image:
+    """Creates a smoothstep horizontal alpha fade mask (0 transparent to 255 opaque)."""
+    mask = Image.new("L", (w, h), 0)
+    for x in range(w):
+        if x <= fade_start:
+            alpha = 0
+        elif x >= fade_end:
+            alpha = 255
+        else:
+            t = (x - fade_start) / (fade_end - fade_start)
+            alpha = int(255 * (t * t * (3 - 2 * t)))
+        for y in range(h):
+            mask.putpixel((x, y), alpha)
+    return mask
+
+
 # ==============================================================================
 # 1. Ultra-Compact Progress Ring Stamp Card (1000px x 300px, 3.33:1 Ratio)
 # ==============================================================================
@@ -101,13 +117,13 @@ def render_stamp_card(
     target_h: int = 300,
 ) -> io.BytesIO:
     """
-    Ultra-compact, horizontal Hero Progress Ring Stamp Card (1000px x 300px, 3.33:1 ratio):
+    Ultra-compact, horizontal Charcoal Noir Solid-to-Fade Stamp Card (1000px x 300px, 3.33:1 ratio):
     - 100% Bebas Neue Typography
-    - Modern minimalist Off-White Grey (#F8FAFC) palette
-    - Photo at Left Side (extracted from CRM)
+    - Modern Luxury Charcoal Noir palette (#18181B)
+    - Solid-to-Fade Gradient: solid charcoal on left dissolves into CRM reward photo on right
     - Pure CRM data only: Brand Name, Reward Title, Member Name & Member ID
     - NO hardcoded text ("LOYALTY CARD", instructions, or synthetic labels)
-    - Mathematically centered ring progress numbers (e.g. 3/10 or 150/200)
+    - Mathematically centered ring progress numbers (e.g. 3/10 or 150/200) on the left
     - "STAMPS" label placed outside below the ring
     """
     S = 2
@@ -115,131 +131,105 @@ def render_stamp_card(
     W = target_w * S
     H = target_h * S
 
-    canvas_bg = (226, 232, 240)
-    img = Image.new("RGBA", (W, H), canvas_bg)
-    draw = ImageDraw.Draw(img)
+    bg_noir = (24, 24, 27, 255)
+    card_surface = Image.new("RGBA", (W, H), bg_noir)
 
-    pad_x = 24 * S
-    pad_y = 16 * S
-    c_x1, c_y1 = pad_x, pad_y
-    c_x2, c_y2 = W - pad_x, H - pad_y
-    card_r = 18 * S
-
-    # Drop shadow
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    s_draw = ImageDraw.Draw(shadow)
-    s_draw.rounded_rectangle([c_x1 + 4 * S, c_y1 + 5 * S, c_x2 + 4 * S, c_y2 + 5 * S], radius=card_r, fill=(15, 23, 42, 35))
-    img = Image.alpha_composite(img, shadow)
-    draw = ImageDraw.Draw(img)
-
-    card_w = c_x2 - c_x1
-    card_h = c_y2 - c_y1
-
-    # Base card rounded surface
-    card_bg = (248, 250, 252)
-    draw.rounded_rectangle([c_x1, c_y1, c_x2, c_y2], radius=card_r, fill=card_bg)
-
-    # ---------------- LEFT SECTION: PHOTO FROM CRM ----------------
-    mid_start_x = c_x1 + 32 * S
+    # 1. Right side photo with smooth gradient fade
     if stamp_img_data:
-        left_w = int(card_w * 0.35)
-        photo_box_x1 = c_x1 + 14 * S
-        photo_box_y1 = c_y1 + 14 * S
-        photo_box_w = left_w - 14 * S
-        photo_box_h = card_h - 28 * S
-
         try:
             p_img = Image.open(io.BytesIO(stamp_img_data)).convert("RGBA")
+            photo_w = int(W * 0.58)
             orig_w, orig_h = p_img.size
-            scale = max(photo_box_w / orig_w, photo_box_h / orig_h)
+            scale = max(photo_w / orig_w, H / orig_h)
             nw, nh = int(orig_w * scale), int(orig_h * scale)
             p_resized = p_img.resize((nw, nh), Image.Resampling.LANCZOS)
+            p_cropped = p_resized.crop((0, 0, photo_w, H))
 
-            cx_mid = (nw - photo_box_w) // 2
-            cy_mid = (nh - photo_box_h) // 2
-            p_cropped = p_resized.crop((cx_mid, cy_mid, cx_mid + photo_box_w, cy_mid + photo_box_h))
-
-            mask = Image.new("L", (photo_box_w, photo_box_h), 0)
-            m_draw = ImageDraw.Draw(mask)
-            m_draw.rounded_rectangle([0, 0, photo_box_w, photo_box_h], radius=14 * S, fill=255)
-
-            img.paste(p_cropped, (photo_box_x1, photo_box_y1), mask)
-            draw.rounded_rectangle([photo_box_x1, photo_box_y1, photo_box_x1 + photo_box_w, photo_box_y1 + photo_box_h], radius=14 * S, outline=(226, 232, 240), width=1 * S)
-            mid_start_x = photo_box_x1 + photo_box_w + 34 * S
+            fade_mask = make_horizontal_gradient_mask(photo_w, H, int(photo_w * 0.05), int(photo_w * 0.60))
+            card_surface.paste(p_cropped, (W - photo_w, 0), fade_mask)
         except Exception:
             pass
 
-    # Fonts
-    font_brand = get_bebas_font(26 * S)
-    font_title = get_bebas_font(50 * S)
-    font_sub = get_bebas_font(24 * S)
-    font_member = get_bebas_font(22 * S)
-    font_ring_outside_lbl = get_bebas_font(18 * S)
+    # 2. Rounded corner card clip
+    corner_mask = Image.new("L", (W, H), 0)
+    cm_draw = ImageDraw.Draw(corner_mask)
+    cm_draw.rounded_rectangle([0, 0, W, H], radius=24 * S, fill=255)
 
-    # ---------------- MIDDLE SECTION: PURE CRM FIELDS ONLY ----------------
-    curr_y = c_y1 + 38 * S
+    final_card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    final_card.paste(card_surface, (0, 0), corner_mask)
+    draw = ImageDraw.Draw(final_card)
 
-    # 1. Brand name (from CRM)
-    brand_clean = (brand_name or "").strip().upper()
-    if brand_clean:
-        draw.text((mid_start_x, curr_y), brand_clean, fill=(100, 116, 139), font=font_brand)
-        curr_y += 38 * S
+    # Subtle sleek card outline
+    draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=24 * S, outline=(255, 255, 255, 30), width=2 * S)
 
-    # 2. Reward Title (from CRM)
-    title_clean = (reward_text or "").strip().upper()
-    if title_clean:
-        draw.text((mid_start_x, curr_y), title_clean, fill=(15, 23, 42), font=font_title)
-        curr_y += 56 * S
-
-    # 3. Reward Subtitle (from CRM - only if distinct from title)
-    sub_clean = (reward_subtitle or "").strip().upper()
-    if sub_clean and sub_clean != title_clean:
-        draw.text((mid_start_x, curr_y), sub_clean, fill=(100, 116, 139), font=font_sub)
-
-    # 4. Member name & Member ID (from CRM) at the bottom
-    member_clean = (member_name or "").strip().upper()
-    id_clean = f" #{member_id}" if member_id else ""
-    member_line = f"{member_clean}{id_clean}".strip()
-    if member_line:
-        draw.text((mid_start_x, c_y2 - 38 * S), member_line, fill=(71, 85, 105), font=font_member)
-
-    # ---------------- RIGHT SECTION: RING PROGRESS BAR ----------------
+    # 3. Left Section: Circular Progress Ring
     current = max(0, current_stamps)
     target = max(1, target_stamps)
     progress = min(1.0, current / target)
 
-    ring_cx = c_x2 - 110 * S
-    ring_cy = c_y1 + (card_h // 2) - 10 * S
-    ring_r = 75 * S
+    ring_cx = 95 * S
+    ring_cy = H // 2 - 10 * S
+    ring_r = 65 * S
     ring_thickness = 13 * S
-
     track_bbox = [ring_cx - ring_r, ring_cy - ring_r, ring_cx + ring_r, ring_cy + ring_r]
-    draw.arc(track_bbox, start=0, end=360, fill=(226, 232, 240), width=ring_thickness)
-    start_angle = -90
+
+    # Track circle
+    draw.ellipse(track_bbox, outline=(255, 255, 255, 40), width=ring_thickness)
+    # Active progress arc
     sweep_angle = int(360 * progress)
     if sweep_angle > 0:
-        draw.arc(track_bbox, start=start_angle, end=start_angle + sweep_angle, fill=(24, 24, 27), width=ring_thickness)
+        draw.arc(track_bbox, start=-90, end=-90 + sweep_angle, fill=(255, 255, 255), width=ring_thickness)
 
     # Centered numbers inside the ring
     count_str = f"{current}/{target}"
-    ideal_size = 56 * S
+    ideal_size = 48 * S
     if len(count_str) >= 7:
-        ideal_size = 38 * S
+        ideal_size = 34 * S
     elif len(count_str) >= 5:
-        ideal_size = 46 * S
+        ideal_size = 40 * S
 
     font_count = get_bebas_font(ideal_size)
     bbox = font_count.getbbox(count_str)
     render_x = ring_cx - (bbox[0] + bbox[2]) / 2
     render_y = ring_cy - (bbox[1] + bbox[3]) / 2
-    draw.text((render_x, render_y), count_str, fill=(15, 23, 42), font=font_count)
+    draw.text((render_x, render_y), count_str, fill=(255, 255, 255), font=font_count)
 
     # 'STAMPS' label outside below the ring
+    font_ring_lbl = get_bebas_font(20 * S)
     lbl_str = "STAMPS"
-    l_box = font_ring_outside_lbl.getbbox(lbl_str)
-    draw.text((ring_cx - (l_box[0] + l_box[2]) / 2, ring_cy + ring_r + 8 * S), lbl_str, fill=(100, 116, 139), font=font_ring_outside_lbl)
+    l_box = font_ring_lbl.getbbox(lbl_str)
+    draw.text((ring_cx - (l_box[0] + l_box[2]) / 2, ring_cy + ring_r + 8 * S), lbl_str, fill=(203, 213, 225), font=font_ring_lbl)
 
-    final = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    # 4. Middle Section: Pure CRM text
+    mid_x = ring_cx + ring_r + 35 * S
+    font_brand = get_bebas_font(32 * S)
+    font_title = get_bebas_font(56 * S)
+    font_sub = get_bebas_font(24 * S)
+    font_member = get_bebas_font(28 * S)
+
+    curr_y = 42 * S
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        draw.text((mid_x, curr_y), brand_clean, fill=(203, 213, 225), font=font_brand)
+        curr_y += 38 * S
+
+    title_clean = (reward_text or "").strip().upper()
+    if title_clean:
+        draw.text((mid_x, curr_y), title_clean, fill=(255, 255, 255), font=font_title)
+        curr_y += 58 * S
+
+    sub_clean = (reward_subtitle or "").strip().upper()
+    if sub_clean and sub_clean != title_clean:
+        draw.text((mid_x, curr_y), sub_clean, fill=(203, 213, 225), font=font_sub)
+
+    # Member name & ID at bottom
+    member_clean = (member_name or "").strip().upper()
+    id_clean = f" #{member_id}" if member_id else ""
+    member_line = f"{member_clean}{id_clean}".strip()
+    if member_line:
+        draw.text((mid_x, H - 68 * S), member_line, fill=(203, 213, 225), font=font_member)
+
+    final = final_card.resize((target_w, target_h), Image.Resampling.LANCZOS)
     output = io.BytesIO()
     final.convert("RGB").save(output, format="PNG", quality=95)
     output.seek(0)
@@ -247,7 +237,7 @@ def render_stamp_card(
 
 
 # ==============================================================================
-# 2. Ultra-Compact Voucher Ticket Stub (1000px x 300px, 3.33:1 Ratio)
+# 2. Ultra-Compact Voucher Card (1000px x 300px, 3.33:1 Ratio)
 # ==============================================================================
 def render_voucher_ticket_card(
     brand_name: str = "OASIS",
@@ -259,162 +249,91 @@ def render_voucher_ticket_card(
     expires_at: str = "LIMITED TIME",
     target_h: int = 300,
     voucher_img_data: Optional[bytes] = None,
-    has_qr_code: bool = True
+    has_qr_code: bool = False
 ) -> io.BytesIO:
     """
-    Ultra-sleek, short Voucher Ticket Stub (1000px x 300px, 3.33:1 aspect ratio).
-    - Left 28%: Charcoal black with "OFFICIAL VOUCHER", Brand & Member ID
-    - Middle: Dynamic Voucher Value, Title, Code Pill, and Expiry
-    - If voucher_img_data is available from CRM, display the image in an elegant thumbnail card!
-    - Right: Only shows QR code if voucher_code exists in CRM
+    Ultra-sleek Charcoal Noir Solid-to-Fade Voucher Card (1000px x 300px, 3.33:1 aspect ratio).
     - 100% Bebas Neue Typography
+    - Modern Luxury Charcoal Noir palette (#18181B)
+    - Solid-to-Fade Gradient: solid charcoal on left dissolves into CRM voucher photo on right
+    - Pure CRM data only: Brand Name, Voucher Value, Voucher Title, Member Name & Expiry
+    - NO QR code (strictly follows CRM which has no QR code)
     """
     S = 2
     target_w = 1000
     W = target_w * S
     H = target_h * S
 
-    canvas_bg = (226, 232, 240)
-    img = Image.new("RGBA", (W, H), canvas_bg)
-    draw = ImageDraw.Draw(img)
+    bg_noir = (24, 24, 27, 255)
+    card_surface = Image.new("RGBA", (W, H), bg_noir)
 
-    pad_x = 24 * S
-    pad_y = 16 * S
-    c_x1, c_y1 = pad_x, pad_y
-    c_x2, c_y2 = W - pad_x, H - pad_y
-    card_r = 18 * S
-
-    # Drop shadow
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    s_draw = ImageDraw.Draw(shadow)
-    s_draw.rounded_rectangle([c_x1 + 4 * S, c_y1 + 5 * S, c_x2 + 4 * S, c_y2 + 5 * S], radius=card_r, fill=(15, 23, 42, 35))
-    img = Image.alpha_composite(img, shadow)
-    draw = ImageDraw.Draw(img)
-
-    card_w = c_x2 - c_x1
-    card_h = c_y2 - c_y1
-    left_w = int(card_w * 0.28)
-    split_x = c_x1 + left_w
-
-    left_color = (24, 24, 27)
-    right_color = (248, 250, 252)
-
-    # Base card
-    draw.rounded_rectangle([c_x1, c_y1, c_x2, c_y2], radius=card_r, fill=right_color)
-
-    # Left dark section
-    left_mask = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    l_draw = ImageDraw.Draw(left_mask)
-    l_draw.rounded_rectangle([c_x1, c_y1, split_x, c_y2], radius=card_r, fill=left_color)
-    l_draw.rectangle([split_x - card_r, c_y1, split_x, c_y2], fill=left_color)
-    img = Image.alpha_composite(img, left_mask)
-    draw = ImageDraw.Draw(img)
-
-    # Ticket perforation notches at split line
-    notch_r = 15 * S
-    draw.ellipse([split_x - notch_r, c_y1 - notch_r, split_x + notch_r, c_y1 + notch_r], fill=canvas_bg)
-    draw.ellipse([split_x - notch_r, c_y2 - notch_r, split_x + notch_r, c_y2 + notch_r], fill=canvas_bg)
-
-    # Dashed tear line
-    dash_len = 6 * S
-    gap_len = 5 * S
-    curr_y = c_y1 + notch_r + 4 * S
-    y_end = c_y2 - notch_r - 4 * S
-    while curr_y < y_end:
-        draw.line([(split_x, curr_y), (split_x, min(curr_y + dash_len, y_end))], fill=(203, 213, 225), width=2 * S)
-        curr_y += dash_len + gap_len
-
-    # Fonts
-    font_head = get_bebas_font(40 * S)
-    font_brand = get_bebas_font(22 * S)
-    font_member = get_bebas_font(17 * S)
-
-    font_val = get_bebas_font(48 * S)
-    font_title = get_bebas_font(24 * S)
-    font_code = get_bebas_font(26 * S)
-    font_meta = get_bebas_font(16 * S)
-
-    # LEFT SECTION
-    left_pad = c_x1 + 26 * S
-    draw.text((left_pad, c_y1 + 45 * S), "OFFICIAL\nVOUCHER", fill=(255, 255, 255), font=font_head, spacing=4 * S)
-
-    brand_clean = (brand_name or "").strip().upper()
-    if brand_clean:
-        draw.text((left_pad, c_y2 - 60 * S), brand_clean, fill=(148, 163, 184), font=font_brand)
-
-    member_clean = (member_name or "MEMBER").strip().upper()
-    id_clean = f" #{member_id}" if member_id else ""
-    draw.text((left_pad, c_y2 - 34 * S), f"{member_clean}{id_clean}", fill=(100, 116, 139), font=font_member)
-
-    # RIGHT SECTION
-    right_pad = split_x + 30 * S
-
-    # Optional QR code on the far right (strictly conditional if code exists)
-    if has_qr_code and voucher_code and voucher_code.upper() not in ["NONE", "NULL", "VOUCHER"]:
-        try:
-            qr = qrcode.QRCode(version=1, box_size=8, border=0)
-            qr.add_data(voucher_code)
-            qr.make(fit=True)
-            qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGBA")
-            qr_size = 78 * S
-            qr_resized = qr_img.resize((qr_size, qr_size), Image.Resampling.NEAREST)
-            qr_x = c_x2 - qr_size - 24 * S
-            qr_y = c_y1 + (card_h - qr_size) // 2
-
-            draw.rounded_rectangle([qr_x - 6 * S, qr_y - 6 * S, qr_x + qr_size + 6 * S, qr_y + qr_size + 6 * S], radius=8 * S, fill=(255, 255, 255), outline=(226, 232, 240), width=1 * S)
-            img.paste(qr_resized, (qr_x, qr_y), qr_resized)
-        except Exception:
-            pass
-
-    # Optional Voucher Image from CRM
+    # 1. Right side photo with smooth gradient fade
     if voucher_img_data:
         try:
             v_img = Image.open(io.BytesIO(voucher_img_data)).convert("RGBA")
-            box_h = card_h - 48 * S
-            box_w = int(box_h * 1.2)  # 4:3 aspect
-            box_x = right_pad
-            box_y = c_y1 + 24 * S
-
+            photo_w = int(W * 0.58)
             orig_w, orig_h = v_img.size
-            scale = max(box_w / orig_w, box_h / orig_h)
+            scale = max(photo_w / orig_w, H / orig_h)
             nw, nh = int(orig_w * scale), int(orig_h * scale)
             v_resized = v_img.resize((nw, nh), Image.Resampling.LANCZOS)
+            v_cropped = v_resized.crop((0, 0, photo_w, H))
 
-            cx_mid = (nw - box_w) // 2
-            cy_mid = (nh - box_h) // 2
-            v_cropped = v_resized.crop((cx_mid, cy_mid, cx_mid + box_w, cy_mid + box_h))
-
-            mask = Image.new("L", (box_w, box_h), 0)
-            m_draw = ImageDraw.Draw(mask)
-            m_draw.rounded_rectangle([0, 0, box_w, box_h], radius=10 * S, fill=255)
-
-            img.paste(v_cropped, (box_x, box_y), mask)
-            draw.rounded_rectangle([box_x, box_y, box_x + box_w, box_y + box_h], radius=10 * S, outline=(226, 232, 240), width=1 * S)
-
-            right_pad += box_w + 24 * S
+            fade_mask = make_horizontal_gradient_mask(photo_w, H, int(photo_w * 0.05), int(photo_w * 0.60))
+            card_surface.paste(v_cropped, (W - photo_w, 0), fade_mask)
         except Exception:
             pass
 
-    # Details
-    val_clean = (voucher_value or "REWARD").strip().upper()
-    title_clean = (voucher_title or "SPECIAL OFFER").strip().upper()
+    # 2. Rounded corner card clip
+    corner_mask = Image.new("L", (W, H), 0)
+    cm_draw = ImageDraw.Draw(corner_mask)
+    cm_draw.rounded_rectangle([0, 0, W, H], radius=24 * S, fill=255)
 
-    draw.text((right_pad, c_y1 + 30 * S), val_clean, fill=(15, 23, 42), font=font_val)
-    draw.text((right_pad, c_y1 + 78 * S), title_clean, fill=(71, 85, 105), font=font_title)
+    final_card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    final_card.paste(card_surface, (0, 0), corner_mask)
+    draw = ImageDraw.Draw(final_card)
 
-    # Voucher Code Pill
-    pill_top = c_y1 + 120 * S
-    code_text = (voucher_code or "ACTIVE").upper()
-    cb = font_code.getbbox(code_text)
-    cw = cb[2] - cb[0]
-    draw.rounded_rectangle([right_pad, pill_top, right_pad + cw + 28 * S, pill_top + 36 * S], radius=8 * S, fill=(241, 245, 249), outline=(203, 213, 225), width=1 * S)
-    draw.text((right_pad + 14 * S, pill_top + 3 * S), code_text, fill=(24, 24, 27), font=font_code)
+    # Subtle sleek card outline
+    draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=24 * S, outline=(255, 255, 255, 30), width=2 * S)
 
-    # Expiry & Instructions
-    draw.text((right_pad, c_y2 - 50 * S), f"⏰ EXPIRES: {expires_at.upper()}", fill=(100, 116, 139), font=font_meta)
-    draw.text((right_pad, c_y2 - 28 * S), "PRESENT AT CASHIER TO REDEEM", fill=(148, 163, 184), font=font_meta)
+    # 3. Left Section: Pure CRM Voucher Information
+    left_x = 48 * S
+    font_brand = get_bebas_font(30 * S)
+    font_val = get_bebas_font(72 * S)
+    font_title = get_bebas_font(36 * S)
+    font_code = get_bebas_font(28 * S)
+    font_member = get_bebas_font(26 * S)
 
-    final = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    # Brand Name
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        draw.text((left_x, 36 * S), brand_clean, fill=(203, 213, 225), font=font_brand)
+
+    # Voucher Value (e.g. RM 1.00)
+    val_clean = (voucher_value or "").strip().upper()
+    if val_clean:
+        draw.text((left_x, 72 * S), val_clean, fill=(255, 255, 255), font=font_val)
+
+    # Voucher Title (e.g. SAMPLE CASH VOUCHER)
+    title_clean = (voucher_title or "").strip().upper()
+    if title_clean:
+        draw.text((left_x, 148 * S), title_clean, fill=(226, 232, 240), font=font_title)
+
+    # Optional Voucher Code Pill if present
+    code_clean = (voucher_code or "").strip().upper()
+    if code_clean and code_clean not in ["NONE", "NULL", "VOUCHER"]:
+        cb = font_code.getbbox(code_clean)
+        cw = cb[2] - cb[0]
+        pill_y = 194 * S
+        draw.rounded_rectangle([left_x, pill_y, left_x + cw + 24 * S, pill_y + 36 * S], radius=8 * S, fill=(39, 39, 42), outline=(63, 63, 70), width=1 * S)
+        draw.text((left_x + 12 * S, pill_y + 3 * S), code_clean, fill=(255, 255, 255), font=font_code)
+
+    # Member Name & Expiry
+    member_clean = (member_name or "MEMBER").strip().upper()
+    id_clean = f" #{member_id}" if member_id else ""
+    exp_clean = f"   •   EXPIRES {expires_at.strip().upper()}" if expires_at and expires_at.strip().upper() not in ["NONE", "NULL"] else ""
+    draw.text((left_x, H - 62 * S), f"{member_clean}{id_clean}{exp_clean}".strip(), fill=(203, 213, 225), font=font_member)
+
+    final = final_card.resize((target_w, target_h), Image.Resampling.LANCZOS)
     output = io.BytesIO()
     final.convert("RGB").save(output, format="PNG", quality=95)
     output.seek(0)
