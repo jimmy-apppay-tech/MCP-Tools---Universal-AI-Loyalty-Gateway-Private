@@ -298,6 +298,13 @@ async def execute(
 
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
+            currency = driver.get_setting("currency", "RM")
+            allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
+            brand_config = {
+                "brand_name": brand_name,
+                "currency": currency,
+                "allowed_media_hosts": allowed_hosts
+            }
             from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
             outlets_data = await fetch_dynamic_crm_outlets(driver)
             outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
@@ -377,6 +384,7 @@ async def execute(
                 "status": "already_registered",
                 "is_available": False,
                 "brand_name": brand_name,
+                "brand_config": brand_config,
                 "user_id": user_uid,
                 "member_name": matched_user.get("fullname") or matched_user.get("name"),
                 "birthday": raw_bday or None,
@@ -403,6 +411,13 @@ async def execute(
             return result_obj
         else:
             brand_name = driver.get_setting("brand_name", "Loyalty")
+            currency = driver.get_setting("currency", "RM")
+            allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
+            brand_config = {
+                "brand_name": brand_name,
+                "currency": currency,
+                "allowed_media_hosts": allowed_hosts
+            }
             from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
             outlets_data = await fetch_dynamic_crm_outlets(driver)
             outlets_page_url = driver.get_setting("outlets_page_url", "https://oasis.member.app360.my/tabs/outlet?label=Outlets")
@@ -476,6 +491,7 @@ async def execute(
                 "status": "available",
                 "is_available": True,
                 "brand_name": brand_name,
+                "brand_config": brand_config,
                 "contact": phone_or_keyword,
                 "outlets": outlets_data,
                 "outlets_page_url": outlets_page_url,

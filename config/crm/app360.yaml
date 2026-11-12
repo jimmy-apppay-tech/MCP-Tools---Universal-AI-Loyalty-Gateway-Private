@@ -10,6 +10,11 @@ provider:
 settings:
   brand_name: Oasis
   program_name: Oasis
+  currency: RM
+  allowed_media_hosts:
+    - app360.my
+    - digitaloceanspaces.com
+    - cloudinary.com
   earn_rate: 1 point for every RM 1.00 spent
   cash_rebate_rate: 100 points = RM 1.00 instant rebate
   points_to_cash_ratio: 0.01
