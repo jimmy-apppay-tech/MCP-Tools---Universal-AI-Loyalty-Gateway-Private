@@ -10,3 +10,4 @@ venv/
 # Operating system artifacts
 .DS_Store
 Thumbs.db
+scripts/archive/
