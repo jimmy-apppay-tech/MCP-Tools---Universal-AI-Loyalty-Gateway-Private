@@ -103,11 +103,12 @@ def render_stamp_card(
     """
     Ultra-compact, horizontal Hero Progress Ring Stamp Card (1000px x 300px, 3.33:1 ratio):
     - 100% Bebas Neue Typography
-    - Modern minimalist Charcoal Black (#18181B) & Off-White Grey (#F8FAFC) palette
-    - Mathematically centered ring progress numbers (e.g. 4/8 or 150/200)
+    - Modern minimalist Off-White Grey (#F8FAFC) palette
+    - Photo at Left Side (extracted from CRM)
+    - Pure CRM data only: Brand Name, Reward Title, Member Name & Member ID
+    - NO hardcoded text ("LOYALTY CARD", instructions, or synthetic labels)
+    - Mathematically centered ring progress numbers (e.g. 3/10 or 150/200)
     - "STAMPS" label placed outside below the ring
-    - 100% Dynamic CRM Data & optional CRM reward photo extraction thumbnail
-    - Zero hardcoding, no fake chops, no fake QR code
     """
     S = 2
     target_w = 1000
@@ -133,56 +134,81 @@ def render_stamp_card(
 
     card_w = c_x2 - c_x1
     card_h = c_y2 - c_y1
-    left_w = int(card_w * 0.28)
-    split_x = c_x1 + left_w
-
-    left_color = (24, 24, 27)
-    right_color = (248, 250, 252)
 
     # Base card rounded surface
-    draw.rounded_rectangle([c_x1, c_y1, c_x2, c_y2], radius=card_r, fill=right_color)
+    card_bg = (248, 250, 252)
+    draw.rounded_rectangle([c_x1, c_y1, c_x2, c_y2], radius=card_r, fill=card_bg)
 
-    # Left dark section
-    left_mask = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    l_draw = ImageDraw.Draw(left_mask)
-    l_draw.rounded_rectangle([c_x1, c_y1, split_x, c_y2], radius=card_r, fill=left_color)
-    l_draw.rectangle([split_x - card_r, c_y1, split_x, c_y2], fill=left_color)
-    img = Image.alpha_composite(img, left_mask)
-    draw = ImageDraw.Draw(img)
+    # ---------------- LEFT SECTION: PHOTO FROM CRM ----------------
+    mid_start_x = c_x1 + 32 * S
+    if stamp_img_data:
+        left_w = int(card_w * 0.35)
+        photo_box_x1 = c_x1 + 14 * S
+        photo_box_y1 = c_y1 + 14 * S
+        photo_box_w = left_w - 14 * S
+        photo_box_h = card_h - 28 * S
+
+        try:
+            p_img = Image.open(io.BytesIO(stamp_img_data)).convert("RGBA")
+            orig_w, orig_h = p_img.size
+            scale = max(photo_box_w / orig_w, photo_box_h / orig_h)
+            nw, nh = int(orig_w * scale), int(orig_h * scale)
+            p_resized = p_img.resize((nw, nh), Image.Resampling.LANCZOS)
+
+            cx_mid = (nw - photo_box_w) // 2
+            cy_mid = (nh - photo_box_h) // 2
+            p_cropped = p_resized.crop((cx_mid, cy_mid, cx_mid + photo_box_w, cy_mid + photo_box_h))
+
+            mask = Image.new("L", (photo_box_w, photo_box_h), 0)
+            m_draw = ImageDraw.Draw(mask)
+            m_draw.rounded_rectangle([0, 0, photo_box_w, photo_box_h], radius=14 * S, fill=255)
+
+            img.paste(p_cropped, (photo_box_x1, photo_box_y1), mask)
+            draw.rounded_rectangle([photo_box_x1, photo_box_y1, photo_box_x1 + photo_box_w, photo_box_y1 + photo_box_h], radius=14 * S, outline=(226, 232, 240), width=1 * S)
+            mid_start_x = photo_box_x1 + photo_box_w + 34 * S
+        except Exception:
+            pass
 
     # Fonts
-    font_loyalty = get_bebas_font(42 * S)
-    font_brand = get_bebas_font(22 * S)
-    font_member = get_bebas_font(17 * S)
-
-    font_title = get_bebas_font(28 * S)
-    font_sub = get_bebas_font(18 * S)
+    font_brand = get_bebas_font(26 * S)
+    font_title = get_bebas_font(50 * S)
+    font_sub = get_bebas_font(24 * S)
+    font_member = get_bebas_font(22 * S)
     font_ring_outside_lbl = get_bebas_font(18 * S)
-    font_pill = get_bebas_font(17 * S)
-    font_footer = get_bebas_font(15 * S)
 
-    # ---------------- LEFT SECTION (Charcoal Black) ----------------
-    left_pad = c_x1 + 28 * S
-    draw.text((left_pad, c_y1 + 35 * S), "LOYALTY\nCARD", fill=(255, 255, 255), font=font_loyalty, spacing=4 * S)
+    # ---------------- MIDDLE SECTION: PURE CRM FIELDS ONLY ----------------
+    curr_y = c_y1 + 38 * S
 
+    # 1. Brand name (from CRM)
     brand_clean = (brand_name or "").strip().upper()
     if brand_clean:
-        draw.text((left_pad, c_y2 - 62 * S), brand_clean, fill=(148, 163, 184), font=font_brand)
+        draw.text((mid_start_x, curr_y), brand_clean, fill=(100, 116, 139), font=font_brand)
+        curr_y += 38 * S
 
-    member_clean = (member_name or "MEMBER").strip().upper()
+    # 2. Reward Title (from CRM)
+    title_clean = (reward_text or "").strip().upper()
+    if title_clean:
+        draw.text((mid_start_x, curr_y), title_clean, fill=(15, 23, 42), font=font_title)
+        curr_y += 56 * S
+
+    # 3. Reward Subtitle (from CRM - only if distinct from title)
+    sub_clean = (reward_subtitle or "").strip().upper()
+    if sub_clean and sub_clean != title_clean:
+        draw.text((mid_start_x, curr_y), sub_clean, fill=(100, 116, 139), font=font_sub)
+
+    # 4. Member name & Member ID (from CRM) at the bottom
+    member_clean = (member_name or "").strip().upper()
     id_clean = f" #{member_id}" if member_id else ""
-    tier_clean = f" • {tier_name.strip().upper()}" if tier_name and tier_name.strip() and tier_name.strip().lower() not in ["none", "null"] else ""
-    draw.text((left_pad, c_y2 - 36 * S), f"{member_clean}{tier_clean}{id_clean}", fill=(241, 245, 249), font=font_member)
+    member_line = f"{member_clean}{id_clean}".strip()
+    if member_line:
+        draw.text((mid_start_x, c_y2 - 38 * S), member_line, fill=(71, 85, 105), font=font_member)
 
-    # ---------------- RIGHT SECTION (Off-White Grey) ----------------
-    right_pad = split_x + 30 * S
-
+    # ---------------- RIGHT SECTION: RING PROGRESS BAR ----------------
     current = max(0, current_stamps)
     target = max(1, target_stamps)
     progress = min(1.0, current / target)
 
-    # Hero Progress Ring
-    ring_cx = right_pad + 80 * S
+    ring_cx = c_x2 - 110 * S
     ring_cy = c_y1 + (card_h // 2) - 10 * S
     ring_r = 75 * S
     ring_thickness = 13 * S
@@ -194,7 +220,7 @@ def render_stamp_card(
     if sweep_angle > 0:
         draw.arc(track_bbox, start=start_angle, end=start_angle + sweep_angle, fill=(24, 24, 27), width=ring_thickness)
 
-    # Mathematically centered numbers inside the ring
+    # Centered numbers inside the ring
     count_str = f"{current}/{target}"
     ideal_size = 56 * S
     if len(count_str) >= 7:
@@ -208,64 +234,10 @@ def render_stamp_card(
     render_y = ring_cy - (bbox[1] + bbox[3]) / 2
     draw.text((render_x, render_y), count_str, fill=(15, 23, 42), font=font_count)
 
-    # Label outside below the ring
+    # 'STAMPS' label outside below the ring
     lbl_str = "STAMPS"
     l_box = font_ring_outside_lbl.getbbox(lbl_str)
-    l_render_x = ring_cx - (l_box[0] + l_box[2]) / 2
-    draw.text((l_render_x, ring_cy + ring_r + 8 * S), lbl_str, fill=(100, 116, 139), font=font_ring_outside_lbl)
-
-    # Middle Content: Reward Details
-    text_x = ring_cx + ring_r + 30 * S
-
-    # Optional CRM Image Thumbnail (Embedded cleanly on far right)
-    if stamp_img_data:
-        try:
-            s_img = Image.open(io.BytesIO(stamp_img_data)).convert("RGBA")
-            box_h = card_h - 48 * S
-            box_w = int(box_h * 1.25)
-            box_x = c_x2 - box_w - 20 * S
-            box_y = c_y1 + 24 * S
-
-            orig_w, orig_h = s_img.size
-            scale = max(box_w / orig_w, box_h / orig_h)
-            nw, nh = int(orig_w * scale), int(orig_h * scale)
-            s_resized = s_img.resize((nw, nh), Image.Resampling.LANCZOS)
-
-            cx_mid = (nw - box_w) // 2
-            cy_mid = (nh - box_h) // 2
-            s_cropped = s_resized.crop((cx_mid, cy_mid, cx_mid + box_w, cy_mid + box_h))
-
-            mask = Image.new("L", (box_w, box_h), 0)
-            m_draw = ImageDraw.Draw(mask)
-            m_draw.rounded_rectangle([0, 0, box_w, box_h], radius=10 * S, fill=255)
-
-            img.paste(s_cropped, (box_x, box_y), mask)
-            draw.rounded_rectangle([box_x, box_y, box_x + box_w, box_y + box_h], radius=10 * S, outline=(226, 232, 240), width=1 * S)
-        except Exception:
-            pass
-
-    title_text = (reward_text or "STAMP REWARD").strip().upper()
-    sub_text = (reward_subtitle or f"COLLECT {target} STAMPS TO UNLOCK THIS REWARD").strip().upper()
-
-    draw.text((text_x, c_y1 + 30 * S), title_text, fill=(15, 23, 42), font=font_title)
-    draw.text((text_x, c_y1 + 65 * S), sub_text, fill=(100, 116, 139), font=font_sub)
-
-    # Status badge pill
-    rem = max(0, target - current)
-    pill_text = f"★ {rem} MORE STAMP{'S' if rem > 1 else ''} TO UNLOCK" if rem > 0 else "🎉 REWARD UNLOCKED • CLAIM AT COUNTER"
-    pb = font_pill.getbbox(pill_text)
-    pw = pb[2] - pb[0]
-
-    pill_y = c_y1 + 105 * S
-    pill_bg = (241, 245, 249) if rem > 0 else (220, 252, 231)
-    pill_border = (203, 213, 225) if rem > 0 else (134, 239, 172)
-    pill_fg = (30, 41, 59) if rem > 0 else (22, 101, 52)
-
-    draw.rounded_rectangle([text_x, pill_y, text_x + pw + 22 * S, pill_y + 36 * S], radius=8 * S, fill=pill_bg, outline=pill_border, width=1 * S)
-    draw.text((text_x + 11 * S, pill_y + 4 * S), pill_text, fill=pill_fg, font=font_pill)
-
-    # Footer note
-    draw.text((text_x, c_y2 - 32 * S), "PRESENT AT COUNTER TO COLLECT STAMPS", fill=(148, 163, 184), font=font_footer)
+    draw.text((ring_cx - (l_box[0] + l_box[2]) / 2, ring_cy + ring_r + 8 * S), lbl_str, fill=(100, 116, 139), font=font_ring_outside_lbl)
 
     final = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
     output = io.BytesIO()

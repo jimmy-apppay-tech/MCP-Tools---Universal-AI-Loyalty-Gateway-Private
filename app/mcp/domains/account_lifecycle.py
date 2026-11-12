@@ -428,13 +428,18 @@ async def execute(
 
             points = 0
             vouchers_count = 0
+            stamps_count = 0
+            stamps_target = int(driver.get_setting("stamp_target_count", 10))
+            member_tier_name = ""
 
             try:
                 pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
                 vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
+                st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"})
+                prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid})
                 # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-                pt_res, vc_res = await asyncio.wait_for(
-                    asyncio.gather(pt_task, vc_task, return_exceptions=True),
+                pt_res, vc_res, st_res, prof_res = await asyncio.wait_for(
+                    asyncio.gather(pt_task, vc_task, st_task, prof_task, return_exceptions=True),
                     timeout=4.0
                 )
 
@@ -443,6 +448,12 @@ async def execute(
                 if isinstance(vc_res, dict):
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
                     vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+                if isinstance(st_res, dict):
+                    raw_s = st_res.get("stamps", []) if isinstance(st_res, dict) else []
+                    if isinstance(raw_s, list):
+                        stamps_count = len(raw_s)
+                if isinstance(prof_res, dict):
+                    member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
             except Exception:
                 pass
 
@@ -558,6 +569,9 @@ async def execute(
                 "point_balance": points,
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
+                "stamps": stamps_count,
+                "stamps_target": stamps_target,
+                "tier_name": member_tier_name,
                 "outlets": outlets_data,
                 "outlets_page_url": outlets_page_url,
                 "campaigns_page_url": campaigns_page_url,
