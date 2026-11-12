@@ -547,11 +547,16 @@ async def get_visual_member_qr_badge(
 
 # ------------------------------------------------------------------------------
 
-# Concept A: Option 2 Ultra-Slim Ticket Stub Voucher Card (880x320 px)
+# Concept A: Ultra-Compact Panoramic Voucher Ticket Stub (1000x300 px, 3.33:1 ratio)
 
 # ------------------------------------------------------------------------------
 
+@router.api_route("/api/v2/voucher_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_photo/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/voucher_photo/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/voucher_photo/{user_id}_{version}.jpg", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
 @router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
@@ -562,6 +567,7 @@ async def get_dynamic_voucher_photo(
     tenant_id: Optional[str] = Query(None),
 ):
     from app.services.card_renderer import render_voucher_ticket_card
+    from app.mcp.domains.vouchers import get_voucher_image_url
     import datetime
 
     user_id, version = _split_user_and_version(user_id, version)
@@ -611,6 +617,8 @@ async def get_dynamic_voucher_photo(
     voucher_val = "REWARD"
     voucher_code = str(brand_name).upper().replace(" ", "")[:10] or "MEMBER"
     expires_at = "LIMITED TIME"
+    voucher_img_data = None
+    has_qr_code = False
 
     if isinstance(v_res, Exception):
         logger.warning(f"Error resolving active voucher for {user_id}: {v_res}")
@@ -626,7 +634,13 @@ async def get_dynamic_voucher_photo(
         if active_v:
             top_v = active_v[0]
             voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
-            voucher_code = str(top_v.get("code") or top_v.get("voucher_code") or voucher_code).strip()
+            code_candidate = str(top_v.get("code") or top_v.get("voucher_code") or "").strip()
+            if code_candidate and code_candidate.upper() not in ["NONE", "NULL"]:
+                voucher_code = code_candidate
+                has_qr_code = True
+            else:
+                voucher_code = str(brand_name).upper().replace(" ", "")[:10] or "MEMBER"
+                has_qr_code = False
 
             raw_val = str(top_v.get("value") or top_v.get("amount") or "").strip()
             if raw_val:
@@ -647,6 +661,19 @@ async def get_dynamic_voucher_photo(
                 except Exception:
                     expires_at = raw_exp.split(" ")[0].upper()
 
+            # Dynamic CRM Image Extraction
+            rid = top_v.get("reward_id")
+            cid = top_v.get("campaign_id")
+            try:
+                img_url = await get_voucher_image_url(rid, cid, driver)
+                if img_url:
+                    async with httpx.AsyncClient(timeout=6.0) as client:
+                        resp = await client.get(img_url)
+                        if resp.status_code == 200:
+                            voucher_img_data = resp.content
+            except Exception as e:
+                logger.warning(f"Failed to fetch CRM image for voucher {top_v.get('id')}: {e}")
+
     output = await asyncio.to_thread(
         render_voucher_ticket_card,
         brand_name=brand_name,
@@ -656,7 +683,9 @@ async def get_dynamic_voucher_photo(
         voucher_value=voucher_val,
         voucher_code=voucher_code,
         expires_at=expires_at,
-        target_h=320,
+        target_h=300,
+        voucher_img_data=voucher_img_data,
+        has_qr_code=has_qr_code,
     )
 
     raw_bytes = output.getvalue()
