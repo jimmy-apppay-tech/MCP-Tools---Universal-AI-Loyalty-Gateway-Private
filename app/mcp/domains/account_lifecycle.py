@@ -490,7 +490,7 @@ async def execute(
             promos_list = []
             try:
                 camp_task = driver.call_and_map("campaign_search")
-                promo_task = driver.call_and_map("promotions", query_params={"category_id": 12})
+                promo_task = driver.call_and_map("promotions")
                 c_res, p_res = await asyncio.wait_for(
                     asyncio.gather(camp_task, promo_task, return_exceptions=True),
                     timeout=3.0
@@ -526,7 +526,7 @@ async def execute(
                                     "subtitle": p.get("subtitle") or "",
                                     "image_url": img_url
                                 })
-                                if len(promos_list) >= 5:
+                                if len(promos_list) >= 8:
                                     break
             except Exception:
                 pass
@@ -610,7 +610,7 @@ async def execute(
                 c_res, p_res, form_res = await asyncio.wait_for(
                     asyncio.gather(
                         driver.call_and_map("campaign_search"),
-                        driver.call_and_map("promotions", query_params={"category_id": 12}),
+                        driver.call_and_map("promotions"),
                         driver.call_and_map("dynamic_form", path_params={"form_id": form_id}),
                         return_exceptions=True,
                     ),
