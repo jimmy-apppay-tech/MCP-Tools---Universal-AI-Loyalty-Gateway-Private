@@ -569,6 +569,7 @@ async def get_visual_member_qr_badge(
 @router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
 
 async def get_dynamic_voucher_photo(
+    request: Request,
     user_id: str,
     version: Optional[str] = None,
     tenant_id: Optional[str] = Query(None),
@@ -577,12 +578,15 @@ async def get_dynamic_voucher_photo(
     from app.mcp.domains.vouchers import get_voucher_image_url
     import datetime
 
+    orig_uid = str(user_id or "")
     user_id, version = _split_user_and_version(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
 
-    is_pass = "pass" in (version or "").lower()
+    # Pass check: Checks if URL path contains /voucher_pass/ or if "pass" is in the version/user_id string
+    path_str = request.url.path.lower()
+    is_pass = "voucher_pass" in path_str or "pass" in (version or "").lower() or "pass" in orig_uid.lower()
 
-    requested_cache_key = f"voucher:{user_id}:{version or ''}"
+    requested_cache_key = f"voucher:{'pass:' if is_pass else ''}{user_id}:{version or ''}"
     cached_bytes = cache_manager.get_bytes(
         requested_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
     )
@@ -591,7 +595,7 @@ async def get_dynamic_voucher_photo(
 
     driver = tenant_manager.get_driver(tid)
     actual_uid = await resolve_user_id(user_id) or user_id
-    canonical_cache_key = f"voucher:{actual_uid}:{version or ''}"
+    canonical_cache_key = f"voucher:{'pass:' if is_pass else ''}{actual_uid}:{version or ''}"
     if canonical_cache_key != requested_cache_key:
         cached_bytes = cache_manager.get_bytes(
             canonical_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
