@@ -1536,7 +1536,18 @@ async def debounce_inbound_message(request: Request):
                 "should_process": True,
                 "aggregatedText": aggregated,
                 "messages": combined_messages,
-                "count": len(combined_messages)
+                "count": len(combined_messages),
+                "senderPhone": phone,
+                "phone": phone,
+                "userText": aggregated,
+                "gatewayBaseUrl": str(body.get("gatewayBaseUrl") or ""),
+                "gatewayUrl": str(body.get("gatewayUrl") or ""),
+                "senderName": str(body.get("senderName") or "Guest"),
+                "currentHour": body.get("currentHour"),
+                "currentMonth": body.get("currentMonth"),
+                "timeOfDay": str(body.get("timeOfDay") or "day"),
+                "mealContext": str(body.get("mealContext") or ""),
+                "userLocation": body.get("userLocation")
             }
         else:
             return {
