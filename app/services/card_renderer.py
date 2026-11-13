@@ -178,12 +178,22 @@ def render_stamp_card(
     ring_thickness = 13 * S
     track_bbox = [ring_cx - ring_r, ring_cy - ring_r, ring_cx + ring_r, ring_cy + ring_r]
 
-    # Track circle
-    draw.ellipse(track_bbox, outline=(255, 255, 255, 40), width=ring_thickness)
-    # Active progress arc
+    # Color extraction for progress ring
+    def _hex_to_rgb(h: str, default: Tuple[int, int, int] = (16, 185, 129)) -> Tuple[int, int, int]:
+        clean = (h or "").strip().lstrip("#")
+        try:
+            return (int(clean[0:2], 16), int(clean[2:4], 16), int(clean[4:6], 16))
+        except Exception:
+            return default
+
+    # Track background circle (dark translucent track)
+    draw.ellipse(track_bbox, outline=(255, 255, 255, 38), width=ring_thickness)
+
+    # Active progress arc: vibrant emerald/accent glow
+    ring_color = _hex_to_rgb(accent_color_hex or primary_color_hex, default=(16, 185, 129))
     sweep_angle = int(360 * progress)
     if sweep_angle > 0:
-        draw.arc(track_bbox, start=-90, end=-90 + sweep_angle, fill=(255, 255, 255), width=ring_thickness)
+        draw.arc(track_bbox, start=-90, end=-90 + sweep_angle, fill=ring_color, width=ring_thickness)
 
     # Centered numbers inside the ring
     count_str = f"{current}/{target}"
