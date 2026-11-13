@@ -431,15 +431,17 @@ async def execute(
             stamps_count = 0
             stamps_target = int(driver.get_setting("stamp_target_count", 10))
             member_tier_name = ""
+            recent_transactions = []
 
             try:
                 pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
                 vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
                 st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"})
                 prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid})
+                tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid})
                 # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-                pt_res, vc_res, st_res, prof_res = await asyncio.wait_for(
-                    asyncio.gather(pt_task, vc_task, st_task, prof_task, return_exceptions=True),
+                pt_res, vc_res, st_res, prof_res, tx_res = await asyncio.wait_for(
+                    asyncio.gather(pt_task, vc_task, st_task, prof_task, tx_task, return_exceptions=True),
                     timeout=4.0
                 )
 
@@ -454,6 +456,16 @@ async def execute(
                         stamps_count = len(raw_s)
                 if isinstance(prof_res, dict):
                     member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
+                if isinstance(tx_res, dict):
+                    raw_tx = tx_res.get("records", []) if isinstance(tx_res.get("records"), list) else []
+                    for t in raw_tx[:5]:
+                        if isinstance(t, dict):
+                            recent_transactions.append({
+                                "date": str(t.get("created_at") or "").split(" ")[0],
+                                "type": str(t.get("type") or "transaction"),
+                                "message": str(t.get("message") or t.get("description") or "Top-up / Spend"),
+                                "amount": str(t.get("amount") or t.get("credit") or "")
+                            })
             except Exception:
                 pass
 
@@ -574,6 +586,7 @@ async def execute(
                 "stamps": stamps_count,
                 "stamps_target": stamps_target,
                 "tier_name": member_tier_name,
+                "recent_transactions": recent_transactions,
                 "outlets": outlets_data,
                 "outlets_page_url": outlets_page_url,
                 "campaigns_page_url": campaigns_page_url,
