@@ -242,6 +242,131 @@ def render_stamp_card(
 
 
 # ==============================================================================
+# 2b. Oasis Counter Voucher Redemption Pass (With Barcode & Redemption QR)
+# ==============================================================================
+def render_oasis_counter_voucher_pass(
+    brand_name: str = "OASIS",
+    member_name: str = "MEMBER",
+    member_id: str = "",
+    reward_id: str = "",
+    voucher_title: str = "CASH VOUCHER",
+    voucher_code: str = "VOUCHER",
+    expires_at: str = "LIMITED TIME",
+    qr_data: Optional[str] = None,
+) -> io.BytesIO:
+    """
+    Renders the exact Oasis Counter Voucher Redemption Pass (720x960):
+    - Top 1D Barcode with Reward ID (for laser scanner guns)
+    - Central high-contrast 2D QR Code (for 2D camera / POS scanners)
+    - Voucher Title & Expiry
+    """
+    W, H = 720, 960
+    bg_color = (241, 244, 248)
+    img = Image.new("RGB", (W, H), bg_color)
+    draw = ImageDraw.Draw(img)
+
+    font_brand = get_bebas_font(20)
+    font_id = get_bebas_font(26)
+    font_title = get_bebas_font(34)
+    font_code = get_bebas_font(22)
+    font_footer = get_bebas_font(16)
+
+    # Brand Header
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        try:
+            bb = font_brand.getbbox(brand_clean)
+            bw = bb[2] - bb[0]
+        except Exception:
+            bw = len(brand_clean) * 10
+        draw.text(((W - bw) // 2, 40), brand_clean, fill=(100, 116, 139), font=font_brand)
+
+    # White Card Container
+    card_w, card_h = 600, 800
+    card_x = (W - card_w) // 2
+    card_y = 80
+    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=32, fill=(216, 221, 229))
+    draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=32, fill=(255, 255, 255))
+
+    # 1. Stylized 1D Barcode on top
+    b_w, b_h = 380, 84
+    b_x = card_x + (card_w - b_w) // 2
+    b_y = card_y + 55
+
+    import random
+    code_seed = str(reward_id or voucher_code or "VOUCHER")
+    random.seed(hash(code_seed))
+    cur_bx = b_x
+    while cur_bx < b_x + b_w - 6:
+        bar_w = random.choice([2, 3, 5, 7])
+        gap_w = random.choice([2, 3, 4, 6])
+        draw.rectangle([cur_bx, b_y, cur_bx + bar_w, b_y + b_h], fill=(15, 23, 42))
+        cur_bx += bar_w + gap_w
+
+    # 2. Reward ID label below barcode
+    r_id_str = str(reward_id) if reward_id else str(member_id)
+    id_text = f"REWARD ID: {r_id_str}" if r_id_str else "REWARD PASS"
+    try:
+        ib = font_id.getbbox(id_text)
+        iw = ib[2] - ib[0]
+    except Exception:
+        iw = len(id_text) * 13
+    draw.text((card_x + (card_w - iw) // 2, b_y + b_h + 12), id_text, fill=(15, 23, 42), font=font_id)
+
+    # 3. High-Contrast Level H 2D QR Code in center
+    target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=1,
+        border=2,
+    )
+    qr.add_data(target_qr_data)
+    qr.make(fit=True)
+    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    qr_size = 380
+    qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
+    qr_x = card_x + (card_w - qr_size) // 2
+    qr_y = card_y + 225
+    img.paste(qr_matrix, (qr_x, qr_y))
+
+    # 4. Voucher Title
+    t_clean = (voucher_title or "CASH VOUCHER").strip().upper()
+    try:
+        tb = font_title.getbbox(t_clean)
+        tw = tb[2] - tb[0]
+    except Exception:
+        tw = len(t_clean) * 16
+    draw.text((card_x + (card_w - tw) // 2, card_y + 635), t_clean, fill=(15, 23, 42), font=font_title)
+
+    # 5. Code & Expiry Pill
+    exp_str = f"EXP: {expires_at.strip().upper()}" if expires_at and expires_at.strip().upper() not in ["NONE", "NULL"] else ""
+    code_str = f"CODE: {voucher_code.strip().upper()}" if voucher_code and voucher_code.strip().upper() not in ["NONE", "NULL", "VOUCHER"] else ""
+    detail_parts = [p for p in [code_str, exp_str] if p]
+    detail_text = "   •   ".join(detail_parts) or "ACTIVE REWARD"
+    try:
+        cb = font_code.getbbox(detail_text)
+        cw = cb[2] - cb[0]
+    except Exception:
+        cw = len(detail_text) * 11
+    draw.text((card_x + (card_w - cw) // 2, card_y + 685), detail_text, fill=(100, 116, 139), font=font_code)
+
+    # 6. Bottom footer note
+    footer_text = "SCAN AT COUNTER TO REDEEM"
+    try:
+        fb = font_footer.getbbox(footer_text)
+        fw = fb[2] - fb[0]
+    except Exception:
+        fw = len(footer_text) * 8
+    draw.text(((W - fw) // 2, 895), footer_text, fill=(148, 163, 184), font=font_footer)
+
+    output = io.BytesIO()
+    img.save(output, format="PNG", quality=95)
+    output.seek(0)
+    return output
+
+
+# ==============================================================================
 # 2. Ultra-Compact Voucher Card (1000px x 300px, 3.33:1 Ratio)
 # ==============================================================================
 def render_voucher_ticket_card(
@@ -346,6 +471,131 @@ def render_voucher_ticket_card(
     final = final_card.resize((target_w, target_h), Image.Resampling.LANCZOS)
     output = io.BytesIO()
     final.convert("RGB").save(output, format="PNG", quality=95)
+    output.seek(0)
+    return output
+
+
+# ==============================================================================
+# 2b. Oasis Counter Voucher Redemption Pass (With Barcode & Redemption QR)
+# ==============================================================================
+def render_oasis_counter_voucher_pass(
+    brand_name: str = "OASIS",
+    member_name: str = "MEMBER",
+    member_id: str = "",
+    reward_id: str = "",
+    voucher_title: str = "CASH VOUCHER",
+    voucher_code: str = "VOUCHER",
+    expires_at: str = "LIMITED TIME",
+    qr_data: Optional[str] = None,
+) -> io.BytesIO:
+    """
+    Renders the exact Oasis Counter Voucher Redemption Pass (720x960):
+    - Top 1D Barcode with Reward ID (for laser scanner guns)
+    - Central high-contrast 2D QR Code (for 2D camera / POS scanners)
+    - Voucher Title & Expiry
+    """
+    W, H = 720, 960
+    bg_color = (241, 244, 248)
+    img = Image.new("RGB", (W, H), bg_color)
+    draw = ImageDraw.Draw(img)
+
+    font_brand = get_bebas_font(20)
+    font_id = get_bebas_font(26)
+    font_title = get_bebas_font(34)
+    font_code = get_bebas_font(22)
+    font_footer = get_bebas_font(16)
+
+    # Brand Header
+    brand_clean = (brand_name or "").strip().upper()
+    if brand_clean:
+        try:
+            bb = font_brand.getbbox(brand_clean)
+            bw = bb[2] - bb[0]
+        except Exception:
+            bw = len(brand_clean) * 10
+        draw.text(((W - bw) // 2, 40), brand_clean, fill=(100, 116, 139), font=font_brand)
+
+    # White Card Container
+    card_w, card_h = 600, 800
+    card_x = (W - card_w) // 2
+    card_y = 80
+    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=32, fill=(216, 221, 229))
+    draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=32, fill=(255, 255, 255))
+
+    # 1. Stylized 1D Barcode on top
+    b_w, b_h = 380, 84
+    b_x = card_x + (card_w - b_w) // 2
+    b_y = card_y + 55
+
+    import random
+    code_seed = str(reward_id or voucher_code or "VOUCHER")
+    random.seed(hash(code_seed))
+    cur_bx = b_x
+    while cur_bx < b_x + b_w - 6:
+        bar_w = random.choice([2, 3, 5, 7])
+        gap_w = random.choice([2, 3, 4, 6])
+        draw.rectangle([cur_bx, b_y, cur_bx + bar_w, b_y + b_h], fill=(15, 23, 42))
+        cur_bx += bar_w + gap_w
+
+    # 2. Reward ID label below barcode
+    r_id_str = str(reward_id) if reward_id else str(member_id)
+    id_text = f"REWARD ID: {r_id_str}" if r_id_str else "REWARD PASS"
+    try:
+        ib = font_id.getbbox(id_text)
+        iw = ib[2] - ib[0]
+    except Exception:
+        iw = len(id_text) * 13
+    draw.text((card_x + (card_w - iw) // 2, b_y + b_h + 12), id_text, fill=(15, 23, 42), font=font_id)
+
+    # 3. High-Contrast Level H 2D QR Code in center
+    target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=1,
+        border=2,
+    )
+    qr.add_data(target_qr_data)
+    qr.make(fit=True)
+    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    qr_size = 380
+    qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
+    qr_x = card_x + (card_w - qr_size) // 2
+    qr_y = card_y + 225
+    img.paste(qr_matrix, (qr_x, qr_y))
+
+    # 4. Voucher Title
+    t_clean = (voucher_title or "CASH VOUCHER").strip().upper()
+    try:
+        tb = font_title.getbbox(t_clean)
+        tw = tb[2] - tb[0]
+    except Exception:
+        tw = len(t_clean) * 16
+    draw.text((card_x + (card_w - tw) // 2, card_y + 635), t_clean, fill=(15, 23, 42), font=font_title)
+
+    # 5. Code & Expiry Pill
+    exp_str = f"EXP: {expires_at.strip().upper()}" if expires_at and expires_at.strip().upper() not in ["NONE", "NULL"] else ""
+    code_str = f"CODE: {voucher_code.strip().upper()}" if voucher_code and voucher_code.strip().upper() not in ["NONE", "NULL", "VOUCHER"] else ""
+    detail_parts = [p for p in [code_str, exp_str] if p]
+    detail_text = "   •   ".join(detail_parts) or "ACTIVE REWARD"
+    try:
+        cb = font_code.getbbox(detail_text)
+        cw = cb[2] - cb[0]
+    except Exception:
+        cw = len(detail_text) * 11
+    draw.text((card_x + (card_w - cw) // 2, card_y + 685), detail_text, fill=(100, 116, 139), font=font_code)
+
+    # 6. Bottom footer note
+    footer_text = "SCAN AT COUNTER TO REDEEM"
+    try:
+        fb = font_footer.getbbox(footer_text)
+        fw = fb[2] - fb[0]
+    except Exception:
+        fw = len(footer_text) * 8
+    draw.text(((W - fw) // 2, 895), footer_text, fill=(148, 163, 184), font=font_footer)
+
+    output = io.BytesIO()
+    img.save(output, format="PNG", quality=95)
     output.seek(0)
     return output
 

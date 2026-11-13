@@ -566,7 +566,7 @@ async def get_dynamic_voucher_photo(
     version: Optional[str] = None,
     tenant_id: Optional[str] = Query(None),
 ):
-    from app.services.card_renderer import render_voucher_ticket_card
+    from app.services.card_renderer import render_voucher_ticket_card, render_oasis_counter_voucher_pass
     from app.mcp.domains.vouchers import get_voucher_image_url
     import datetime
 
@@ -619,6 +619,7 @@ async def get_dynamic_voucher_photo(
     expires_at = "LIMITED TIME"
     voucher_img_data = None
     has_qr_code = False
+    reward_id_val = ""
 
     if isinstance(v_res, Exception):
         logger.warning(f"Error resolving active voucher for {user_id}: {v_res}")
@@ -633,6 +634,7 @@ async def get_dynamic_voucher_photo(
 
         if active_v:
             top_v = active_v[0]
+            reward_id_val = str(top_v.get("id") or top_v.get("reward_id") or "")
             voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
             code_candidate = str(top_v.get("code") or top_v.get("voucher_code") or "").strip()
             if code_candidate and code_candidate.upper() not in ["NONE", "NULL"]:
@@ -674,18 +676,17 @@ async def get_dynamic_voucher_photo(
             except Exception as e:
                 logger.warning(f"Failed to fetch CRM image for voucher {top_v.get('id')}: {e}")
 
+    # Render Oasis counter redemption pass with barcode and QR code
     output = await asyncio.to_thread(
-        render_voucher_ticket_card,
+        render_oasis_counter_voucher_pass,
         brand_name=brand_name,
         member_name=fullname,
         member_id=str(actual_uid),
+        reward_id=reward_id_val,
         voucher_title=voucher_title,
-        voucher_value=voucher_val,
         voucher_code=voucher_code,
         expires_at=expires_at,
-        target_h=300,
-        voucher_img_data=voucher_img_data,
-        has_qr_code=has_qr_code,
+        qr_data=voucher_code,
     )
 
     raw_bytes = output.getvalue()
