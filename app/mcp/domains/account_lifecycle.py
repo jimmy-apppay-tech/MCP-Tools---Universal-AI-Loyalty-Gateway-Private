@@ -452,7 +452,11 @@ async def execute(
                     vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
                 if isinstance(st_res, dict):
                     raw_s = st_res.get("stamps", []) if isinstance(st_res, dict) else []
-                    if isinstance(raw_s, list):
+                    raw_rewards = st_res.get("_raw", {}).get("rewards", {}) if isinstance(st_res.get("_raw"), dict) else {}
+                    total_st = raw_rewards.get("total")
+                    if isinstance(total_st, int):
+                        stamps_count = total_st
+                    elif isinstance(raw_s, list):
                         stamps_count = len(raw_s)
                 if isinstance(prof_res, dict):
                     member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
