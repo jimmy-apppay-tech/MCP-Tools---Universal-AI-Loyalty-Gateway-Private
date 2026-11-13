@@ -307,7 +307,11 @@ async def get_visual_stamp_card(
 
     if isinstance(stamps_res, dict):
         raw_stamps = stamps_res.get("stamps", [])
-        if isinstance(raw_stamps, list):
+        raw_rewards = stamps_res.get("_raw", {}).get("rewards", {}) if isinstance(stamps_res.get("_raw"), dict) else {}
+        total = raw_rewards.get("total")
+        if isinstance(total, int):
+            current_stamps = total
+        elif isinstance(raw_stamps, list):
             current_stamps = len(raw_stamps)
     elif isinstance(stamps_res, Exception):
         logger.warning(f"Could not query stamp counts: {stamps_res}")
@@ -551,6 +555,9 @@ async def get_visual_member_qr_badge(
 
 # ------------------------------------------------------------------------------
 
+@router.api_route("/api/v2/voucher_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_pass/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/voucher_pass/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/voucher_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
@@ -572,6 +579,8 @@ async def get_dynamic_voucher_photo(
 
     user_id, version = _split_user_and_version(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
+
+    is_pass = "pass" in (version or "").lower()
 
     requested_cache_key = f"voucher:{user_id}:{version or ''}"
     cached_bytes = cache_manager.get_bytes(
@@ -676,18 +685,34 @@ async def get_dynamic_voucher_photo(
             except Exception as e:
                 logger.warning(f"Failed to fetch CRM image for voucher {top_v.get('id')}: {e}")
 
-    # Render Oasis counter redemption pass with barcode and QR code
-    output = await asyncio.to_thread(
-        render_oasis_counter_voucher_pass,
-        brand_name=brand_name,
-        member_name=fullname,
-        member_id=str(actual_uid),
-        reward_id=reward_id_val,
-        voucher_title=voucher_title,
-        voucher_code=voucher_code,
-        expires_at=expires_at,
-        qr_data=voucher_code,
-    )
+    # If Use Now / Counter Pass requested, render the Oasis Counter Pass with barcode and QR code
+    # Otherwise render the visual voucher card
+    if is_pass:
+        output = await asyncio.to_thread(
+            render_oasis_counter_voucher_pass,
+            brand_name=brand_name,
+            member_name=fullname,
+            member_id=str(actual_uid),
+            reward_id=reward_id_val,
+            voucher_title=voucher_title,
+            voucher_code=voucher_code,
+            expires_at=expires_at,
+            qr_data=voucher_code,
+        )
+    else:
+        output = await asyncio.to_thread(
+            render_voucher_ticket_card,
+            brand_name=brand_name,
+            member_name=fullname,
+            member_id=str(actual_uid),
+            voucher_title=voucher_title,
+            voucher_value=voucher_val,
+            voucher_code=voucher_code,
+            expires_at=expires_at,
+            target_h=300,
+            voucher_img_data=voucher_img_data,
+            has_qr_code=False,
+        )
 
     raw_bytes = output.getvalue()
     cache_manager.set_bytes(canonical_cache_key, raw_bytes, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
