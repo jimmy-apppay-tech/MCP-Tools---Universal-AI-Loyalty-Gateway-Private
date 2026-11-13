@@ -567,6 +567,8 @@ async def execute(
                 "state_code": matched_user.get("state_code") or "",
                 "contact": matched_user.get("contact") or phone_or_keyword,
                 "point_balance": points,
+                "wallet_balance": float(matched_user.get("balance") or 0.0),
+                "wallet_balance_formatted": f"{currency} {float(matched_user.get('balance') or 0.0):.2f}",
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
                 "stamps": stamps_count,
