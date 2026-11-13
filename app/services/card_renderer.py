@@ -520,17 +520,17 @@ def render_member_qr_badge(
         pl_w = len(p_lbl_str) * 8
     draw.text((col1_cx - pl_w // 2, shelf_y + 58), p_lbl_str, fill=(100, 116, 139), font=font_stat_lbl)
 
-    # Metric 2: Cash Rebate
-    reb_str = cash_rebate if cash_rebate else f"{currency} 0.00"
+    # Metric 2: Wallet Balance
+    bal_str = f"{currency} {wallet_balance:.2f}"
     try:
-        rv_box = font_stat_val.getbbox(reb_str)
+        rv_box = font_stat_val.getbbox(bal_str)
         rv_w = rv_box[2] - rv_box[0]
     except Exception:
-        rv_w = len(reb_str) * 15
+        rv_w = len(bal_str) * 15
     col2_cx = shelf_x + col_w + col_w // 2
-    draw.text((col2_cx - rv_w // 2, shelf_y + 22), reb_str, fill=(16, 185, 129), font=font_stat_val)
+    draw.text((col2_cx - rv_w // 2, shelf_y + 22), bal_str, fill=(16, 185, 129), font=font_stat_val)
 
-    r_lbl_str = "REBATE"
+    r_lbl_str = "BALANCE"
     try:
         rl_box = font_stat_lbl.getbbox(r_lbl_str)
         rl_w = rl_box[2] - rl_box[0]
