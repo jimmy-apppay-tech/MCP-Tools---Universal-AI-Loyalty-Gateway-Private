@@ -439,9 +439,10 @@ async def execute(
                 st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"})
                 prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid})
                 tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid})
+                card_task = driver.call_and_map("member_card", path_params={"user_id": user_uid})
                 # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-                pt_res, vc_res, st_res, prof_res, tx_res = await asyncio.wait_for(
-                    asyncio.gather(pt_task, vc_task, st_task, prof_task, tx_task, return_exceptions=True),
+                pt_res, vc_res, st_res, prof_res, tx_res, card_res = await asyncio.wait_for(
+                    asyncio.gather(pt_task, vc_task, st_task, prof_task, tx_task, card_task, return_exceptions=True),
                     timeout=4.0
                 )
 
@@ -469,6 +470,18 @@ async def execute(
                                 "type": str(t.get("type") or "transaction"),
                                 "message": str(t.get("message") or t.get("description") or "Top-up / Spend"),
                                 "amount": str(t.get("amount") or t.get("credit") or "")
+                            })
+                membership_cards = []
+                if isinstance(card_res, dict):
+                    raw_cards = card_res.get("_raw", {}).get("cards", {}).get("data", []) or card_res.get("cards", []) or []
+                    for c in raw_cards:
+                        if isinstance(c, dict):
+                            membership_cards.append({
+                                "id": c.get("id"),
+                                "name": c.get("name") or "Membership Card",
+                                "number": c.get("number") or "",
+                                "expiry": c.get("expiry") or "Lifetime",
+                                "status": str(c.get("status") or "active").lower()
                             })
             except Exception:
                 pass
@@ -591,6 +604,7 @@ async def execute(
                 "stamps_target": stamps_target,
                 "tier_name": member_tier_name,
                 "recent_transactions": recent_transactions,
+                "membership_cards": membership_cards,
                 "outlets": outlets_data,
                 "outlets_page_url": outlets_page_url,
                 "campaigns_page_url": campaigns_page_url,
