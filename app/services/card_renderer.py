@@ -186,14 +186,14 @@ def render_stamp_card(
         except Exception:
             return default
 
-    # Track background circle (dark translucent track)
-    draw.ellipse(track_bbox, outline=(255, 255, 255, 38), width=ring_thickness)
+    # Unachieved progress track circle: Sleek dark slate gray (clearly distinct from background)
+    track_color = (75, 85, 99, 255)  # Tailwind Slate/Gray-600
+    draw.ellipse(track_bbox, outline=track_color, width=ring_thickness)
 
-    # Active progress arc: vibrant emerald/accent glow
-    ring_color = _hex_to_rgb(accent_color_hex or primary_color_hex, default=(16, 185, 129))
+    # Achieved progress arc: Crisp pure white starting at 12 o'clock (270 deg)
     sweep_angle = int(360 * progress)
     if sweep_angle > 0:
-        draw.arc(track_bbox, start=-90, end=-90 + sweep_angle, fill=ring_color, width=ring_thickness)
+        draw.arc(track_bbox, start=270, end=270 + sweep_angle, fill=(255, 255, 255, 255), width=ring_thickness)
 
     # Centered numbers inside the ring
     count_str = f"{current}/{target}"
