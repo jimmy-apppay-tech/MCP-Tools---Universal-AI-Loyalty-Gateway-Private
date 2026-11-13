@@ -1474,3 +1474,73 @@ async def mcp_runner(
 
             }
 
+
+
+# ---------------------------------------------------------------------------
+# WhatsApp Inbound Message Aggregator / Debounce Buffer (Option A)
+# ---------------------------------------------------------------------------
+_debounce_buffers: Dict[str, Dict[str, Any]] = {}
+_debounce_lock = asyncio.Lock()
+
+@router.post("/api/v2/chat/debounce")
+async def debounce_inbound_message(request: Request):
+    """
+    Debounce buffer for incoming WhatsApp messages.
+    When a customer sends multiple rapid messages (e.g. 'voucher' then 'outlet' within 2s):
+    - Appends text to user buffer.
+    - Waits for the quiet window (default 2.0s).
+    - Returns should_process=True only for the final execution with aggregated text.
+    - Early executions receive should_process=False and terminate silently.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    phone = str(body.get("phone") or body.get("senderPhone") or "").strip().replace("+", "")
+    user_text = str(body.get("userText") or body.get("text") or "").strip()
+    msg_id = str(body.get("messageId") or body.get("id") or "").strip()
+    wait_seconds = float(body.get("waitSeconds") or 2.0)
+
+    if not phone:
+        return {"should_process": True, "aggregatedText": user_text, "count": 1}
+
+    async with _debounce_lock:
+        now = time.time()
+        buf = _debounce_buffers.get(phone)
+        if not buf or (now - buf.get("last_time", 0)) > 15.0:
+            buf = {
+                "messages": [user_text] if user_text else [],
+                "last_time": now,
+                "last_msg_id": msg_id,
+                "version": 1
+            }
+        else:
+            if user_text and user_text not in buf["messages"]:
+                buf["messages"].append(user_text)
+            buf["last_time"] = now
+            buf["last_msg_id"] = msg_id
+            buf["version"] = buf.get("version", 1) + 1
+        _debounce_buffers[phone] = buf
+        my_version = buf["version"]
+
+    await asyncio.sleep(wait_seconds)
+
+    async with _debounce_lock:
+        curr_buf = _debounce_buffers.get(phone)
+        if curr_buf and curr_buf.get("version") == my_version:
+            combined_messages = list(curr_buf.get("messages", []))
+            _debounce_buffers.pop(phone, None)
+            aggregated = " and ".join(combined_messages) if len(combined_messages) > 1 else (combined_messages[0] if combined_messages else user_text)
+            return {
+                "should_process": True,
+                "aggregatedText": aggregated,
+                "messages": combined_messages,
+                "count": len(combined_messages)
+            }
+        else:
+            return {
+                "should_process": False,
+                "aggregatedText": None,
+                "count": len(curr_buf.get("messages", [])) if curr_buf else 0
+            }
