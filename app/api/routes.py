@@ -468,11 +468,15 @@ async def _render_and_cache_qr_badge(
                 and str(v.get("type") or "").strip().lower() != "stamp"
             ])
 
+        # Fetch member contact phone or barcode for 1D laser scanner gun
+        barcode_val = str(profile_data.get("contact") or profile_data.get("phone") or clean_uid or actual_uid).strip()
+
         img_buffer = await asyncio.to_thread(
             render_member_qr_badge,
             brand_name=brand_name,
             member_name=member_name,
             member_id=str(actual_uid),
+            barcode_data=barcode_val,
             qr_data=crm_qr,
             header_bg="#FFFFFF",
             badge_bg="#F3F4F6",
