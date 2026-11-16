@@ -358,6 +358,12 @@ async def execute(
 
             return {"status": "error", "message": "user_id (phone number or email) is required to check availability."}
 
+        # Identity Link Mapping: Check if incoming phone is an alias for a registered member account
+        phone_alias = cache_manager.get_phone_alias(phone_or_keyword)
+        if phone_alias and phone_alias != phone_or_keyword:
+            logger.info(f"Identity Link: Resolved sender {phone_or_keyword} -> registered member {phone_alias}")
+            phone_or_keyword = phone_alias
+
 
 
         # 60s Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
@@ -867,6 +873,13 @@ async def execute(
                 cache_manager.set(f"uid_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=300)
             else:
                 cache_manager.delete(f"uid_map:{reg_payload['contact']}")
+
+            # Identity Link Mapping: If WhatsApp sender phone differs from registered contact, bind them!
+            sender_phone = str(reg_payload.get("sender_phone") or reg_payload.get("senderPhone") or kwargs.get("sender_phone") or kwargs.get("senderPhone") or "").strip()
+            if sender_phone and sender_phone != reg_payload["contact"]:
+                clean_sender = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
+                cache_manager.set_phone_alias(clean_sender, reg_payload["contact"])
+                logger.info(f"Identity Link: Auto-linked sender {clean_sender} to newly registered member {reg_payload['contact']}")
 
             return {
                 "status": "success",
