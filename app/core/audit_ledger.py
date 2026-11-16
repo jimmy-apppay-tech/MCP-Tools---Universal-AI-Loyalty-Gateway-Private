@@ -23,11 +23,6 @@ SCRUB_KEYS = {
     "apikey",
     "api_key",
     "authorization",
-    "birthday",
-    "dob",
-    "contact",
-    "phone",
-    "mobile",
 }
 
 

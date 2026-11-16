@@ -1440,7 +1440,9 @@ async def mcp_runner(
             f"with verified caller='{arguments.get('user_id')}' and args={scrub_sensitive_data(arguments)}"
         )
 
-
+        start_time_mcp = time.time()
+        mcp_status = "success"
+        res = None
 
         try:
 
@@ -1452,17 +1454,18 @@ async def mcp_runner(
 
                     res = await execute_tool(tool_name, arguments)
 
-                return res
-
             else:
 
-                return await execute_tool(tool_name, arguments)
+                res = await execute_tool(tool_name, arguments)
+
+            if isinstance(res, dict) and res.get("status") in ("error", "failed"):
+                mcp_status = "error"
 
         except Exception as e:
 
             logger.error(f"Error executing tool {tool_name}: {e}", exc_info=True)
-
-            return {
+            mcp_status = "error"
+            res = {
 
                 "status": "error",
 
@@ -1473,6 +1476,26 @@ async def mcp_runner(
                 "hint": "Check that all required arguments (e.g. user_id) were provided in args."
 
             }
+        finally:
+            exec_duration_ms = (time.time() - start_time_mcp) * 1000
+            try:
+                # Asynchronously record the execution trace for developer debugging
+                asyncio.create_task(audit_ledger.log_event(
+                    tenant_id=resolved_tid,
+                    user_id=str(arguments.get("user_id") or contact or ""),
+                    tool_name=tool_name,
+                    action=str(arguments.get("action") or action or ""),
+                    arguments=arguments,
+                    status=mcp_status,
+                    execution_time_ms=round(exec_duration_ms, 2),
+                    client_source="mcp_runner",
+                    ip_address=request.client.host if request.client else "",
+                    details={"response": res}
+                ))
+            except Exception as log_err:
+                logger.warning(f"Failed to schedule audit log in mcp_runner: {log_err}")
+
+        return res
 
 
 
@@ -1722,24 +1745,35 @@ async def get_debug_dashboard():
     <!-- Recent Execution Audit Log Table -->
     <div class="card p-5">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-sm font-semibold uppercase text-gray-300">📋 Recent MCP Execution Ledger</h2>
-        <span class="text-xs text-gray-500">Real-time gateway queries</span>
+        <div>
+          <h2 class="text-sm font-semibold uppercase text-gray-300">📋 End-to-End Execution Trace & Payloads</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Click any row to inspect exact incoming arguments & returned CRM response</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-gray-400">Filter:</span>
+          <select id="filter-status" onchange="filterLogs()" class="bg-gray-900 border border-gray-700 text-xs text-gray-300 px-2 py-1 rounded focus:outline-none">
+            <option value="all">All Status</option>
+            <option value="success">Success Only</option>
+            <option value="error">Errors Only</option>
+          </select>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead>
             <tr class="text-gray-400 border-b border-gray-800 pb-2">
               <th class="p-2">Time</th>
-              <th class="p-2">Tool</th>
+              <th class="p-2">Tool Executed</th>
               <th class="p-2">Action</th>
-              <th class="p-2">User ID / Phone</th>
+              <th class="p-2">Caller / Phone</th>
               <th class="p-2">Latency</th>
               <th class="p-2">Status</th>
+              <th class="p-2 text-right">Details</th>
             </tr>
           </thead>
           <tbody id="logs-table" class="divide-y divide-gray-800">
             <tr>
-              <td colspan="6" class="p-4 text-center text-gray-500">Loading ledger logs...</td>
+              <td colspan="7" class="p-4 text-center text-gray-500">Loading ledger logs...</td>
             </tr>
           </tbody>
         </table>
@@ -1747,7 +1781,58 @@ async def get_debug_dashboard():
     </div>
   </div>
 
+  <!-- Trace Detail Modal -->
+  <div id="trace-modal" class="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-gray-900 border border-gray-700 rounded-xl max-w-3xl w-full max-h-5/6 flex flex-col shadow-2xl overflow-hidden" style="max-height: 90vh;">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-gray-950">
+        <div>
+          <h3 id="modal-title" class="text-base font-bold text-white flex items-center gap-2">
+            🔍 Tool Execution Trace
+          </h3>
+          <p id="modal-subtitle" class="text-xs text-gray-400 font-mono mt-0.5">--</p>
+        </div>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-white text-lg font-bold p-1">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4 overflow-y-auto">
+        <!-- Summary Strip -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 bg-gray-950 p-3 rounded border border-gray-800 text-xs">
+          <div><span class="text-gray-500 block">Status:</span><span id="modal-status" class="font-bold">--</span></div>
+          <div><span class="text-gray-500 block">Latency:</span><span id="modal-latency" class="text-gray-300 font-mono">--</span></div>
+          <div><span class="text-gray-500 block">Caller Phone:</span><span id="modal-user" class="text-gray-300 font-mono">--</span></div>
+          <div><span class="text-gray-500 block">Source:</span><span id="modal-source" class="text-gray-300 font-mono">--</span></div>
+        </div>
+
+        <!-- Section 1: Inbound Input Passed -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-blue-400 uppercase tracking-wide">📥 Inbound Input (What Was Passed In)</span>
+            <span class="text-xxs text-gray-500">Arguments & parameters passed to tool</span>
+          </div>
+          <pre id="modal-input" class="bg-black border border-gray-800 rounded p-3 text-xs font-mono text-blue-300 overflow-x-auto max-h-48"></pre>
+        </div>
+
+        <!-- Section 2: Outbound Payload Returned -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-green-400 uppercase tracking-wide">📤 Outbound Response (What Came Back)</span>
+            <span class="text-xxs text-gray-500">Result payload returned from CRM/Engine</span>
+          </div>
+          <pre id="modal-output" class="bg-black border border-gray-800 rounded p-3 text-xs font-mono text-green-300 overflow-x-auto max-h-64"></pre>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 border-t border-gray-800 bg-gray-950 flex justify-end">
+        <button onclick="closeModal()" class="px-4 py-1.5 bg-gray-800 hover:bg-gray-700 text-white rounded text-xs font-semibold">
+          Close Inspector
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    let _allLogs = [];
+
     async function measurePing() {
       const start = performance.now();
       try {
@@ -1766,38 +1851,101 @@ async def get_debug_dashboard():
       try {
         const res = await fetch('/api/v2/debug/logs');
         const data = await res.json();
-        const tbody = document.getElementById('logs-table');
-        tbody.innerHTML = '';
-        
-        if (!data.logs || data.logs.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-gray-500">No tool calls logged yet.</td></tr>';
-          return;
-        }
-
-        data.logs.forEach(row => {
-          const tr = document.createElement('tr');
-          tr.className = 'hover:bg-gray-800 transition';
-          const isOk = row.status === 'success' || row.status === 'ok';
-          const statusBadge = isOk 
-            ? '<span class="px-2 py-0.5 rounded text-xs badge-ok">SUCCESS</span>' 
-            : '<span class="px-2 py-0.5 rounded text-xs badge-err">ERROR</span>';
-          
-          const timeStr = row.timestamp ? row.timestamp.replace('T', ' ').substring(11, 19) : '--:--:--';
-          
-          tr.innerHTML = `
-            <td class="p-2 font-mono text-gray-400">${timeStr}</td>
-            <td class="p-2 font-semibold text-blue-300">${row.tool_name || 'mcp'}</td>
-            <td class="p-2 font-mono text-gray-300">${row.action || '-'}</td>
-            <td class="p-2 font-mono text-gray-400">${row.user_id ? row.user_id.replace(/^(\d{4})\d+(\d{4})$/, '$1****$2') : '-'}</td>
-            <td class="p-2 font-mono text-gray-300">${row.execution_time_ms ? Math.round(row.execution_time_ms) + ' ms' : '-'}</td>
-            <td class="p-2">${statusBadge}</td>
-          `;
-          tbody.appendChild(tr);
-        });
+        _allLogs = data.logs || [];
+        renderTable(_allLogs);
       } catch (e) {
         console.error('Failed to load logs', e);
       }
     }
+
+    function filterLogs() {
+      const val = document.getElementById('filter-status').value;
+      if (val === 'all') {
+        renderTable(_allLogs);
+      } else {
+        renderTable(_allLogs.filter(r => (r.status || '').toLowerCase() === val));
+      }
+    }
+
+    function renderTable(logs) {
+      const tbody = document.getElementById('logs-table');
+      tbody.innerHTML = '';
+      
+      if (!logs || logs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-gray-500">No tool calls logged yet.</td></tr>';
+        return;
+      }
+
+      logs.forEach((row, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-gray-800 cursor-pointer transition';
+        tr.onclick = () => openTraceModal(idx);
+        
+        const isOk = row.status === 'success' || row.status === 'ok';
+        const statusBadge = isOk 
+          ? '<span class="px-2 py-0.5 rounded text-xs badge-ok">SUCCESS</span>' 
+          : '<span class="px-2 py-0.5 rounded text-xs badge-err">ERROR</span>';
+        
+        const timeStr = row.timestamp ? row.timestamp.replace('T', ' ').substring(11, 19) : '--:--:--';
+        const maskedUser = row.user_id ? (row.user_id.length > 6 ? row.user_id.substring(0, 4) + '****' + row.user_id.slice(-4) : row.user_id) : '-';
+        
+        tr.innerHTML = `
+          <td class="p-2 font-mono text-gray-400">${timeStr}</td>
+          <td class="p-2 font-semibold text-blue-300 font-mono">${row.tool_name || 'mcp'}</td>
+          <td class="p-2 font-mono text-gray-300">${row.action || '-'}</td>
+          <td class="p-2 font-mono text-gray-400">${maskedUser}</td>
+          <td class="p-2 font-mono text-gray-300">${row.execution_time_ms ? Math.round(row.execution_time_ms) + ' ms' : '-'}</td>
+          <td class="p-2">${statusBadge}</td>
+          <td class="p-2 text-right"><span class="text-blue-400 hover:underline">Inspect 🔍</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openTraceModal(idx) {
+      const row = _allLogs[idx];
+      if (!row) return;
+
+      document.getElementById('modal-title').innerText = '🔍 ' + (row.tool_name || 'Tool Execution');
+      document.getElementById('modal-subtitle').innerText = 'Timestamp: ' + row.timestamp + ' | ID: #' + row.id;
+
+      const isOk = row.status === 'success' || row.status === 'ok';
+      document.getElementById('modal-status').innerHTML = isOk 
+        ? '<span class="text-green-400">SUCCESS</span>' 
+        : '<span class="text-red-400">ERROR</span>';
+      
+      document.getElementById('modal-latency').innerText = (row.execution_time_ms || 0) + ' ms';
+      document.getElementById('modal-user').innerText = row.user_id || 'N/A';
+      document.getElementById('modal-source').innerText = row.client_source || 'api';
+
+      // Parse Input Arguments
+      let parsedArgs = row.arguments;
+      if (typeof parsedArgs === 'string') {
+        try { parsedArgs = JSON.parse(parsedArgs); } catch (e) {}
+      }
+      document.getElementById('modal-input').innerText = JSON.stringify(parsedArgs, null, 2);
+
+      // Parse Outbound Details/Response
+      let parsedDetails = row.details;
+      if (typeof parsedDetails === 'string') {
+        try { parsedDetails = JSON.parse(parsedDetails); } catch (e) {}
+      }
+      const responsePayload = (parsedDetails && parsedDetails.response !== undefined) 
+        ? parsedDetails.response 
+        : parsedDetails;
+      document.getElementById('modal-output').innerText = JSON.stringify(responsePayload, null, 2);
+
+      document.getElementById('trace-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('trace-modal').classList.add('hidden');
+    }
+
+    // Close modal on Escape
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+    });
 
     async function testCheckAvailability() {
       const phone = document.getElementById('test-phone').value.trim();
