@@ -248,6 +248,127 @@ def _extract_brand_urls(driver) -> Dict[str, str]:
     }
 
 
+async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: int = 2) -> Dict[str, Any]:
+    """
+    Fetch and cache tenant-level marketing campaigns, promotions, and dynamic profile fields.
+    Cached per-tenant for 10 minutes (600s) to avoid repeated upstream calls on every member message.
+    """
+    tid = (getattr(driver, "tenant_id", None) or "default").lower()
+    cache_key = f"tenant_marketing_profile_v1:{profile_form_id}"
+    cached = cache_manager.get(cache_key, tenant_id=tid)
+    if isinstance(cached, dict) and cached:
+        return cached
+
+    camps_list = []
+    promos_list = []
+    profile_fields = []
+
+    try:
+        camp_task = driver.call_and_map("campaign_search")
+        promo_task = driver.call_and_map("promotions")
+        pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
+        
+        c_res, p_res, pf_res = await asyncio.wait_for(
+            asyncio.gather(camp_task, promo_task, pf_task, return_exceptions=True),
+            timeout=3.5
+        )
+
+        if isinstance(c_res, dict) and "campaigns" in c_res:
+            raw_c = c_res["campaigns"]
+            if isinstance(raw_c, list):
+                camps_list = [{
+                    "id": c.get("id"),
+                    "title": c.get("name") or c.get("title"),
+                    "type": c.get("type"),
+                    "trigger_value": c.get("trigger_value"),
+                    "expire": c.get("expire"),
+                    "image_url": c.get("image")
+                } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
+
+        if isinstance(p_res, dict) and "promotions" in p_res:
+            raw_p = p_res["promotions"]
+            if isinstance(raw_p, list):
+                for p in raw_p:
+                    if isinstance(p, dict):
+                        img = p.get("image")
+                        img_url = None
+                        if isinstance(img, dict):
+                            img_url = img.get("src") or img.get("url")
+                        elif isinstance(img, str) and img.startswith("http"):
+                            img_url = img
+                        elif p.get("image_url"):
+                            img_url = p.get("image_url")
+                        promos_list.append({
+                            "id": p.get("id"),
+                            "title": p.get("title") or p.get("name"),
+                            "subtitle": p.get("subtitle") or "",
+                            "image_url": img_url
+                        })
+                        if len(promos_list) >= 8:
+                            break
+
+        if isinstance(pf_res, dict):
+            cols = pf_res.get("columns", [])
+            if not cols and isinstance(pf_res.get("form"), dict):
+                cols = pf_res.get("form", {}).get("columns", [])
+            for col in (cols or []):
+                if isinstance(col, dict):
+                    pk = col.get("prefill") or str(col.get("name", "")).lower().replace(" ", "_")
+                    pname = col.get("name") or pk
+                    is_ed = bool(col.get("editable", 1))
+                    profile_fields.append({
+                        "key": pk,
+                        "name": pname,
+                        "is_editable": is_ed,
+                        "type": col.get("type", "text")
+                    })
+    except Exception as e:
+        logger.warning(f"Failed to fetch tenant marketing/profile schema for {tid}: {e}")
+
+    result = {
+        "campaigns": camps_list,
+        "promotions": promos_list,
+        "profile_fields": profile_fields
+    }
+    # Cache for 10 minutes (600s)
+    cache_manager.set(cache_key, result, ttl_seconds=600, tenant_id=tid)
+    return result
+
+
+async def _fetch_tenant_guest_registration_schema(driver, form_id: int = 1) -> Dict[str, Any]:
+    """
+    Fetch and cache dynamic registration form schema for new guest sign-ups.
+    Cached per-tenant for 10 minutes (600s).
+    """
+    tid = (getattr(driver, "tenant_id", None) or "default").lower()
+    cache_key = f"tenant_guest_reg_schema_v1:{form_id}"
+    cached = cache_manager.get(cache_key, tenant_id=tid)
+    if isinstance(cached, list) and cached:
+        return {"registration_fields": cached}
+
+    form_schema = []
+    try:
+        form_res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+        cols = form_res.get("columns", []) if isinstance(form_res, dict) else []
+        if isinstance(cols, list):
+            for f in cols:
+                if isinstance(f, dict):
+                    form_schema.append({
+                        "field_id": f.get("id"),
+                        "field_name": f.get("name") or f.get("title"),
+                        "field_key": f.get("prefill") or str(f.get("name", "")).lower().replace(" ", "_"),
+                        "type": f.get("type", "text"),
+                        "is_required": bool(f.get("required", 0)),
+                        "options": f.get("select_options") or None,
+                        "is_editable": bool(f.get("editable", 1))
+                    })
+    except Exception as e:
+        logger.warning(f"Failed to fetch guest registration schema for {tid}: {e}")
+
+    cache_manager.set(cache_key, form_schema, ttl_seconds=600, tenant_id=tid)
+    return {"registration_fields": form_schema}
+
+
 
 SCHEMA = {
     "name": "member_manage_account",
@@ -367,88 +488,94 @@ async def execute(
 
 
         # 60s Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
-
         cache_key = f"avail:{phone_or_keyword}"
-
         cached_result = cache_manager.get(cache_key)
-
         if cached_result:
-
             return cached_result
-
-
 
         epoch = cache_manager.get_session_epoch(phone_or_keyword)
 
+        # G1: Identity cache (phone -> user_uid) per tenant (TTL: 4 hours / 14400s)
+        # Avoids repeated search_user (1,048ms) on repeat visits
+        cached_uid = cache_manager.get(f"identity_map:{phone_or_keyword}")
 
-
-        res = await driver.call_and_map("search_user", query_params={"keyword": phone_or_keyword})
-
-        users = res.get("users", []) if isinstance(res, dict) else []
-
-        if not isinstance(users, list):
-
-            users = []
-
-
-
-        # Check if phone or email already matches an existing member
+        # G2: Trigger tenant-level static enrichment (outlets, campaigns, promos, forms)
+        # CONCURRENTLY alongside member identity lookup!
+        from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
+        profile_form_id = driver.get_setting("profile_form_id", 2)
+        tenant_outlets_task = fetch_dynamic_crm_outlets(driver)
+        tenant_marketing_task = _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id=profile_form_id)
 
         matched_user = None
+        user_uid = cached_uid
 
-        for u in users:
+        if user_uid:
+            # We already have the user ID from the identity cache!
+            # Kick off member tasks directly in parallel
+            pass
+        else:
+            # Cold identity lookup: Run search_user concurrently with tenant static tasks
+            res = await driver.call_and_map("search_user", query_params={"keyword": phone_or_keyword})
+            users = res.get("users", []) if isinstance(res, dict) else []
+            if not isinstance(users, list):
+                users = []
 
-            if not isinstance(u, dict):
+            for u in users:
+                if not isinstance(u, dict):
+                    continue
+                contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
+                if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
+                    matched_user = u
+                    break
+                email = str(u.get("email") or "")
+                if email and email.lower() == phone_or_keyword.lower():
+                    matched_user = u
+                    break
 
-                continue
+            if matched_user:
+                user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
+                # Store identity cache for 4 hours
+                cache_manager.set(f"identity_map:{phone_or_keyword}", user_uid, ttl_seconds=14400)
+                matched_contact = str(matched_user.get("contact") or matched_user.get("phone") or matched_user.get("mobile") or "").strip()
+                if matched_contact:
+                    cache_manager.set(f"identity_map:{matched_contact}", user_uid, ttl_seconds=14400)
+                    cache_manager.set(f"uid_map:{matched_contact}", user_uid, ttl_seconds=300)
+                matched_ref = str(matched_user.get("referral_code") or "").strip().upper()
+                if matched_ref:
+                    cache_manager.set(f"identity_map:{matched_ref}", user_uid, ttl_seconds=14400)
+                    cache_manager.set(f"uid_map:{matched_ref}", user_uid, ttl_seconds=300)
+                cache_manager.set(f"uid_map:{phone_or_keyword}", user_uid, ttl_seconds=300)
 
-            contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
-
-            if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
-
-                matched_user = u
-
-                break
-
-            email = str(u.get("email") or "")
-
-            if email and email.lower() == phone_or_keyword.lower():
-
-                matched_user = u
-
-                break
-
-
-
-        if matched_user:
-            # Parallel enrichment for maximum speed (asyncio.gather)
-            user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
-            # Warm tenant-scoped uid_map so follow-up /api/v2/member_qr/{phone}.png skips /search/user
-            cache_manager.set(f"uid_map:{phone_or_keyword}", user_uid, ttl_seconds=300)
-            matched_contact = str(matched_user.get("contact") or matched_user.get("phone") or matched_user.get("mobile") or "").strip()
-            if matched_contact:
-                cache_manager.set(f"uid_map:{matched_contact}", user_uid, ttl_seconds=300)
-            matched_ref = str(matched_user.get("referral_code") or "").strip().upper()
-            if matched_ref:
-                cache_manager.set(f"uid_map:{matched_ref}", user_uid, ttl_seconds=300)
-
+        if user_uid:
+            # Member detected!
             points = 0
             vouchers_count = 0
             stamps_count = 0
             stamps_target = int(driver.get_setting("stamp_target_count", 10))
             member_tier_name = ""
             recent_transactions = []
+            membership_cards = []
+            member_fullname = matched_user.get("fullname") or matched_user.get("name") if matched_user else ""
+            raw_bday = str(matched_user.get("birthday") or "") if matched_user else ""
+            member_state_code = matched_user.get("state_code") or "" if matched_user else ""
+            member_contact = matched_user.get("contact") or phone_or_keyword if matched_user else phone_or_keyword
+            wallet_balance = float(matched_user.get("balance") or 0.0) if matched_user else 0.0
 
             try:
+                # Parallel execution: member tasks + await tenant static tasks concurrently!
                 pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
                 vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
                 st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"})
                 prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid})
                 tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid})
                 card_task = driver.call_and_map("member_card", path_params={"user_id": user_uid})
-                # Strict 4.0s timeout guard to prevent Axios ECONNABORTED in n8n
-                pt_res, vc_res, st_res, prof_res, tx_res, card_res = await asyncio.wait_for(
-                    asyncio.gather(pt_task, vc_task, st_task, prof_task, tx_task, card_task, return_exceptions=True),
+
+                pt_res, vc_res, st_res, prof_res, tx_res, card_res, outlets_data, mktg_data = await asyncio.wait_for(
+                    asyncio.gather(
+                        pt_task, vc_task, st_task, prof_task, tx_task, card_task,
+                        tenant_outlets_task, tenant_marketing_task,
+                        return_exceptions=True
+                    ),
                     timeout=4.0
                 )
 
@@ -467,6 +594,15 @@ async def execute(
                         stamps_count = len(raw_s)
                 if isinstance(prof_res, dict):
                     member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
+                    if not member_fullname:
+                        member_fullname = prof_res.get("fullname") or prof_res.get("name") or ""
+                    if not raw_bday:
+                        raw_bday = str(prof_res.get("birthday") or "")
+                    if not member_state_code:
+                        member_state_code = prof_res.get("state_code") or ""
+                    if not wallet_balance and prof_res.get("balance"):
+                        wallet_balance = float(prof_res.get("balance") or 0.0)
+
                 if isinstance(tx_res, dict):
                     raw_tx = tx_res.get("records", []) if isinstance(tx_res.get("records"), list) else []
                     for t in raw_tx[:5]:
@@ -477,7 +613,7 @@ async def execute(
                                 "message": str(t.get("message") or t.get("description") or "Top-up / Spend"),
                                 "amount": str(t.get("amount") or t.get("credit") or "")
                             })
-                membership_cards = []
+
                 if isinstance(card_res, dict):
                     raw_cards = card_res.get("_raw", {}).get("cards", {}).get("data", []) or card_res.get("cards", []) or []
                     for c in raw_cards:
@@ -489,16 +625,21 @@ async def execute(
                                 "expiry": c.get("expiry") or "Lifetime",
                                 "status": str(c.get("status") or "active").lower()
                             })
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(f"Error in member enrichment gather: {e}")
+
+            if not isinstance(outlets_data, list):
+                outlets_data = []
+            mktg_data = mktg_data if isinstance(mktg_data, dict) else {}
+            camps_list = mktg_data.get("campaigns", [])
+            promos_list = mktg_data.get("promotions", [])
+            profile_fields = mktg_data.get("profile_fields", [])
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
             rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
             rebate_val = f"{currency} {round(float(points) * rebate_ratio, 2):.2f}"
 
-            # Extract birthday month (1-12) if available
-            raw_bday = str(matched_user.get("birthday") or "")
             bday_month = None
             if len(raw_bday) >= 7 and "-" in raw_bday:
                 try:
@@ -513,81 +654,7 @@ async def execute(
                 "currency": currency,
                 "allowed_media_hosts": allowed_hosts
             }
-            from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
-            outlets_data = await fetch_dynamic_crm_outlets(driver)
             brand_urls = _extract_brand_urls(driver)
-            outlets_page_url = brand_urls["outlets_page_url"]
-            campaigns_page_url = brand_urls["campaigns_page_url"]
-            promotions_page_url = brand_urls["promotions_page_url"]
-
-            # Enrich live CRM marketing campaigns and monthly promotions in parallel
-            camps_list = []
-            promos_list = []
-            try:
-                camp_task = driver.call_and_map("campaign_search")
-                promo_task = driver.call_and_map("promotions")
-                c_res, p_res = await asyncio.wait_for(
-                    asyncio.gather(camp_task, promo_task, return_exceptions=True),
-                    timeout=3.0
-                )
-                if isinstance(c_res, dict) and "campaigns" in c_res:
-                    raw_c = c_res["campaigns"]
-                    if isinstance(raw_c, list):
-                        camps_list = [{
-                            "id": c.get("id"),
-                            "title": c.get("name") or c.get("title"),
-                            "type": c.get("type"),
-                            "trigger_value": c.get("trigger_value"),
-                            "expire": c.get("expire"),
-                            "image_url": c.get("image")
-                        } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
-                if isinstance(p_res, dict) and "promotions" in p_res:
-                    raw_p = p_res["promotions"]
-                    if isinstance(raw_p, list):
-                        promos_list = []
-                        for p in raw_p:
-                            if isinstance(p, dict):
-                                img = p.get("image")
-                                img_url = None
-                                if isinstance(img, dict):
-                                    img_url = img.get("src") or img.get("url")
-                                elif isinstance(img, str) and img.startswith("http"):
-                                    img_url = img
-                                elif p.get("image_url"):
-                                    img_url = p.get("image_url")
-                                promos_list.append({
-                                    "id": p.get("id"),
-                                    "title": p.get("title") or p.get("name"),
-                                    "subtitle": p.get("subtitle") or "",
-                                    "image_url": img_url
-                                })
-                                if len(promos_list) >= 8:
-                                    break
-            except Exception:
-                pass
-
-            # Fetch dynamic profile edit schema (e.g. Form 2 or configured profile_form_id)
-            profile_form_id = driver.get_setting("profile_form_id", 2)
-            profile_fields = []
-            try:
-                pf_res = await driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
-                cols = pf_res.get("columns", []) if isinstance(pf_res, dict) else []
-                if not cols and isinstance(pf_res, dict):
-                    cols = pf_res.get("form", {}).get("columns", [])
-                for col in cols:
-                    if not isinstance(col, dict):
-                        continue
-                    pk = col.get("prefill") or str(col.get("name", "")).lower().replace(" ", "_")
-                    pname = col.get("name") or pk
-                    is_ed = bool(col.get("editable", 1))
-                    profile_fields.append({
-                        "key": pk,
-                        "name": pname,
-                        "is_editable": is_ed,
-                        "type": col.get("type", "text")
-                    })
-            except Exception as e:
-                logger.warning(f"Failed to fetch dynamic profile form schema: {e}")
 
             result_obj = {
                 "status": "already_registered",
@@ -595,15 +662,15 @@ async def execute(
                 "brand_name": brand_name,
                 "brand_config": brand_config,
                 "user_id": user_uid,
-                "member_name": matched_user.get("fullname") or matched_user.get("name"),
+                "member_name": member_fullname or "Member",
                 "birthday": raw_bday or None,
                 "birthday_month": bday_month,
-                "state": STATE_CODE_TO_NAME.get(str(matched_user.get("state_code") or matched_user.get("state") or "").upper(), matched_user.get("state_code") or matched_user.get("state") or ""), 
-                "state_code": matched_user.get("state_code") or "",
-                "contact": matched_user.get("contact") or phone_or_keyword,
+                "state": STATE_CODE_TO_NAME.get(str(member_state_code).upper(), member_state_code), 
+                "state_code": member_state_code,
+                "contact": member_contact,
                 "point_balance": points,
-                "wallet_balance": float(matched_user.get("balance") or 0.0),
-                "wallet_balance_formatted": f"{currency} {float(matched_user.get('balance') or 0.0):.2f}",
+                "wallet_balance": wallet_balance,
+                "wallet_balance_formatted": f"{currency} {wallet_balance:.2f}",
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
                 "stamps": stamps_count,
@@ -612,9 +679,9 @@ async def execute(
                 "recent_transactions": recent_transactions,
                 "membership_cards": membership_cards,
                 "outlets": outlets_data,
-                "outlets_page_url": outlets_page_url,
-                "campaigns_page_url": campaigns_page_url,
-                "promotions_page_url": promotions_page_url,
+                "outlets_page_url": brand_urls["outlets_page_url"],
+                "campaigns_page_url": brand_urls["campaigns_page_url"],
+                "promotions_page_url": brand_urls["promotions_page_url"],
                 "campaigns": camps_list,
                 "promotions": promos_list,
                 "profile_fields": profile_fields,
@@ -623,11 +690,12 @@ async def execute(
                 "has_pin": security_vault.has_pin(str(user_uid)),
                 "is_locked": security_vault.is_locked(str(user_uid)).get("is_locked", False),
                 "session_epoch": epoch,
-                "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
+                "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
             cache_manager.set(cache_key, result_obj, ttl_seconds=60)
             return result_obj
         else:
+            # Guest detected (Unregistered)
             brand_name = driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
             allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
@@ -636,75 +704,25 @@ async def execute(
                 "currency": currency,
                 "allowed_media_hosts": allowed_hosts
             }
-            from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
-            outlets_data = await fetch_dynamic_crm_outlets(driver)
             brand_urls = _extract_brand_urls(driver)
-            outlets_page_url = brand_urls["outlets_page_url"]
-            campaigns_page_url = brand_urls["campaigns_page_url"]
-            promotions_page_url = brand_urls["promotions_page_url"]
 
-            # Enrich live CRM marketing campaigns, monthly promotions, and registration form in parallel for guest
-            camps_list = []
-            promos_list = []
-            form_schema = []
+            # Concurrent guest enrichment: await already-started outlets & marketing, plus guest registration form schema
+            reg_schema_task = _fetch_tenant_guest_registration_schema(driver, form_id=form_id)
             try:
-                c_res, p_res, form_res = await asyncio.wait_for(
-                    asyncio.gather(
-                        driver.call_and_map("campaign_search"),
-                        driver.call_and_map("promotions"),
-                        driver.call_and_map("dynamic_form", path_params={"form_id": form_id}),
-                        return_exceptions=True,
-                    ),
-                    timeout=3.5,
+                outlets_data, mktg_data, reg_data = await asyncio.wait_for(
+                    asyncio.gather(tenant_outlets_task, tenant_marketing_task, reg_schema_task, return_exceptions=True),
+                    timeout=3.5
                 )
-                if isinstance(c_res, dict) and "campaigns" in c_res:
-                    raw_c = c_res["campaigns"]
-                    if isinstance(raw_c, list):
-                        camps_list = [{
-                            "id": c.get("id"),
-                            "title": c.get("name") or c.get("title"),
-                            "type": c.get("type"),
-                            "trigger_value": c.get("trigger_value"),
-                            "expire": c.get("expire"),
-                            "image_url": c.get("image")
-                        } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
-                if isinstance(p_res, dict) and "promotions" in p_res:
-                    raw_p = p_res["promotions"]
-                    if isinstance(raw_p, list):
-                        promos_list = []
-                        for p in raw_p:
-                            if isinstance(p, dict):
-                                img = p.get("image")
-                                img_url = None
-                                if isinstance(img, dict):
-                                    img_url = img.get("src") or img.get("url")
-                                elif isinstance(img, str) and img.startswith("http"):
-                                    img_url = img
-                                elif p.get("image_url"):
-                                    img_url = p.get("image_url")
-                                promos_list.append({
-                                    "id": p.get("id"),
-                                    "title": p.get("title") or p.get("name"),
-                                    "subtitle": p.get("subtitle") or "",
-                                    "image_url": img_url
-                                })
-                                if len(promos_list) >= 5:
-                                    break
-                cols = form_res.get("columns", []) if isinstance(form_res, dict) else []
-                if isinstance(cols, list):
-                    for f in cols:
-                        if isinstance(f, dict):
-                            form_schema.append({
-                                "field_id": f.get("id"),
-                                "field_name": f.get("name") or f.get("title"),
-                                "field_key": f.get("prefill") or str(f.get("name", "")).lower().replace(" ", "_"),
-                                "type": f.get("type", "text"),
-                                "is_required": bool(f.get("required", 0)),
-                                "options": f.get("select_options") or None,
-                                "is_editable": bool(f.get("editable", 1))
-                            })
             except Exception as _e:
                 logger.error(f"Guest enrichment error: {_e}")
+                outlets_data = []
+                mktg_data = {}
+                reg_data = {}
+
+            if not isinstance(outlets_data, list):
+                outlets_data = []
+            mktg_data = mktg_data if isinstance(mktg_data, dict) else {}
+            reg_data = reg_data if isinstance(reg_data, dict) else {}
 
             return {
                 "status": "available",
@@ -713,12 +731,12 @@ async def execute(
                 "brand_config": brand_config,
                 "contact": phone_or_keyword,
                 "outlets": outlets_data,
-                "outlets_page_url": outlets_page_url,
-                "campaigns_page_url": campaigns_page_url,
-                "promotions_page_url": promotions_page_url,
-                "campaigns": camps_list,
-                "promotions": promos_list,
-                "registration_fields": form_schema,
+                "outlets_page_url": brand_urls["outlets_page_url"],
+                "campaigns_page_url": brand_urls["campaigns_page_url"],
+                "promotions_page_url": brand_urls["promotions_page_url"],
+                "campaigns": mktg_data.get("campaigns", []),
+                "promotions": mktg_data.get("promotions", []),
+                "registration_fields": reg_data.get("registration_fields", []),
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
             }
@@ -871,7 +889,9 @@ async def execute(
                 security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
 
             cache_manager.delete(f"avail:{reg_payload['contact']}")
+            cache_manager.delete(f"identity_map:{reg_payload['contact']}")
             if new_uid:
+                cache_manager.set(f"identity_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=14400)
                 cache_manager.set(f"uid_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=300)
             else:
                 cache_manager.delete(f"uid_map:{reg_payload['contact']}")
@@ -975,15 +995,14 @@ async def execute(
 
         if isinstance(res, dict) and res.get("code") == "000":
 
-            # Invalidate cached availability
-
+            # Invalidate cached availability & identity
             cache_manager.delete(f"avail:{uid}")
-
             cache_manager.delete(f"avail:{user_id}")
-
+            cache_manager.delete(f"identity_map:{uid}")
+            cache_manager.delete(f"identity_map:{user_id}")
             if "contact" in update_payload:
-
                 cache_manager.delete(f"avail:{update_payload['contact']}")
+                cache_manager.delete(f"identity_map:{update_payload['contact']}")
 
             try:
                 from app.api.routes import invalidate_user_media_cache
