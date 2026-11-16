@@ -1641,6 +1641,11 @@ async def api_set_pin(request: Request):
 
     from app.core.security_vault import security_vault
     res = security_vault.set_pin(user_id=str(user_id), pin=str(pin), phone=phone)
+    if res.get("status") == "success":
+        # Invalidate member snapshot so has_pin immediately reflects True
+        cache_manager.delete(f"avail:{user_id}")
+        if phone:
+            cache_manager.delete(f"avail:{phone}")
     return res
 
 

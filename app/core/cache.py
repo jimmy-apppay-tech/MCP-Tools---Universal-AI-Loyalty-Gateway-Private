@@ -252,7 +252,12 @@ class HybridCacheManager:
         clean_target = str(registered_phone).replace('+', '').replace('-', '').replace(' ', '').strip()
         if clean_sender and clean_target:
             self.set(f"phone_alias:{clean_sender}", clean_target, ttl_seconds=ttl_seconds)
-            logger.info(f"Identity Link: Mapped sender {clean_sender} -> member {clean_target} (TTL {ttl_seconds}s)")
+            # Invalidate cached availability & identity mapping for both phones immediately
+            self.delete(f"avail:{clean_sender}")
+            self.delete(f"identity_map:{clean_sender}")
+            self.delete(f"avail:{clean_target}")
+            self.delete(f"identity_map:{clean_target}")
+            logger.info(f"Identity Link: Mapped sender {clean_sender} -> member {clean_target} and invalidated caches")
 
     def get_phone_alias(self, sender_phone: str) -> Optional[str]:
         """Resolve any linked member phone for the incoming sender phone."""
@@ -266,8 +271,14 @@ class HybridCacheManager:
         """Remove linked alias mapping for a sender phone."""
         clean_sender = str(sender_phone).replace('+', '').replace('-', '').replace(' ', '').strip()
         if clean_sender:
+            old_alias = self.get_phone_alias(clean_sender)
             self.delete(f"phone_alias:{clean_sender}")
-            logger.info(f"Identity Link: Removed alias for sender {clean_sender}")
+            self.delete(f"avail:{clean_sender}")
+            self.delete(f"identity_map:{clean_sender}")
+            if old_alias:
+                self.delete(f"avail:{old_alias}")
+                self.delete(f"identity_map:{old_alias}")
+            logger.info(f"Identity Link: Removed alias for sender {clean_sender} and invalidated caches")
 
 # Global Singleton
 cache_manager = HybridCacheManager()

@@ -888,16 +888,29 @@ async def execute(
             if pin_to_set and new_uid:
                 security_vault.set_pin(str(new_uid), str(pin_to_set), phone=reg_payload["contact"])
 
+            # Invalidate both registered contact and sender phone (alias) immediately
+            sender_phone = str(reg_payload.get("sender_phone") or reg_payload.get("senderPhone") or kwargs.get("sender_phone") or kwargs.get("senderPhone") or "").strip()
             cache_manager.delete(f"avail:{reg_payload['contact']}")
             cache_manager.delete(f"identity_map:{reg_payload['contact']}")
+            if sender_phone:
+                clean_s = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
+                cache_manager.delete(f"avail:{clean_s}")
+                cache_manager.delete(f"identity_map:{clean_s}")
+
             if new_uid:
                 cache_manager.set(f"identity_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=14400)
                 cache_manager.set(f"uid_map:{reg_payload['contact']}", str(new_uid), ttl_seconds=300)
+                if sender_phone:
+                    clean_s = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
+                    cache_manager.set(f"identity_map:{clean_s}", str(new_uid), ttl_seconds=14400)
+                    cache_manager.set(f"uid_map:{clean_s}", str(new_uid), ttl_seconds=300)
             else:
                 cache_manager.delete(f"uid_map:{reg_payload['contact']}")
+                if sender_phone:
+                    clean_s = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
+                    cache_manager.delete(f"uid_map:{clean_s}")
 
             # Identity Link Mapping: If WhatsApp sender phone differs from registered contact, bind them!
-            sender_phone = str(reg_payload.get("sender_phone") or reg_payload.get("senderPhone") or kwargs.get("sender_phone") or kwargs.get("senderPhone") or "").strip()
             if sender_phone and sender_phone != reg_payload["contact"]:
                 clean_sender = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
                 cache_manager.set_phone_alias(clean_sender, reg_payload["contact"])

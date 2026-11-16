@@ -287,6 +287,13 @@ async def execute_redemption(
         data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
         claim_res = await driver.call_endpoint("voucher_claim", json_body=data)
 
+        # Invalidate member snapshot and media caches immediately upon points burn / reward claim
+        cache_manager.delete(f"avail:{actual_uid}")
+        cache_manager.delete(f"avail:{user_id}")
+        cache_manager.delete_prefix(f"qr:{actual_uid}:")
+        cache_manager.delete_prefix(f"voucher:{actual_uid}:")
+        cache_manager.delete_prefix(f"stamp:{actual_uid}:")
+
         claimed = {
             "status": "success",
             "action": "claim",
