@@ -1664,6 +1664,55 @@ async def api_verify_pin(request: Request):
 
 
 # -----------------------------------------------------------------------------
+# WhatsApp Message & Reply Trace Logger Endpoint
+# -----------------------------------------------------------------------------
+@router.post("/api/v2/debug/trace_whatsapp")
+async def trace_whatsapp_interaction(request: Request):
+    """
+    Records an incoming customer WhatsApp message and the resulting bot reply
+    directly into the audit ledger so it immediately appears in the /debug console.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    phone = str(body.get("phone") or body.get("senderPhone") or "").strip()
+    user_text = str(body.get("user_text") or body.get("userText") or "").strip()
+    reply_text = str(body.get("reply_text") or body.get("reply") or body.get("text") or "").strip()
+    source_type = str(body.get("source_type") or "fast_path").strip()
+    media_url = body.get("media_url")
+    latency_ms = float(body.get("latency_ms") or 0.0)
+
+    # Log into audit ledger asynchronously
+    asyncio.create_task(audit_ledger.log_event(
+        tenant_id="oasis",
+        user_id=phone,
+        tool_name=f"whatsapp_{source_type}",
+        action="inbound_chat",
+        arguments={
+            "phone": phone,
+            "incoming_user_message": user_text,
+            "channel": "whatsapp"
+        },
+        status="success",
+        execution_time_ms=latency_ms,
+        client_source="whatsapp_bot",
+        ip_address=request.client.host if request.client else "",
+        details={
+            "response": {
+                "bot_reply": reply_text,
+                "has_media": bool(media_url),
+                "media_url": media_url,
+                "source": source_type
+            }
+        }
+    ))
+
+    return {"status": "success", "logged": True}
+
+
+# -----------------------------------------------------------------------------
 # Developer / Demo Debug Console (/debug)
 # -----------------------------------------------------------------------------
 from fastapi.responses import HTMLResponse
