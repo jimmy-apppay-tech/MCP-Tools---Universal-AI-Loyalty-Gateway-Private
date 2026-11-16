@@ -620,6 +620,8 @@ async def execute(
                 "profile_fields": profile_fields,
                 "profile_editable_fields": [f["key"] for f in profile_fields if f["is_editable"]],
                 "profile_locked_fields": [f["key"] for f in profile_fields if not f["is_editable"]],
+                "has_pin": security_vault.has_pin(str(user_uid)),
+                "is_locked": security_vault.is_locked(str(user_uid)).get("is_locked", False),
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({matched_user.get('fullname')})."
             }
