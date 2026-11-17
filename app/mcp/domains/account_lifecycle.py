@@ -588,9 +588,23 @@ async def execute(
                     is_degraded = True
                     logger.warning(f"point_history call failed or timed out for user {user_uid}: {pt_res}")
 
+                active_vouchers_list = []
                 if isinstance(vc_res, dict) and "records" in vc_res:
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-                    vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
+                    for v in raw_v:
+                        if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available"):
+                            v_code = str(v.get("code") or v.get("voucher_code") or "").strip()
+                            v_title = str(v.get("title") or v.get("name") or "Cash Voucher").strip()
+                            v_val = str(v.get("value") or v.get("amount") or "1.00").strip()
+                            v_exp = str(v.get("expires_at") or v.get("valid_to") or v.get("expiry_date") or "").strip()
+                            active_vouchers_list.append({
+                                "id": v.get("id"),
+                                "code": v_code,
+                                "title": v_title,
+                                "value": v_val,
+                                "expires_at": v_exp
+                            })
+                    vouchers_count = len(active_vouchers_list)
                 else:
                     vouchers_count = None
                     is_degraded = True
@@ -691,6 +705,7 @@ async def execute(
                 "wallet_balance_formatted": f"{currency} {wallet_balance:.2f}",
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
+                "active_vouchers": active_vouchers_list,
                 "stamps": stamps_count,
                 "stamps_target": stamps_target,
                 "tier_name": member_tier_name,
