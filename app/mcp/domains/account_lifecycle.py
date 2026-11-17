@@ -1149,6 +1149,21 @@ async def execute(
 
 
 
+    # Action 7: Verify Member Account Password against CRM
+    elif action in ("verify_password", "check_password"):
+        phone = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
+        pwd = str(data.get("password") or kwargs.get("password") or "").strip()
+        if not phone or not pwd:
+            return {"status": "error", "valid": False, "message": "Phone and password required."}
+        
+        from app.services.crm_ticket_service import verify_member_password
+        is_valid = verify_member_password(phone, pwd)
+        return {
+            "status": "success" if is_valid else "error",
+            "valid": is_valid,
+            "message": "Password verified successfully." if is_valid else "Incorrect password."
+        }
+
     # Action 6: Submit Customer Support Ticket / Feedback (Form #113)
     elif action in ("submit_ticket", "submit_feedback", "support_ticket"):
         phone = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()

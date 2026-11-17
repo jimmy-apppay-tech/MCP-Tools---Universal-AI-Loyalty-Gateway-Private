@@ -49,3 +49,38 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
     return r.json()
 
 print(submit_support_ticket("01130516004", "4", "Test change birthday from python test runner"))
+
+
+def verify_member_password(mobile: str, password: str) -> bool:
+    api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+    license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+    path = "user/login/mobile"
+    token = generate_crm_token(path, api_key)
+
+    headers = {
+        "Content-Type": "application/json",
+        "license_key": license_key,
+        "apikey": token,
+        "token": token,
+        "platform": "web",
+        "App-Version": "4.4.23",
+        "User-Agent": "Mozilla/5.0"
+    }
+
+    url = f"https://oasis.crm.app360.my/{path}"
+    # Ensure calling code format e.g. 601130516004
+    clean_m = str(mobile).replace("+", "").replace("-", "").replace(" ", "").strip()
+    if clean_m.startswith("0"):
+        clean_m = "60" + clean_m[1:]
+
+    payload = {
+        "mobile": clean_m,
+        "password": str(password).strip()
+    }
+
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=10)
+        data = r.json()
+        return (data.get("code") == "000" and "user" in data)
+    except Exception as e:
+        return False
