@@ -495,8 +495,9 @@ async def execute(
 
         epoch = cache_manager.get_session_epoch(phone_or_keyword)
 
-        # G1: Identity cache (phone -> user_uid) per tenant (TTL: 4 hours / 14400s)
-        # Avoids repeated search_user (1,048ms) on repeat visits
+        # G1: Identity cache (phone -> user_uid) per tenant (TTL: 60s without Redis, or 14400s with Redis)
+        # Without Redis, multi-worker consistency requires a short TTL (60s) to avoid stale cross-worker mappings
+        identity_ttl = 14400 if getattr(cache_manager, "_use_redis", False) else 60
         cached_uid = cache_manager.get(f"identity_map:{phone_or_keyword}")
 
         # G2: Trigger tenant-level static enrichment (outlets, campaigns, promos, forms)
@@ -534,20 +535,21 @@ async def execute(
 
             if matched_user:
                 user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
-                # Store identity cache for 4 hours
-                cache_manager.set(f"identity_map:{phone_or_keyword}", user_uid, ttl_seconds=14400)
+                # Store identity cache (60s without Redis, 14400s with Redis)
+                cache_manager.set(f"identity_map:{phone_or_keyword}", user_uid, ttl_seconds=identity_ttl)
                 matched_contact = str(matched_user.get("contact") or matched_user.get("phone") or matched_user.get("mobile") or "").strip()
                 if matched_contact:
-                    cache_manager.set(f"identity_map:{matched_contact}", user_uid, ttl_seconds=14400)
+                    cache_manager.set(f"identity_map:{matched_contact}", user_uid, ttl_seconds=identity_ttl)
                     cache_manager.set(f"uid_map:{matched_contact}", user_uid, ttl_seconds=300)
                 matched_ref = str(matched_user.get("referral_code") or "").strip().upper()
                 if matched_ref:
-                    cache_manager.set(f"identity_map:{matched_ref}", user_uid, ttl_seconds=14400)
+                    cache_manager.set(f"identity_map:{matched_ref}", user_uid, ttl_seconds=identity_ttl)
                     cache_manager.set(f"uid_map:{matched_ref}", user_uid, ttl_seconds=300)
                 cache_manager.set(f"uid_map:{phone_or_keyword}", user_uid, ttl_seconds=300)
 
         if user_uid:
             # Member detected!
+            is_degraded = False
             points = 0
             vouchers_count = 0
             stamps_count = 0
@@ -581,10 +583,20 @@ async def execute(
 
                 if isinstance(pt_res, dict):
                     points = int(pt_res.get("balance") or 0)
-                if isinstance(vc_res, dict):
+                elif isinstance(pt_res, Exception) or (isinstance(pt_res, dict) and pt_res.get("status") == "error"):
+                    points = None
+                    is_degraded = True
+                    logger.warning(f"point_history call failed or timed out for user {user_uid}: {pt_res}")
+
+                if isinstance(vc_res, dict) and "records" in vc_res:
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
                     vouchers_count = len([v for v in raw_v if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available")])
-                if isinstance(st_res, dict):
+                else:
+                    vouchers_count = None
+                    is_degraded = True
+                    logger.warning(f"user_vouchers call failed or timed out for user {user_uid}: {vc_res}")
+
+                if isinstance(st_res, dict) and ("stamps" in st_res or "_raw" in st_res):
                     raw_s = st_res.get("stamps", []) if isinstance(st_res, dict) else []
                     raw_rewards = st_res.get("_raw", {}).get("rewards", {}) if isinstance(st_res.get("_raw"), dict) else {}
                     total_st = raw_rewards.get("total")
@@ -592,6 +604,11 @@ async def execute(
                         stamps_count = total_st
                     elif isinstance(raw_s, list):
                         stamps_count = len(raw_s)
+                else:
+                    stamps_count = None
+                    is_degraded = True
+                    logger.warning(f"stamp_card call failed or timed out for user {user_uid}: {st_res}")
+
                 if isinstance(prof_res, dict):
                     member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
                     if not member_fullname:
@@ -659,6 +676,7 @@ async def execute(
             result_obj = {
                 "status": "already_registered",
                 "is_available": False,
+                "degraded": is_degraded,
                 "brand_name": brand_name,
                 "brand_config": brand_config,
                 "user_id": user_uid,
@@ -692,7 +710,11 @@ async def execute(
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
-            cache_manager.set(cache_key, result_obj, ttl_seconds=60)
+            # Only cache in 60s snapshot if result is NOT degraded (all upstream calls succeeded)
+            if not is_degraded:
+                cache_manager.set(cache_key, result_obj, ttl_seconds=60)
+            else:
+                logger.warning(f"check_availability result is degraded for user #{user_uid}; skipping 60s snapshot cache.")
             return result_obj
         else:
             # Guest detected (Unregistered)
@@ -845,6 +867,17 @@ async def execute(
             raw_gender = str(reg_payload.get("gender") or "").strip().lower()
             reg_payload["gender"] = "female" if raw_gender in ("female", "f", "woman", "perempuan", "wanita", "女") else "male"
 
+        # Normalize birthday to ISO format YYYY-MM-DD expected by CRM database
+        if "birthday" in reg_payload and reg_payload["birthday"]:
+            raw_bday = str(reg_payload["birthday"]).strip()
+            # If provided in DD/MM/YYYY or DD-MM-YYYY format, convert to YYYY-MM-DD
+            if "/" in raw_bday or "-" in raw_bday:
+                parts = raw_bday.replace("/", "-").split("-")
+                if len(parts) == 3 and len(parts[0]) <= 2 and len(parts[2]) == 4:
+                    reg_payload["birthday"] = f"{parts[2]}-{int(parts[1]):02d}-{int(parts[0]):02d}"
+                elif len(parts) == 3 and len(parts[0]) == 4:
+                    reg_payload["birthday"] = f"{parts[0]}-{int(parts[1]):02d}-{int(parts[2]):02d}"
+
         # Normalize state if present
         input_state = str(reg_payload.get("state") or reg_payload.get("state_code") or "").strip()
         if input_state:
@@ -941,7 +974,8 @@ async def execute(
 
             return {"status": "error", "message": "user_id is required to update member profile."}
 
-        uid = await resolve_user_id(user_id)
+        # Tier 3 write action: force fresh resolution directly from CRM
+        uid = await resolve_user_id(user_id, force_fresh=True)
 
         if not uid:
 
@@ -1100,6 +1134,45 @@ async def execute(
 
 
 
+    # Action 6: Submit Customer Support Ticket / Feedback (Form #113)
+    elif action in ("submit_ticket", "submit_feedback", "support_ticket"):
+        phone = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
+        topic_id = str(data.get("topic_id") or kwargs.get("topic_id") or "0")
+        message_text = str(data.get("message") or kwargs.get("message") or "").strip()
+        email = str(data.get("email") or kwargs.get("email") or "").strip()
+        attachment_url = data.get("attachment_url") or kwargs.get("attachment_url") or None
+
+        if not message_text:
+            return {"status": "error", "message": "Ticket message is required."}
+
+        from app.services.crm_ticket_service import submit_support_ticket
+        try:
+            res = submit_support_ticket(
+                phone=phone,
+                topic_id=topic_id,
+                message_text=message_text,
+                email=email,
+                attachment_url=attachment_url
+            )
+            if res.get("code") == "000" or res.get("message") == "success":
+                return {
+                    "status": "success",
+                    "form_id": 113,
+                    "topic_id": topic_id,
+                    "phone": phone,
+                    "message": "Support ticket submitted successfully to CRM.",
+                    "crm_response": res
+                }
+            else:
+                return {
+                    "status": "error",
+                    "message": res.get("message") or "Failed to submit support ticket to CRM.",
+                    "crm_response": res
+                }
+        except Exception as e:
+            logger.error(f"Error submitting support ticket to CRM: {e}", exc_info=True)
+            return {"status": "error", "message": f"Server error: {str(e)}"}
+
     # Action 5: Wallet Topup Request
 
     elif action == "topup":
@@ -1108,7 +1181,8 @@ async def execute(
 
             return {"status": "error", "message": "user_id is required for topup."}
 
-        uid = await resolve_user_id(user_id)
+        # Tier 3 write action: force fresh resolution directly from CRM
+        uid = await resolve_user_id(user_id, force_fresh=True)
 
         if not uid:
 

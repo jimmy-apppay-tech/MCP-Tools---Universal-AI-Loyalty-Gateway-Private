@@ -1,0 +1,51 @@
+import hashlib
+import time
+import random
+import requests
+import json
+
+def generate_crm_token(path, api_key):
+    me = int(time.time() + 14400)
+    hex_time = format(me, 'x')
+    de = format(random.randint(0, 0xFFFFFFFF), 'x')
+    
+    ne = hashlib.sha1((de + api_key).encode('utf-8')).hexdigest()
+    He = hashlib.sha1((path + api_key).encode('utf-8')).hexdigest()
+    token_middle = hashlib.sha256((He + ne + hex_time + api_key).encode('utf-8')).hexdigest()
+    return ne + token_middle + hex_time
+
+def submit_support_ticket(phone, topic_id, message_text, email="", attachment_url=None):
+    api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+    license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+    path = "user/form/submit/113"
+    token = generate_crm_token(path, api_key)
+
+    headers = {
+        "Content-Type": "application/json",
+        "license_key": license_key,
+        "apikey": token,
+        "token": token,
+        "platform": "web",
+        "App-Version": "4.4.23",
+        "User-Agent": "Mozilla/5.0"
+    }
+
+    params = [
+        ("column_ids[]", "6360"),
+        ("values[]", str(phone)),
+        ("column_ids[]", "6361"),
+        ("values[]", str(email)),
+        ("column_ids[]", "6362"),
+        ("values[]", str(topic_id)),
+        ("column_ids[]", "6363"),
+        ("values[]", str(message_text))
+    ]
+    if attachment_url:
+        params.append(("column_ids[]", "6364"))
+        params.append(("values[]", str(attachment_url)))
+
+    url = f"https://oasis.crm.app360.my/{path}"
+    r = requests.get(url, headers=headers, params=params, timeout=15)
+    return r.json()
+
+print(submit_support_ticket("01130516004", "4", "Test change birthday from python test runner"))
