@@ -585,7 +585,14 @@ async def get_dynamic_voucher_photo(
     orig_uid = str(user_id or "")
     # Clean possible _pass suffix from user_id if present
     raw_user_id = orig_uid.split("_pass")[0]
-    user_id, version = _split_user_and_version(raw_user_id, version)
+    if "_" in raw_user_id:
+        # Extract phone (first numeric part) and preserve remainder
+        parts = raw_user_id.split("_")
+        user_id = parts[0]
+        if not version and len(parts) > 1:
+            version = parts[-1]
+    else:
+        user_id, version = _split_user_and_version(raw_user_id, version)
     tid = tenant_manager.get_current_tenant_id()
 
     # Pass check: Checks if URL path contains /voucher_pass/ or if "pass" is in the version/user_id string
