@@ -199,7 +199,9 @@ async def execute_redemption(
     if not user_id:
         return {"status": "error", "message": "user_id is required for redemption."}
 
-    actual_uid = await resolve_user_id(user_id)
+    # For write/claim actions (Tier 3), force fresh resolution directly from CRM (never use cached mapping)
+    force_fresh_res = action in ("claim", "set_pin")
+    actual_uid = await resolve_user_id(user_id, force_fresh=force_fresh_res)
     if not actual_uid:
         return {"status": "not_found", "message": f"Member '{user_id}' not found in CRM."}
 

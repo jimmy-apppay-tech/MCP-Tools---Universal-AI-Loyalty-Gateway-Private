@@ -19,56 +19,17 @@ settings:
   cash_rebate_rate: 100 points = RM 1.00 instant rebate
   points_to_cash_ratio: 0.01
   qr_code_prefix: OASIS-MEMBER-
-  brand_color_primary: '#064e3b'
-  brand_color_accent: '#f59e0b'
-  brand_card_bg: '#064e3b'
+  brand_color_primary: '#feb4b7'
+  colorHeaderBackground: '#feb4b7'
+  brand_color_accent: '#e11d48'
+  brand_card_bg: '#feb4b7'
   brand_text_color: '#ffffff'
-  stamp_target_count: 10
-  stamp_reward_text: COLLECT 10 STAMPS FOR A SPECIAL GIFT
   cdn_image_base: https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/
   calling_code: '60'
   registration_form_id: 1
   profile_form_id: 2
   feedback_form_id: 113
   feedback_form_url: https://oasis.member.app360.my/tabs/form/113
-  outlets:
-  - outlet_id: 1
-    outlet_name: Default Outlet
-    address: Wisma City Explorer, No. D13-3A, Jalan Persiaran Utama S2-1, Seremban
-      2, 70300 Seremban, Negeri Sembilan
-    city: Seremban
-    state: Negeri Sembilan
-    contact_number: 06-6016110
-    operating_hours: 10:00 AM - 10:00 PM Daily
-    is_open_now: true
-    google_maps_url: https://maps.google.com/?q=Wisma+City+Explorer+Seremban+2
-  - outlet_id: 132
-    outlet_name: aaa
-    address: aaa, Puchong, 43200 Wilayah Persekutuan Labuan, Malaysia
-    city: Puchong
-    state: Wilayah Persekutuan Labuan
-    contact_number: '1213231'
-    operating_hours: 10:00 AM - 10:00 PM Daily
-    is_open_now: true
-    google_maps_url: https://maps.google.com/?q=3.1584203,101.7127445
-  - outlet_id: 158
-    outlet_name: starville
-    address: Subang, Subang, 57000 Selangor, Malaysia
-    city: Subang
-    state: Selangor
-    contact_number: '1234567890'
-    operating_hours: 10:00 AM - 10:00 PM Daily
-    is_open_now: true
-    google_maps_url: https://maps.google.com/?q=3.1569486,101.7123030
-  - outlet_id: 159
-    outlet_name: PFCC
-    address: Puchong, Puchong, 57000 Selangor, Malaysia
-    city: Puchong
-    state: Selangor
-    contact_number: 0173456789
-    operating_hours: 10:00 AM - 10:00 PM Daily
-    is_open_now: true
-    google_maps_url: https://maps.google.com/?q=3.1569486,101.7123030
   outlets_page_url: https://oasis.member.app360.my/tabs/outlet?label=Outlets
   campaigns_page_url: https://oasis.member.app360.my/tabs/campaign?label=Campaigns
   promotions_page_url: https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12
@@ -172,54 +133,3 @@ endpoints:
     path: /outlet_category/{category_id}
     response_mapping:
       outlets: outlet_category.outlets|outlets|[]
-  outlets:
-    method: GET
-    path: /outlet
-    response_mapping:
-      outlets: outlets|data|[]
-  dynamic_form:
-    method: GET
-    path: /form/details/{form_id}
-    response_mapping:
-      form: form
-      columns: form.columns|form.form_field|[]
-  register_member:
-    method: POST
-    path: /register
-    response_mapping:
-      user_id: user_id
-      code: code
-      message: message
-  update_member:
-    method: POST
-    path: /profile/update
-    response_mapping:
-      message: message
-  topup_wallet:
-    method: POST
-    path: /user/topup
-    response_mapping:
-      message: message
-  send_notification:
-    method: POST
-    path: /message/notification
-    response_mapping:
-      code: code
-      message: message
-  send_email:
-    method: POST
-    path: /message/email
-    response_mapping:
-      code: code
-      message: message
-  send_sms:
-    method: POST
-    path: /message/sms
-    response_mapping:
-      code: code
-      message: message
-  promotions:
-    method: GET
-    path: /post/promo
-    response_mapping:
-      promotions: posts.data|data|[]

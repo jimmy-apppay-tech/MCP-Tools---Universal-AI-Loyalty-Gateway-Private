@@ -652,7 +652,35 @@ async def get_dynamic_voucher_photo(
         ]
 
         if active_v:
-            top_v = active_v[0]
+            target_v_code = str(request.query_params.get("code") or "").strip().upper()
+            target_v_id = str(request.query_params.get("id") or "").strip()
+            target_v_idx = str(request.query_params.get("idx") or "").strip()
+
+            top_v = None
+            if target_v_code:
+                for v in active_v:
+                    if str(v.get("code") or v.get("voucher_code") or "").strip().upper() == target_v_code:
+                        top_v = v
+                        break
+            if not top_v and target_v_id:
+                for v in active_v:
+                    if str(v.get("id") or v.get("reward_id") or "").strip() == target_v_id:
+                        top_v = v
+                        break
+            if not top_v and target_v_idx.isdigit():
+                idx_int = int(target_v_idx)
+                if 0 <= idx_int < len(active_v):
+                    top_v = active_v[idx_int]
+            if not top_v:
+                # Also check if version contains a code
+                ver_str = str(version or "").upper()
+                for v in active_v:
+                    c = str(v.get("code") or v.get("voucher_code") or "").strip().upper()
+                    if c and c in ver_str:
+                        top_v = v
+                        break
+            if not top_v:
+                top_v = active_v[0]
             reward_id_val = str(top_v.get("id") or top_v.get("reward_id") or "")
             voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
             code_candidate = str(top_v.get("code") or top_v.get("voucher_code") or "").strip()

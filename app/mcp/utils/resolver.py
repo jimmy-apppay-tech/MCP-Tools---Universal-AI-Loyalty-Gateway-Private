@@ -12,10 +12,13 @@ from app.services.tenant_manager import tenant_manager
 _VALID_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_+.-]{1,64}$")
 
 
-async def resolve_user_id(identifier: Optional[str]) -> Optional[str]:
+async def resolve_user_id(identifier: Optional[str], force_fresh: bool = False) -> Optional[str]:
     """
     Resolves member identifier (ID, mobile phone number, or referral code)
     using the active CRM driver's 'search_user' endpoint.
+    
+    If force_fresh is True (e.g. for Tier 3 actions: claim, burn, spend, profile change),
+    any cached uid_map is bypassed and the identifier is verified directly against CRM.
     """
     if not identifier:
         return None
@@ -24,13 +27,14 @@ async def resolve_user_id(identifier: Optional[str]) -> Optional[str]:
     if not cleaned or ".." in cleaned or not _VALID_IDENTIFIER_RE.match(cleaned):
         return None
 
-    # If already a numeric user ID, return as-is
-    if cleaned.isdigit() and len(cleaned) <= 6:
+    # If already a numeric user ID and NOT forcing fresh verification, return as-is
+    if cleaned.isdigit() and len(cleaned) <= 6 and not force_fresh:
         return cleaned
 
-    cached_uid = cache_manager.get(f"uid_map:{cleaned}")
-    if cached_uid:
-        return str(cached_uid)
+    if not force_fresh:
+        cached_uid = cache_manager.get(f"uid_map:{cleaned}")
+        if cached_uid:
+            return str(cached_uid)
 
     driver = tenant_manager.get_driver()
     try:

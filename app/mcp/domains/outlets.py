@@ -57,7 +57,7 @@ def generate_crm_token(endpoint_path: str, secret_key: str) -> str:
 async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     """
     Fetch all brand outlets dynamically for the active tenant driver.
-    Cached per tenant for 5 minutes (300s) for blazing-fast responses.
+    Cached per tenant for 2 hours (7200s) for optimal performance and minimal server load.
     """
     cache_key = "dynamic_crm_all_outlets_v2"
     cached = cache_manager.get(cache_key)
@@ -158,7 +158,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                 outlets_list.append(yo)
 
         if outlets_list:
-            cache_manager.set(cache_key, outlets_list, ttl_seconds=300)
+            cache_manager.set(cache_key, outlets_list, ttl_seconds=7200)
             return outlets_list
 
     except Exception as e:
