@@ -1,15 +1,13 @@
 """
 Dynamic Conversational Form Engine (Centralized Form Handler)
-Handles step-by-step chat form sessions for:
-  - Direct Member Registration
-  - Profile Updates
-  - Future Dynamic CRM Forms
+All-in-One Form Submissions & Direct Profile Updates.
 
 Features:
-  - Declarative form steps and validation (dates, phone numbers, state normalization).
-  - Context preservation & Approach B (answers non-form interruptions without losing form state).
-  - Zero hardcoding of obsolete forms (e.g. Form 113 removed).
-  - Plugs directly into Universal CRM Driver & Account Lifecycle handlers.
+  - Single-reply registration: Sends the required format once, user replies with comma/newline/labelled values.
+  - Supports comma-separated format: e.g. "Jimmy Tan, 1995-10-25, Selangor, Male"
+  - Supports labelled format: e.g. "Name: Jimmy, Birthday: 1995-10-25, State: Selangor, Gender: Male"
+  - Direct profile updates in 1 shot: "Change my name to Jimmy Tan" or "Update state to Penang"
+  - Removes tedious step-by-step sequential questioning.
 """
 
 import time
@@ -37,330 +35,230 @@ STATE_CODE_TO_NAME = {
     "MY-13": "Sarawak", "MY-14": "Kuala Lumpur", "MY-15": "Labuan", "MY-16": "Putrajaya"
 }
 
-FORM_SCHEMAS: Dict[str, Dict[str, Any]] = {
-    "register": {
-        "form_type": "register",
-        "title": "Member Registration",
-        "steps": [
-            {
-                "field": "fullname",
-                "label": "Full Name",
-                "prompt": "Welcome to our loyalty rewards! 🎉\n\nPlease reply with your *Full Name* (as in IC/Passport) to begin registration:",
-                "type": "text",
-                "required": True,
-                "min_length": 2
-            },
-            {
-                "field": "birthday",
-                "label": "Birthday",
-                "prompt": "Great to meet you, {fullname}! 🎂\n\nWhen is your birthday? (e.g. *YYYY-MM-DD* or *DD/MM/YYYY*)\n_This ensures you receive your exclusive birthday rewards!_",
-                "type": "date",
-                "required": True
-            },
-            {
-                "field": "state",
-                "label": "Home State",
-                "prompt": "Which state do you currently reside in? (e.g. *Selangor*, *Kuala Lumpur*, *Penang*, *Johor*):",
-                "type": "state",
-                "required": True
-            },
-            {
-                "field": "gender",
-                "label": "Gender",
-                "prompt": "Almost done! What is your gender?\n• Reply *1* for Male\n• Reply *2* for Female",
-                "type": "gender",
-                "required": False,
-                "default": "other"
-            }
-        ]
-    },
-    "edit_profile": {
-        "form_type": "edit_profile",
-        "title": "Edit Profile",
-        "steps": [
-            {
-                "field": "target_field",
-                "label": "Select Field",
-                "prompt": "Which detail would you like to update?\n• Reply *1* for Full Name\n• Reply *2* for State / Region\n\n_(Note: For account security, Mobile Number and Birthday cannot be edited directly in chat)._",
-                "type": "choice",
-                "options": {
-                    "1": "fullname",
-                    "fullname": "fullname",
-                    "name": "fullname",
-                    "2": "state",
-                    "state": "state",
-                    "region": "state"
-                },
-                "required": True
-            },
-            {
-                "field": "new_value",
-                "label": "New Value",
-                "prompt": "Please enter your updated {selected_field_name}:",
-                "type": "dynamic",
-                "required": True
-            }
-        ]
-    }
-}
-
 
 class DynamicFormEngine:
-    """Manages chat form sessions, step tracking, validation, and submission."""
+    """Handles all-in-one registration templates and direct profile edits."""
 
     def __init__(self):
-        self.session_ttl_seconds = 900  # 15 minutes
+        self.session_ttl_seconds = 600
 
-    def _session_key(self, user_phone: str) -> str:
-        clean = re.sub(r"[^\d]", "", str(user_phone or ""))
-        return f"form_session:{clean}"
+    def get_registration_prompt(self, brand_name: str = "Oasis") -> str:
+        """Returns the single-reply registration template."""
+        return (
+            f"🎉 *Welcome to {brand_name} Rewards!*\n\n"
+            f"To complete your registration, please reply with your details separated by commas:\n\n"
+            f"👉 *Format:*\n"
+            f"`Full Name, Birthday (YYYY-MM-DD), State, Gender`\n\n"
+            f"💡 *Example:*\n"
+            f"`Jimmy Tan, 1995-10-25, Selangor, Male`\n\n"
+            f"_(Or reply CANCEL to exit)_"
+        )
 
-    def get_active_session(self, user_phone: str) -> Optional[Dict[str, Any]]:
-        """Retrieve the active form session for this user, if any."""
-        key = self._session_key(user_phone)
-        session = cache_manager.get(key)
-        return session if isinstance(session, dict) else None
-
-    def clear_session(self, user_phone: str) -> None:
-        """Clear form session on completion or cancellation."""
-        key = self._session_key(user_phone)
-        cache_manager.delete(key)
-
-    def start_session(self, user_phone: str, form_type: str, initial_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Start a new form session and return the first prompt."""
-        schema = FORM_SCHEMAS.get(form_type)
-        if not schema:
-            return {
-                "status": "error",
-                "message": f"Unknown form type '{form_type}'."
-            }
-
-        session = {
-            "form_type": form_type,
-            "current_step": 0,
-            "data": initial_data or {},
-            "started_at": int(time.time()),
-            "last_active": int(time.time())
-        }
-
-        first_step = schema["steps"][0]
-        prompt = self._format_prompt(first_step["prompt"], session["data"])
-
-        cache_manager.set(self._session_key(user_phone), session, ttl_seconds=self.session_ttl_seconds)
-
-        return {
-            "status": "in_progress",
-            "form_type": form_type,
-            "step_index": 0,
-            "field": first_step["field"],
-            "prompt": prompt,
-            "resumption_note": None
-        }
-
-    def process_step(
-        self,
-        user_phone: str,
-        user_input: str,
-        is_interrupted: bool = False
-    ) -> Dict[str, Any]:
+    def parse_registration_input(self, user_input: str) -> Dict[str, Any]:
         """
-        Process user input against the current step in the active session.
-        If is_interrupted=True (Approach B), keeps current step and generates a resumption note.
+        Parses all-in-one user input for registration.
+        Supports both comma-separated: 'Jimmy Tan, 1995-10-25, Selangor, Male'
+        and key-value labelled input: 'Name: Jimmy Tan, Birthday: ...'
         """
-        session = self.get_active_session(user_phone)
-        if not session:
-            return {"status": "no_active_session"}
-
-        form_type = session.get("form_type")
-        schema = FORM_SCHEMAS.get(form_type)
-        if not schema:
-            self.clear_session(user_phone)
-            return {"status": "no_active_session"}
-
-        steps = schema["steps"]
-        step_idx = session.get("current_step", 0)
-
-        # Handle cancellation request
-        norm_input = str(user_input or "").strip().lower()
-        if norm_input in ("cancel", "batal", "exit", "quit"):
-            self.clear_session(user_phone)
-            return {
-                "status": "cancelled",
-                "message": f"Your {schema['title']} session has been cancelled. Let me know whenever you'd like to try again! 😊"
-            }
-
-        # Approach B: If another intent interrupted, hold state and provide resumption note
-        if is_interrupted:
-            session["last_active"] = int(time.time())
-            cache_manager.set(self._session_key(user_phone), session, ttl_seconds=self.session_ttl_seconds)
-            current_step_cfg = steps[step_idx]
-            return {
-                "status": "interrupted",
-                "form_type": form_type,
-                "step_index": step_idx,
-                "resumption_note": f"📝 _(When you're ready to continue your {schema['title']}, please answer: {current_step_cfg['label']}, or reply *CANCEL* to exit.)_"
-            }
-
-        if step_idx >= len(steps):
-            return {"status": "completed", "data": session.get("data", {})}
-
-        current_step_cfg = steps[step_idx]
-        field_name = current_step_cfg["field"]
-        field_type = current_step_cfg.get("type", "text")
-
-        # Validate & parse input
-        val_result = self._validate_and_normalize(field_type, user_input, current_step_cfg, session.get("data", {}))
-        if not val_result["valid"]:
-            return {
-                "status": "validation_error",
-                "form_type": form_type,
-                "step_index": step_idx,
-                "field": field_name,
-                "error_message": val_result["error"],
-                "prompt": f"{val_result['error']}\n\n" + self._format_prompt(current_step_cfg["prompt"], session["data"])
-            }
-
-        # Store validated answer
-        if field_name == "target_field":
-            session["data"]["selected_field"] = val_result["value"]
-            session["data"]["selected_field_name"] = "Full Name" if val_result["value"] == "fullname" else "State"
-        elif field_name == "new_value":
-            selected = session["data"].get("selected_field", "fullname")
-            session["data"][selected] = val_result["value"]
-        else:
-            session["data"][field_name] = val_result["value"]
-
-        # Advance step
-        next_step_idx = step_idx + 1
-        session["current_step"] = next_step_idx
-        session["last_active"] = int(time.time())
-
-        # Check if form is now complete
-        if next_step_idx >= len(steps):
-            final_data = dict(session.get("data", {}))
-            self.clear_session(user_phone)
-            return {
-                "status": "ready_to_submit",
-                "form_type": form_type,
-                "data": final_data,
-                "message": f"Thank you! Your {schema['title']} details have been collected."
-            }
-
-        # Continue to next step
-        next_step_cfg = steps[next_step_idx]
-        next_prompt = self._format_prompt(next_step_cfg["prompt"], session["data"])
-        cache_manager.set(self._session_key(user_phone), session, ttl_seconds=self.session_ttl_seconds)
-
-        return {
-            "status": "in_progress",
-            "form_type": form_type,
-            "step_index": next_step_idx,
-            "field": next_step_cfg["field"],
-            "prompt": next_prompt
-        }
-
-    def _validate_and_normalize(
-        self,
-        field_type: str,
-        raw_val: str,
-        cfg: Dict[str, Any],
-        session_data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        """Validate raw text input based on declared field type."""
-        text = str(raw_val or "").strip()
+        text = str(user_input or "").strip()
         if not text:
-            return {"valid": False, "error": "This field cannot be empty. Please provide a valid value."}
+            return {"valid": False, "error": "Please provide your registration details."}
 
-        if field_type == "text":
-            min_len = cfg.get("min_length", 1)
-            if len(text) < min_len:
-                return {"valid": False, "error": f"Please enter at least {min_len} characters."}
-            return {"valid": True, "value": text}
+        # Check for labelled key-value pairs first
+        name_match = re.search(r"(?:name|nama)\s*[:=]\s*([^,\n]+)", text, re.I)
+        bday_match = re.search(r"(?:birthday|bday|dob|lahir)\s*[:=]\s*([^,\n]+)", text, re.I)
+        state_match = re.search(r"(?:state|negeri)\s*[:=]\s*([^,\n]+)", text, re.I)
+        gender_match = re.search(r"(?:gender|jantina|sex)\s*[:=]\s*([^,\n]+)", text, re.I)
 
-        elif field_type == "choice":
-            options = cfg.get("options", {})
-            norm = text.lower()
-            if norm in options:
-                return {"valid": True, "value": options[norm]}
+        if name_match and bday_match:
+            raw_name = name_match.group(1).strip()
+            raw_bday = bday_match.group(1).strip()
+            raw_state = state_match.group(1).strip() if state_match else "Selangor"
+            raw_gender = gender_match.group(1).strip() if gender_match else "male"
+            return self._build_validated_reg_payload(raw_name, raw_bday, raw_state, raw_gender)
+
+        # Fallback to comma/line separation: "Jimmy Tan, 1995-10-25, Selangor, Male"
+        # Split on commas or newlines
+        parts = [p.strip() for p in re.split(r"[,;\n]+", text) if p.strip()]
+
+        if len(parts) < 2:
             return {
                 "valid": False,
-                "error": "Invalid selection. Please reply *1* for Full Name or *2* for State."
+                "error": (
+                    "Please reply with your details separated by commas:\n"
+                    "`Full Name, Birthday (YYYY-MM-DD), State, Gender`\n\n"
+                    "Example: `Jimmy Tan, 1995-10-25, Selangor, Male`"
+                )
             }
 
-        elif field_type == "date":
-            # Normalize DD/MM/YYYY or YYYY-MM-DD
-            clean = text.replace("/", "-").strip()
-            parts = clean.split("-")
-            if len(parts) == 3:
-                # DD-MM-YYYY
-                if len(parts[0]) <= 2 and len(parts[2]) == 4:
-                    try:
-                        d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
-                        if 1 <= d <= 31 and 1 <= m <= 12 and 1900 <= y <= 2026:
-                            return {"valid": True, "value": f"{y:04d}-{m:02d}-{d:02d}"}
-                    except ValueError:
-                        pass
-                # YYYY-MM-DD
-                elif len(parts[0]) == 4 and len(parts[1]) <= 2 and len(parts[2]) <= 2:
-                    try:
-                        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-                        if 1 <= d <= 31 and 1 <= m <= 12 and 1900 <= y <= 2026:
-                            return {"valid": True, "value": f"{y:04d}-{m:02d}-{d:02d}"}
-                    except ValueError:
-                        pass
+        raw_name = parts[0]
+        raw_bday = parts[1]
+        raw_state = parts[2] if len(parts) > 2 else "Selangor"
+        raw_gender = parts[3] if len(parts) > 3 else "male"
+
+        return self._build_validated_reg_payload(raw_name, raw_bday, raw_state, raw_gender)
+
+    def _build_validated_reg_payload(
+        self,
+        raw_name: str,
+        raw_bday: str,
+        raw_state: str,
+        raw_gender: str
+    ) -> Dict[str, Any]:
+        """Validates and normalizes all 4 registration fields."""
+        # 1. Full Name
+        clean_name = raw_name.strip()
+        if len(clean_name) < 2:
+            return {"valid": False, "error": "Please provide a valid Full Name (at least 2 letters)."}
+
+        # 2. Birthday
+        clean_bday = self._normalize_date(raw_bday)
+        if not clean_bday:
             return {
                 "valid": False,
-                "error": "Invalid date format. Please enter your birthday in *YYYY-MM-DD* (e.g. 1995-08-20) or *DD/MM/YYYY* (e.g. 20/08/1995)."
+                "error": f"Invalid birthday: '{raw_bday}'. Please use format *YYYY-MM-DD* (e.g. 1995-10-25) or *DD/MM/YYYY* (e.g. 25/10/1995)."
             }
 
-        elif field_type == "state":
-            code = MALAYSIA_STATES.get(text.lower())
+        # 3. State
+        clean_state = self._normalize_state(raw_state)
+        if not clean_state:
+            clean_state = "MY-10"  # Default Selangor if unrecognized
+
+        # 4. Gender
+        clean_gender = self._normalize_gender(raw_gender)
+
+        return {
+            "valid": True,
+            "data": {
+                "fullname": clean_name,
+                "birthday": clean_bday,
+                "state": clean_state,
+                "state_code": clean_state,
+                "gender": clean_gender
+            }
+        }
+
+    def _normalize_date(self, raw_date: str) -> Optional[str]:
+        """Normalizes date to YYYY-MM-DD."""
+        clean = re.sub(r"[^\d/\-]", "", str(raw_date or "").strip())
+        clean = clean.replace("/", "-")
+        parts = clean.split("-")
+        if len(parts) == 3:
+            # DD-MM-YYYY
+            if len(parts[0]) <= 2 and len(parts[2]) == 4:
+                try:
+                    d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
+                    if 1 <= d <= 31 and 1 <= m <= 12 and 1900 <= y <= 2026:
+                        return f"{y:04d}-{m:02d}-{d:02d}"
+                except ValueError:
+                    pass
+            # YYYY-MM-DD
+            elif len(parts[0]) == 4 and len(parts[1]) <= 2 and len(parts[2]) <= 2:
+                try:
+                    y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+                    if 1 <= d <= 31 and 1 <= m <= 12 and 1900 <= y <= 2026:
+                        return f"{y:04d}-{m:02d}-{d:02d}"
+                except ValueError:
+                    pass
+        return None
+
+    def _normalize_state(self, raw_state: str) -> Optional[str]:
+        """Normalizes state string to MY-XX code."""
+        text = str(raw_state or "").strip().lower()
+        if text in MALAYSIA_STATES:
+            return MALAYSIA_STATES[text]
+        if text.upper() in STATE_CODE_TO_NAME:
+            return text.upper()
+        # Substring fuzzy match
+        for k, v in MALAYSIA_STATES.items():
+            if k in text:
+                return v
+        return None
+
+    def _normalize_gender(self, raw_gender: str) -> str:
+        norm = str(raw_gender or "").strip().lower()
+        if norm in ("1", "male", "lelaki", "m", "man"):
+            return "male"
+        elif norm in ("2", "female", "perempuan", "wanita", "f", "woman"):
+            return "female"
+        return "male"
+
+    # Profile Update Handler (Direct 1-shot edit)
+    def parse_profile_update(self, user_input: str) -> Dict[str, Any]:
+        """
+        Parses direct profile update requests like:
+          - "change name to Jimmy Tan"
+          - "update state to Penang"
+          - "Jimmy, Perak"
+        """
+        text = str(user_input or "").strip()
+
+        # Check for locked fields first (Security protection)
+        lower = text.lower()
+        if any(w in lower for w in ["birthday", "birth date", "dob", "tarikh lahir"]):
+            return {
+                "valid": False,
+                "is_locked": True,
+                "field": "Birthday",
+                "message": (
+                    "🔒 For account security, your *Birthday* is protected and cannot be changed directly in chat.\n\n"
+                    "If you need an official update, our customer support team can assist you."
+                )
+            }
+
+        if any(w in lower for w in ["phone", "mobile", "nombor telefon", "contact"]):
+            return {
+                "valid": False,
+                "is_locked": True,
+                "field": "Mobile Number",
+                "message": (
+                    "🔒 For account security, your registered *Mobile Number* is protected and cannot be changed directly in chat."
+                )
+            }
+
+        # Check for state update
+        state_match = re.search(r"(?:state|negeri)\s*(?:to|ke|:)?\s*([a-zA-Z\s]+)", text, re.I)
+        if state_match:
+            candidate = state_match.group(1).strip()
+            code = self._normalize_state(candidate)
             if code:
-                return {"valid": True, "value": code, "state_name": STATE_CODE_TO_NAME.get(code, text)}
-            # If already provided as valid MY-xx
-            if text.upper() in STATE_CODE_TO_NAME:
-                return {"valid": True, "value": text.upper(), "state_name": STATE_CODE_TO_NAME.get(text.upper())}
-            return {
-                "valid": False,
-                "error": "State not recognized. Please reply with a valid Malaysian state (e.g. *Selangor*, *Kuala Lumpur*, *Penang*, *Perak*, *Johor*)."
-            }
+                return {"valid": True, "field": "state", "value": code, "display": STATE_CODE_TO_NAME.get(code, code)}
 
-        elif field_type == "gender":
-            norm = text.lower()
-            if norm in ("1", "male", "lelaki", "m", "man"):
-                return {"valid": True, "value": "male"}
-            elif norm in ("2", "female", "perempuan", "wanita", "f", "woman"):
-                return {"valid": True, "value": "female"}
-            return {"valid": True, "value": "other"}
+        # Check for name update
+        name_match = re.search(r"(?:name|nama)\s*(?:to|ke|:)?\s*([a-zA-Z\s\.\'\-]+)", text, re.I)
+        if name_match:
+            candidate = name_match.group(1).strip()
+            if len(candidate) >= 2:
+                return {"valid": True, "field": "fullname", "value": candidate, "display": candidate}
 
-        elif field_type == "dynamic":
-            selected = session_data.get("selected_field", "fullname")
-            if selected == "fullname":
-                if len(text) < 2:
-                    return {"valid": False, "error": "Full name must be at least 2 characters."}
-                return {"valid": True, "value": text}
-            elif selected == "state":
-                code = MALAYSIA_STATES.get(text.lower())
-                if code:
-                    return {"valid": True, "value": code}
-                if text.upper() in STATE_CODE_TO_NAME:
-                    return {"valid": True, "value": text.upper()}
-                return {
-                    "valid": False,
-                    "error": "State not recognized. Please reply with a Malaysian state (e.g. *Selangor*, *Kuala Lumpur*, *Penang*)."
-                }
-            return {"valid": True, "value": text}
+        # Check comma format: "Jimmy Tan, Penang"
+        if "," in text:
+            parts = [p.strip() for p in text.split(",") if p.strip()]
+            if len(parts) >= 2:
+                name_cand = parts[0]
+                state_cand = self._normalize_state(parts[1])
+                res_data = {}
+                if len(name_cand) >= 2:
+                    res_data["fullname"] = name_cand
+                if state_cand:
+                    res_data["state"] = state_cand
+                    res_data["state_code"] = state_cand
+                if res_data:
+                    return {"valid": True, "field": "multi", "data": res_data}
 
-        return {"valid": True, "value": text}
+        # Direct state name given e.g. "Penang"
+        direct_state = self._normalize_state(text)
+        if direct_state:
+            return {"valid": True, "field": "state", "value": direct_state, "display": STATE_CODE_TO_NAME.get(direct_state, direct_state)}
 
-    def _format_prompt(self, template: str, data: Dict[str, Any]) -> str:
-        """Inject current data placeholders into prompt template."""
-        res = template
-        for k, v in data.items():
-            placeholder = "{" + k + "}"
-            if placeholder in res:
-                res = res.replace(placeholder, str(v))
-        return res
+        # Default fallback to name if input looks like a person's name
+        if len(text) >= 2 and not any(w in text.lower() for w in ["cancel", "help", "hello", "hi"]):
+            return {"valid": True, "field": "fullname", "value": text, "display": text}
+
+        return {
+            "valid": False,
+            "error": "Please specify what you would like to update. (e.g. *Change name to Jimmy Tan* or *Update state to Penang*)."
+        }
 
 
 # Global Singleton Instance

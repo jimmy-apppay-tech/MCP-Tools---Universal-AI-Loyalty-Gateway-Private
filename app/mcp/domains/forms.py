@@ -1,9 +1,6 @@
 """
 Domain Module: Conversational Dynamic Forms
-Manages multi-step conversational input flows for:
-  - Member Registration
-  - Profile Editing
-  - Approach B interruption resumption
+Handles single-reply all-in-one form input and direct profile edits.
 """
 
 from typing import Dict, Any, Optional
@@ -13,8 +10,8 @@ import app.mcp.domains.account_lifecycle as account_lifecycle
 SCHEMA = {
     "name": "form_handle_conversation",
     "description": (
-        "Process step-by-step chat form sessions for Member Registration and Profile Updates. "
-        "Tracks conversation steps, validates inputs, and supports Approach B interruption handling."
+        "Process all-in-one chat form submissions for Member Registration and Profile Updates. "
+        "Allows users to reply in a single shot with comma-separated values (e.g. 'Jimmy, 1995-10-25, Selangor, Male')."
     ),
     "inputSchema": {
         "type": "object",
@@ -30,18 +27,13 @@ SCHEMA = {
             },
             "user_input": {
                 "type": "string",
-                "description": "User message or response to the current form step"
+                "description": "User's single-reply message text (e.g. 'Jimmy Tan, 1995-10-25, Selangor, Male')"
             },
             "action": {
                 "type": "string",
-                "enum": ["start", "next_step", "status", "cancel"],
-                "default": "next_step",
-                "description": "Action to perform on the form session"
-            },
-            "is_interrupted": {
-                "type": "boolean",
-                "default": False,
-                "description": "Set to True if user asked an unrelated question (Approach B)"
+                "enum": ["get_template", "submit"],
+                "default": "submit",
+                "description": "Action: 'get_template' to show required fields, or 'submit' to parse and save"
             }
         },
         "required": ["user_phone"]
@@ -50,58 +42,74 @@ SCHEMA = {
 
 async def execute(
     user_phone: str,
-    form_type: Optional[str] = None,
+    form_type: str = "register",
     user_input: Optional[str] = None,
-    action: str = "next_step",
-    is_interrupted: bool = False,
+    action: str = "submit",
     **kwargs
 ) -> Dict[str, Any]:
     if not user_phone:
         return {"status": "error", "message": "user_phone is required."}
 
-    if action == "start":
-        if not form_type:
-            return {"status": "error", "message": "form_type is required to start a session."}
-        return dynamic_form_engine.start_session(user_phone, form_type)
-
-    elif action == "cancel":
-        dynamic_form_engine.clear_session(user_phone)
-        return {"status": "cancelled", "message": "Session cancelled successfully."}
-
-    elif action == "status":
-        session = dynamic_form_engine.get_active_session(user_phone)
-        if not session:
-            return {"status": "no_active_session"}
-        return {"status": "in_progress", "session": session}
-
-    # Default: next_step
-    result = dynamic_form_engine.process_step(
-        user_phone=user_phone,
-        user_input=user_input or "",
-        is_interrupted=is_interrupted
-    )
-
-    # If the form is ready to submit, dispatch directly to account_lifecycle
-    if result.get("status") == "ready_to_submit":
-        form_kind = result.get("form_type")
-        collected_data = result.get("data", {})
-
-        if form_kind == "register":
-            collected_data["contact"] = user_phone
-            sub_res = await account_lifecycle.execute(action="register", user_id=user_phone, data=collected_data)
+    # Action 1: Get single-reply template prompt
+    if action == "get_template":
+        if form_type == "register":
             return {
-                "status": "submitted",
-                "form_type": form_kind,
-                "crm_result": sub_res,
-                "message": sub_res.get("message") or "Registration submitted successfully!"
+                "status": "template",
+                "form_type": "register",
+                "prompt": dynamic_form_engine.get_registration_prompt()
             }
-        elif form_kind == "edit_profile":
-            sub_res = await account_lifecycle.execute(action="update_profile", user_id=user_phone, data=collected_data)
+        elif form_type == "edit_profile":
             return {
-                "status": "submitted",
-                "form_type": form_kind,
-                "crm_result": sub_res,
-                "message": sub_res.get("message") or "Profile updated successfully!"
+                "status": "template",
+                "form_type": "edit_profile",
+                "prompt": (
+                    "👤 *Edit Profile*\n\n"
+                    "You can update your profile in 1 message! Reply with:\n"
+                    "• `Change name to <Your Name>`\n"
+                    "• `Update state to <Your State>` (e.g. Selangor, KL, Penang)\n\n"
+                    "_(Note: Mobile number and birthday are locked for account security)._"
+                )
             }
 
-    return result
+    # Action 2: Parse and submit single-reply input
+    if form_type == "register":
+        parsed = dynamic_form_engine.parse_registration_input(user_input or "")
+        if not parsed["valid"]:
+            return {
+                "status": "validation_error",
+                "message": parsed["error"]
+            }
+
+        payload = parsed["data"]
+        payload["contact"] = user_phone
+        crm_res = await account_lifecycle.execute(action="register", user_id=user_phone, data=payload)
+        return {
+            "status": "submitted" if crm_res.get("status") == "success" else "error",
+            "form_type": "register",
+            "crm_result": crm_res,
+            "message": crm_res.get("message") or "Registration submitted successfully!"
+        }
+
+    elif form_type == "edit_profile":
+        parsed = dynamic_form_engine.parse_profile_update(user_input or "")
+        if not parsed["valid"]:
+            if parsed.get("is_locked"):
+                return {"status": "locked_field", "message": parsed["message"]}
+            return {"status": "validation_error", "message": parsed.get("error")}
+
+        # Build update payload
+        update_data = {}
+        if parsed.get("field") == "multi":
+            update_data = parsed["data"]
+        else:
+            update_data[parsed["field"]] = parsed["value"]
+
+        crm_res = await account_lifecycle.execute(action="update_profile", user_id=user_phone, data=update_data)
+        return {
+            "status": "submitted" if crm_res.get("status") == "success" else "error",
+            "form_type": "edit_profile",
+            "crm_result": crm_res,
+            "message": crm_res.get("message") or "Profile updated successfully!"
+        }
+
+    return {"status": "error", "message": f"Unsupported form_type '{form_type}'."}
