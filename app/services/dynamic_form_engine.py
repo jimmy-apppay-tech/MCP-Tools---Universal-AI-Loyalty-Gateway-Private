@@ -202,7 +202,8 @@ class DynamicFormEngine:
                 "field": "Birthday",
                 "message": (
                     "🔒 For account security, your *Birthday* is protected and cannot be changed directly in chat.\n\n"
-                    "If you need an official update, our customer support team can assist you."
+                    "📝 Please submit your official change request through our *Feedback Form*:\n"
+                    "👉 https://oasis.member.app360.my/tabs/feedback"
                 )
             }
 
@@ -212,7 +213,9 @@ class DynamicFormEngine:
                 "is_locked": True,
                 "field": "Mobile Number",
                 "message": (
-                    "🔒 For account security, your registered *Mobile Number* is protected and cannot be changed directly in chat."
+                    "🔒 For account security, your registered *Mobile Number* is protected and cannot be changed directly in chat.\n\n"
+                    "📝 Please submit your official change request through our *Feedback Form*:\n"
+                    "👉 https://oasis.member.app360.my/tabs/feedback"
                 )
             }
 
