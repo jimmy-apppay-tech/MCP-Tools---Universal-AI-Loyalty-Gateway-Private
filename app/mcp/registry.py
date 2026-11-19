@@ -15,8 +15,9 @@ import app.mcp.domains.outlets as outlets
 import app.mcp.domains.account_lifecycle as account_lifecycle
 import app.mcp.domains.skill_loader as skill_loader
 import app.mcp.domains.support as support
+import app.mcp.domains.forms as forms
 
-# Aggregated 11 Enterprise Tool Schemas
+# Aggregated 12 Enterprise Tool Schemas
 CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     member_profile.SCHEMA,
     ledger_history.SCHEMA,
@@ -29,6 +30,7 @@ CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
     account_lifecycle.SCHEMA,
     skill_loader.SCHEMA,
     support.SCHEMA,
+    forms.SCHEMA,
 ]
 
 # Dispatcher mapping: Supports BOTH the new Standard [domain]_[action] and legacy names for 100% backward compatibility
@@ -45,6 +47,7 @@ TOOL_DISPATCH_MAP = {
     "marketing_send_notification": marketing.execute_send_notification,
     "support_submit_ticket_or_feedback": support.execute,
     "agent_get_skill_guide": skill_loader.execute,
+    "form_handle_conversation": forms.execute,
 
     # Backward Compatibility Aliases (legacy names)
     "get_member_profile": member_profile.execute,
@@ -57,6 +60,7 @@ TOOL_DISPATCH_MAP = {
     "explore_offers_and_faq": marketing.execute,
     "get_skill_guide": skill_loader.execute,
     "submit_feedback": support.execute,
+    "handle_dynamic_form": forms.execute,
 }
 
 async def execute_consolidated_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
