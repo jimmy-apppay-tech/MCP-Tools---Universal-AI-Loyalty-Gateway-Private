@@ -330,8 +330,8 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
         "promotions": promos_list,
         "profile_fields": profile_fields
     }
-    # Cache for 10 minutes (600s)
-    cache_manager.set(cache_key, result, ttl_seconds=600, tenant_id=tid)
+    # Cache for 60 minutes (3600s) to protect quiet tenants from cold bursts
+    cache_manager.set(cache_key, result, ttl_seconds=3600, tenant_id=tid)
     return result
 
 
@@ -365,7 +365,8 @@ async def _fetch_tenant_guest_registration_schema(driver, form_id: int = 1) -> D
     except Exception as e:
         logger.warning(f"Failed to fetch guest registration schema for {tid}: {e}")
 
-    cache_manager.set(cache_key, form_schema, ttl_seconds=600, tenant_id=tid)
+    # Cache per-tenant for 60 minutes (3600s).
+    cache_manager.set(cache_key, form_schema, ttl_seconds=3600, tenant_id=tid)
     return {"registration_fields": form_schema}
 
 
@@ -524,6 +525,10 @@ async def execute(
             for u in users:
                 if not isinstance(u, dict):
                     continue
+                uid_str = str(u.get("id") or u.get("user_id") or "").strip()
+                if uid_str and uid_str == phone_or_keyword:
+                    matched_user = u
+                    break
                 contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
                 if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
                     matched_user = u
@@ -589,21 +594,31 @@ async def execute(
                     logger.warning(f"point_history call failed or timed out for user {user_uid}: {pt_res}")
 
                 active_vouchers_list = []
+                expired_vouchers_list = []
                 if isinstance(vc_res, dict) and "records" in vc_res:
                     raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
                     for v in raw_v:
-                        if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp" and str(v.get("status", "")).lower() in ("active", "valid", "available"):
+                        if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp":
+                            v_status = str(v.get("status", "")).strip().lower()
                             v_code = str(v.get("code") or v.get("voucher_code") or "").strip()
                             v_title = str(v.get("title") or v.get("name") or "Cash Voucher").strip()
                             v_val = str(v.get("value") or v.get("amount") or "1.00").strip()
                             v_exp = str(v.get("expires_at") or v.get("valid_to") or v.get("expiry_date") or "").strip()
-                            active_vouchers_list.append({
+
+                            v_item = {
                                 "id": v.get("id"),
                                 "code": v_code,
                                 "title": v_title,
                                 "value": v_val,
-                                "expires_at": v_exp
-                            })
+                                "expires_at": v_exp,
+                                "status": v_status
+                            }
+
+                            if v_status in ("active", "valid", "available"):
+                                active_vouchers_list.append(v_item)
+                            elif v_status in ("expired", "redeemed", "used", "voided", "inactive"):
+                                expired_vouchers_list.append(v_item)
+
                     vouchers_count = len(active_vouchers_list)
                 else:
                     vouchers_count = None
@@ -706,6 +721,7 @@ async def execute(
                 "cash_rebate_value": rebate_val,
                 "vouchers_count": vouchers_count,
                 "active_vouchers": active_vouchers_list,
+                "expired_vouchers": expired_vouchers_list,
                 "stamps": stamps_count,
                 "stamps_target": stamps_target,
                 "tier_name": member_tier_name,
