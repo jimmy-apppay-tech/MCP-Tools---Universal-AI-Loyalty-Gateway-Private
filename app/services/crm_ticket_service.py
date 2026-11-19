@@ -30,6 +30,13 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
         "User-Agent": "Mozilla/5.0"
     }
 
+    # If attachment is provided, safely embed it into the message text rather than submitting column 6364.
+    # Note: CRM Form #113 summary table template has a fixed array offset that throws
+    # "Undefined offset: 6364" in summaryV2.blade.php if 6364 is submitted via API.
+    full_message = str(message_text or "").strip()
+    if attachment_url:
+        full_message += f"\n\n[Attachment / Photo]: {attachment_url}"
+
     params = [
         ("column_ids[]", "6360"),
         ("values[]", str(phone)),
@@ -38,11 +45,8 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
         ("column_ids[]", "6362"),
         ("values[]", str(topic_id)),
         ("column_ids[]", "6363"),
-        ("values[]", str(message_text))
+        ("values[]", full_message)
     ]
-    if attachment_url:
-        params.append(("column_ids[]", "6364"))
-        params.append(("values[]", str(attachment_url)))
 
     url = f"https://oasis.crm.app360.my/{path}"
     r = requests.get(url, headers=headers, params=params, timeout=15)
