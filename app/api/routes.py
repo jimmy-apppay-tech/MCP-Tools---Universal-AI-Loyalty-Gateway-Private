@@ -2213,3 +2213,17 @@ async def get_debug_logs():
         return {"status": "success", "logs": logs}
     except Exception as e:
         return {"status": "error", "logs": [], "message": str(e)}
+
+
+@router.api_route("/api/v2/assets/default_outlet.png", methods=["GET", "HEAD"])
+async def get_default_outlet_asset():
+    """Serve the official default app icon banner for outlets without photos."""
+    import os
+    asset_path = os.path.join(os.path.dirname(__file__), "..", "templates", "default_outlet_header.png")
+    if os.path.exists(asset_path):
+        with open(asset_path, "rb") as f:
+            data = f.read()
+        return _png_response(data, max_age=86400)
+    # Fallback to 1x1 transparent if missing
+    return Response(content=b"", media_type="image/png")
+

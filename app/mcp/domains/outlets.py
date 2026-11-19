@@ -54,12 +54,44 @@ def generate_crm_token(endpoint_path: str, secret_key: str) -> str:
 
     return ne + sig + exp_hex
 
+def format_crm_hours(hours_list: Any) -> Optional[str]:
+    """
+    Format CRM hours array strictly from CRM data.
+    Never invents hours or fallbacks if CRM returns empty or none.
+    """
+    if not isinstance(hours_list, list) or not hours_list:
+        return None
+    open_items = [h for h in hours_list if isinstance(h, dict) and not h.get("closed")]
+    if not open_items:
+        return "Closed"
+    parts = []
+    for h in open_items:
+        t_open = str(h.get("time_open") or "")[:5]
+        t_close = str(h.get("time_close") or "")[:5]
+        htype = str(h.get("type") or "everyday").lower()
+        label = "Daily" if htype == "everyday" else htype.capitalize()
+        if t_open and t_close:
+            parts.append(f"{t_open} - {t_close} ({label})")
+    return ", ".join(parts) if parts else None
+
+def is_valid_malaysian_coord(lat: Any, lng: Any) -> bool:
+    """
+    Verify coordinates are legitimate geographic points within Malaysia.
+    Flags and drops placeholder / invalid values like 999.9999999.
+    """
+    try:
+        lat_f = float(lat)
+        lng_f = float(lng)
+        return (0.5 <= lat_f <= 8.0) and (99.0 <= lng_f <= 120.5)
+    except (TypeError, ValueError):
+        return False
+
 async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     """
     Fetch all brand outlets dynamically for the active tenant driver.
     Cached per tenant for 2 hours (7200s) for optimal performance and minimal server load.
     """
-    cache_key = "dynamic_crm_all_outlets_v2"
+    cache_key = "dynamic_crm_all_outlets_v3"
     cached = cache_manager.get(cache_key)
     if isinstance(cached, list) and cached:
         return cached
@@ -101,12 +133,20 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                             city = o.get("city") or ""
                             state_obj = o.get("state")
                             state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
-                            phone = o.get("phone") or o.get("contact") or ""
-                            hours = o.get("operating_hours") or "10:00 AM - 10:00 PM Daily"
+                            phone = o.get("phone") or o.get("contact") or None
+                            hours = format_crm_hours(o.get("hours")) or o.get("operating_hours") or None
                             lat = o.get("latitude")
                             lng = o.get("longitude")
                             img_obj = o.get("image")
                             img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
+                            if not img_url:
+                                img_url = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/assets/default_outlet.png"
+
+                            # Strict CRM map check: Only set google_maps_url if CRM provides valid geographic coordinates
+                            # Never auto-generate a map link with outlet name or placeholder coords like 999.9999999
+                            maps_url = None
+                            if is_valid_malaysian_coord(lat, lng):
+                                maps_url = f"https://maps.google.com/?q={lat},{lng}"
 
                             outlets_list.append({
                                 "outlet_id": o.get("id"),
@@ -116,10 +156,10 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                                 "state": state,
                                 "contact_number": phone,
                                 "operating_hours": hours,
-                                "latitude": lat,
-                                "longitude": lng,
+                                "latitude": lat if is_valid_malaysian_coord(lat, lng) else None,
+                                "longitude": lng if is_valid_malaysian_coord(lat, lng) else None,
                                 "image_url": img_url,
-                                "google_maps_url": f"https://maps.google.com/?q={lat},{lng}" if lat and lng else f"https://maps.google.com/?q={name.replace(' ', '+')}"
+                                "google_maps_url": maps_url
                             })
         elif "outlets" in (getattr(driver, "endpoints", {}) or {}):
             mapped = await driver.call_and_map("outlets")
@@ -136,18 +176,24 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                     if not isinstance(o, dict):
                         continue
                     name = o.get("outlet_name") or o.get("name") or "Store"
+                    lat = o.get("latitude")
+                    lng = o.get("longitude")
+                    maps_url = o.get("google_maps_url")
+                    if not maps_url and is_valid_malaysian_coord(lat, lng):
+                        maps_url = f"https://maps.google.com/?q={lat},{lng}"
+
                     outlets_list.append({
                         "outlet_id": o.get("outlet_id") or o.get("id"),
                         "outlet_name": name,
                         "address": o.get("address") or "Location details upon request",
                         "city": o.get("city") or "",
                         "state": o.get("state") or "",
-                        "contact_number": o.get("contact_number") or o.get("phone") or "",
-                        "operating_hours": o.get("operating_hours") or "10:00 AM - 10:00 PM Daily",
-                        "latitude": o.get("latitude"),
-                        "longitude": o.get("longitude"),
+                        "contact_number": o.get("contact_number") or o.get("phone") or None,
+                        "operating_hours": o.get("operating_hours") or None,
+                        "latitude": lat if is_valid_malaysian_coord(lat, lng) else None,
+                        "longitude": lng if is_valid_malaysian_coord(lat, lng) else None,
                         "image_url": o.get("image_url"),
-                        "google_maps_url": o.get("google_maps_url") or f"https://maps.google.com/?q={name.replace(' ', '+')}",
+                        "google_maps_url": maps_url,
                     })
 
         # Merge any configured outlets from tenant YAML if not already present
@@ -183,8 +229,25 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
     # Filter by state/city or keyword if provided
     filtered = outlets_list
     if state_or_city and filtered:
-        s = state_or_city.lower()
-        filtered = [o for o in filtered if s in str(o.get("city", "")).lower() or s in str(o.get("state", "")).lower() or s in str(o.get("address", "")).lower()]
+        s = state_or_city.lower().strip()
+        search_terms = [s]
+        if s in ("kl", "k.l", "k.l."):
+            search_terms.extend(["kuala lumpur", "kl"])
+        elif s in ("pj", "p.j", "p.j."):
+            search_terms.extend(["petaling jaya", "pj"])
+        elif s in ("jb", "j.b", "j.b."):
+            search_terms.extend(["johor", "jb"])
+
+        filtered = [
+            o for o in filtered
+            if any(
+                term in str(o.get("city", "")).lower()
+                or term in str(o.get("state", "")).lower()
+                or term in str(o.get("address", "")).lower()
+                or term in str(o.get("outlet_name", "")).lower()
+                for term in search_terms
+            )
+        ]
 
     if keyword and filtered:
         kw = keyword.lower()
