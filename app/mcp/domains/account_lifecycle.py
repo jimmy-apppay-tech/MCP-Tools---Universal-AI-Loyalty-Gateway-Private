@@ -488,7 +488,7 @@ async def execute(
 
 
 
-        # 60s Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
+        # 180s (3-Minute) Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
         cache_key = f"avail:{phone_or_keyword}"
         cached_result = cache_manager.get(cache_key)
         if cached_result:
@@ -741,11 +741,12 @@ async def execute(
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
-            # Only cache in 60s snapshot if result is NOT degraded (all upstream calls succeeded)
+            # 180s (3-Minute) Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
+            # Automatically invalidated immediately whenever profile is updated, registered, or session refreshed
             if not is_degraded:
-                cache_manager.set(cache_key, result_obj, ttl_seconds=60)
+                cache_manager.set(cache_key, result_obj, ttl_seconds=180)
             else:
-                logger.warning(f"check_availability result is degraded for user #{user_uid}; skipping 60s snapshot cache.")
+                logger.warning(f"check_availability result is degraded for user #{user_uid}; skipping 3-minute snapshot cache.")
             return result_obj
         else:
             # Guest detected (Unregistered)
