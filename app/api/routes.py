@@ -60,6 +60,11 @@ from app.mcp.utils.resolver import resolve_user_id
 
 logger = logging.getLogger("mcp_server")
 
+
+def _generate_oasis_qr_token() -> str:
+    """Generates authentic dynamic Oasis POS scanner token (10-digit unix timestamp + 6 hex chars)."""
+    return f"{int(time.time())}{secrets.token_hex(3)}"
+
 router = APIRouter()
 
 _QR_CACHE_MAX_AGE_SECONDS = 3600
@@ -437,7 +442,7 @@ async def _render_and_cache_qr_badge(
             except Exception:
                 crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
         elif tid in ("oasis", "app360"):
-            crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+            crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token()}"
         else:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
 
@@ -736,7 +741,7 @@ async def get_dynamic_voucher_photo(
         ref_code = profile_data.get("referral_code") or "MEMBER"
         target_voucher_qr = ""
         if ref_code and reward_id_val and str(actual_uid).isdigit():
-            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/179455264728df02"
+            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/{_generate_oasis_qr_token()}"
         elif voucher_code and voucher_code.upper() not in ["NONE", "NULL", "VOUCHER"]:
             target_voucher_qr = voucher_code
         else:
@@ -826,7 +831,7 @@ async def get_google_wallet_pass(
         except Exception:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
     elif tid in ("oasis", "app360"):
-        crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/10000000000{actual_uid}"
+        crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token()}"
     else:
         crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
 
@@ -1189,6 +1194,7 @@ async def reset_session(request: Request):
         )
         new_epoch = cache_manager.increment_session_epoch(phone)
         cache_manager.delete(f"sim_guest:{phone}")
+        cache_manager.delete_prefix(f"auth_session:{tid}:")
 
     reply = (
 
@@ -1632,12 +1638,14 @@ async def link_identity_alias(request: Request):
 
     if action == "unlink":
         cache_manager.remove_phone_alias(sender_phone)
+        cache_manager.delete_prefix(f"auth_session:")
         return {"status": "success", "message": f"Unlinked alias for {sender_phone}"}
 
     if not target_phone:
         return {"status": "error", "message": "target_phone is required to link alias"}
 
     cache_manager.set_phone_alias(sender_phone, target_phone)
+    cache_manager.delete_prefix(f"auth_session:")
     return {
         "status": "success",
         "sender_phone": sender_phone,
@@ -1670,7 +1678,7 @@ async def api_set_pin(request: Request):
 
     if not user_id:
         if phone:
-            user_id = await resolve_user_id(phone)
+            user_id = await resolve_user_id(phone, force_fresh=True)
     if not user_id:
         return {"status": "error", "message": "user_id or phone is required"}
 
@@ -1694,13 +1702,120 @@ async def api_verify_pin(request: Request):
 
     if not user_id:
         if phone:
-            user_id = await resolve_user_id(phone)
+            user_id = await resolve_user_id(phone, force_fresh=True)
     if not user_id:
         return {"status": "error", "message": "user_id or phone is required"}
 
     from app.core.security_vault import security_vault
     res = security_vault.verify_pin(user_id=str(user_id), pin=str(pin))
     return res
+
+
+@router.post("/api/v2/security/verify_password")
+async def api_verify_password(request: Request, client_key: str = Depends(verify_client_key)):
+    """
+    Direct CRM Password Verification Endpoint.
+    - Requires authenticated Gateway Client API Key.
+    - Resolves tenant strictly from the API key / request context.
+    - Enforces brute-force defense throttle (5 wrong attempts per member per 15 minutes).
+    - Authenticates member password against upstream CRM (/user/login).
+    - Distinguishes network/CRM errors ('error') from credential rejections ('wrong').
+    - On success (200 OK), issues a 10-minute server-side verified session.
+    - NEVER logs, stores, or echoes the password.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    sender_phone = str(body.get("sender_phone") or body.get("senderPhone") or body.get("phone") or "").strip()
+    password = str(body.get("password") or "")
+
+    if not sender_phone:
+        return {"result": "error", "message": "sender_phone is required"}
+    if not password:
+        return {"result": "error", "message": "password is required"}
+
+    # Security check: Tenant must be authorized by client key / context
+    tid = _resolve_body_tenant(request, body.get("tenant_id"))
+    with tenant_manager.tenant_context(tid):
+        driver = tenant_manager.get_driver(tid)
+
+        # 1. Resolve registered member phone via alias or direct
+        target_phone = cache_manager.get_phone_alias(sender_phone) or sender_phone
+        clean_phone = target_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
+
+        # 2. Force fresh resolution directly from CRM
+        actual_uid = await resolve_user_id(clean_phone, force_fresh=True)
+        if not actual_uid:
+            # Timing equalization to prevent member enumeration
+            await asyncio.sleep(0.15)
+            logger.warning("Password verification: member not found in CRM")
+            return {"result": "wrong", "message": "Authentication Failed", "attempts_left": 5}
+
+        # 3. Check brute-force lockout
+        if cache_manager.is_password_locked(tenant_id=tid, user_id=actual_uid, sender_phone=sender_phone):
+            logger.warning(f"Password verification blocked: Member {actual_uid} is locked out on {sender_phone}")
+            return {
+                "result": "locked",
+                "message": "Account temporarily locked due to multiple failed password attempts. Please try again in 15 minutes.",
+                "attempts_left": 0
+            }
+
+        # 4. Call CRM user/login endpoint directly
+        try:
+            res = await driver.call_and_map("user_login", json_body={
+                "mobile": clean_phone,
+                "password": password
+            })
+        except (TimeoutError, asyncio.TimeoutError) as te:
+            logger.error(f"CRM login timeout: {te}")
+            return {"result": "error", "message": "CRM request timed out. Please try again shortly."}
+        except Exception as e:
+            logger.error(f"CRM login endpoint error: {e}")
+            return {"result": "error", "message": "Loyalty service temporarily unavailable. Please try again shortly."}
+
+        # 5. Handle upstream response status & failure modes
+        if not isinstance(res, dict):
+            return {"result": "error", "message": "Unexpected response from authentication service."}
+
+        http_status = res.get("http_status")
+        if http_status and http_status >= 500:
+            logger.error(f"CRM server error {http_status}")
+            return {"result": "error", "message": "CRM server error. Please try again shortly."}
+
+        code = str(res.get("code") or "")
+        if code == "000":
+            # Successful authentication! Reset failure counters and grant verified session
+            uid_str = str(res.get("user_id") or actual_uid)
+            cache_manager.reset_failed_password_attempts(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone)
+            cache_manager.set_verified_session(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone, ttl_seconds=600)
+            return {
+                "result": "ok",
+                "user_id": uid_str,
+                "verified": True,
+                "message": "Password verified successfully"
+            }
+        elif code == "U00" or http_status == 401 or res.get("status") == "error":
+            # Credential mismatch
+            attempts = cache_manager.record_failed_password_attempt(
+                tenant_id=tid, user_id=actual_uid, sender_phone=sender_phone, max_attempts=5, lock_seconds=900
+            )
+            attempts_left = max(0, 5 - attempts)
+            if attempts_left == 0:
+                return {
+                    "result": "locked",
+                    "message": "Account locked due to 5 consecutive failed attempts. Try again in 15 minutes.",
+                    "attempts_left": 0
+                }
+            return {
+                "result": "wrong",
+                "message": "Authentication Failed",
+                "attempts_left": attempts_left
+            }
+        else:
+            # Unexpected format
+            return {"result": "error", "message": "Unexpected response from authentication service."}
 
 
 # -----------------------------------------------------------------------------

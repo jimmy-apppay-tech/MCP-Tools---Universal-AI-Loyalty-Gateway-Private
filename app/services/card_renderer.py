@@ -275,6 +275,68 @@ def render_stamp_card(
     return output
 
 
+CODE128B_PATTERNS = [
+    '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+    '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+    '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+    '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+    '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+    '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+    '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+    '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+    '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+    '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+    '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
+]
+
+
+def _generate_code128_auto(text: str):
+    """
+    High-density Code 128 barcode generator:
+    - Mode C for digits (pairs)
+    - Mode B fallback for alphanumeric
+    """
+    text = str(text or "").strip()
+    if not text:
+        return []
+
+    if text.isdigit() and len(text) >= 2:
+        if len(text) % 2 == 0:
+            codes = [105]  # Start C
+            for i in range(0, len(text), 2):
+                codes.append(int(text[i:i+2]))
+        else:
+            codes = [105]  # Start C
+            for i in range(0, len(text) - 1, 2):
+                codes.append(int(text[i:i+2]))
+            codes.append(100)  # Switch to Mode B for remaining single digit
+            val = ord(text[-1]) - 32
+            codes.append(val if 0 <= val <= 95 else 0)
+    else:
+        codes = [104]  # Start B
+        for ch in text:
+            val = ord(ch) - 32
+            codes.append(val if 0 <= val <= 95 else 0)
+
+    checksum = (codes[0] + sum(i * c for i, c in enumerate(codes[1:], 1))) % 103
+    codes.append(checksum)
+    codes.append(106)  # Stop
+
+    modules = []
+    for c in codes:
+        pattern = CODE128B_PATTERNS[c]
+        is_bar = True
+        for digit in pattern:
+            width = int(digit)
+            modules.extend([1 if is_bar else 0] * width)
+            is_bar = not is_bar
+    return modules
+
+
+# Backward compatibility alias
+_generate_code128b_modules = _generate_code128_auto
+
+
 # ==============================================================================
 # 2b. Oasis Counter Voucher Redemption Pass (With Barcode & Redemption QR)
 # ==============================================================================
@@ -325,7 +387,7 @@ def render_oasis_counter_voucher_pass(
     # 1. Authentic Code 128 1D Barcode on top (Hardware laser scanner gun accurate)
     r_id_str = str(reward_id) if reward_id else str(member_id)
     raw_barcode_val = str(r_id_str or voucher_code or "VOUCHER").strip()
-    modules = _generate_code128b_modules(raw_barcode_val)
+    modules = _generate_code128_auto(raw_barcode_val)
     max_barcode_w = 420
     mod_w = min(4.0, max_barcode_w / len(modules))
     total_bar_w = int(len(modules) * mod_w)
@@ -513,167 +575,6 @@ def render_voucher_ticket_card(
 
 
 # ==============================================================================
-# 2b. Oasis Counter Voucher Redemption Pass (With Barcode & Redemption QR)
-# ==============================================================================
-def render_oasis_counter_voucher_pass(
-    brand_name: str = "OASIS",
-    member_name: str = "MEMBER",
-    member_id: str = "",
-    reward_id: str = "",
-    voucher_title: str = "CASH VOUCHER",
-    voucher_code: str = "VOUCHER",
-    expires_at: str = "LIMITED TIME",
-    qr_data: Optional[str] = None,
-) -> io.BytesIO:
-    """
-    Renders the exact Oasis Counter Voucher Redemption Pass (720x960):
-    - Top 1D Barcode with Reward ID (for laser scanner guns)
-    - Central high-contrast 2D QR Code (for 2D camera / POS scanners)
-    - Voucher Title & Expiry
-    """
-    W, H = 720, 960
-    bg_color = (241, 244, 248)
-    img = Image.new("RGB", (W, H), bg_color)
-    draw = ImageDraw.Draw(img)
-
-    font_brand = get_bebas_font(20)
-    font_id = get_bebas_font(26)
-    font_title = get_bebas_font(34)
-    font_code = get_bebas_font(22)
-    font_footer = get_bebas_font(16)
-
-    # Brand Header
-    brand_clean = (brand_name or "").strip().upper()
-    if brand_clean:
-        try:
-            bb = font_brand.getbbox(brand_clean)
-            bw = bb[2] - bb[0]
-        except Exception:
-            bw = len(brand_clean) * 10
-        draw.text(((W - bw) // 2, 40), brand_clean, fill=(100, 116, 139), font=font_brand)
-
-    # White Card Container
-    card_w, card_h = 600, 800
-    card_x = (W - card_w) // 2
-    card_y = 80
-    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=32, fill=(216, 221, 229))
-    draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=32, fill=(255, 255, 255))
-
-    # 1. Stylized 1D Barcode on top
-    b_w, b_h = 380, 84
-    b_x = card_x + (card_w - b_w) // 2
-    b_y = card_y + 55
-
-    import random
-    code_seed = str(reward_id or voucher_code or "VOUCHER")
-    random.seed(hash(code_seed))
-    cur_bx = b_x
-    while cur_bx < b_x + b_w - 6:
-        bar_w = random.choice([2, 3, 5, 7])
-        gap_w = random.choice([2, 3, 4, 6])
-        draw.rectangle([cur_bx, b_y, cur_bx + bar_w, b_y + b_h], fill=(15, 23, 42))
-        cur_bx += bar_w + gap_w
-
-    # 2. Reward ID label below barcode
-    r_id_str = str(reward_id) if reward_id else str(member_id)
-    id_text = f"REWARD ID: {r_id_str}" if r_id_str else "REWARD PASS"
-    try:
-        ib = font_id.getbbox(id_text)
-        iw = ib[2] - ib[0]
-    except Exception:
-        iw = len(id_text) * 13
-    draw.text((card_x + (card_w - iw) // 2, b_y + b_h + 12), id_text, fill=(15, 23, 42), font=font_id)
-
-    # 3. High-Contrast Level H 2D QR Code in center
-    target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
-        box_size=1,
-        border=2,
-    )
-    qr.add_data(target_qr_data)
-    qr.make(fit=True)
-    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    qr_size = 380
-    qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
-    qr_x = card_x + (card_w - qr_size) // 2
-    qr_y = card_y + 225
-    img.paste(qr_matrix, (qr_x, qr_y))
-
-    # 4. Voucher Title
-    t_clean = (voucher_title or "CASH VOUCHER").strip().upper()
-    try:
-        tb = font_title.getbbox(t_clean)
-        tw = tb[2] - tb[0]
-    except Exception:
-        tw = len(t_clean) * 16
-    draw.text((card_x + (card_w - tw) // 2, card_y + 635), t_clean, fill=(15, 23, 42), font=font_title)
-
-    # 5. Code & Expiry Pill
-    exp_str = f"EXP: {expires_at.strip().upper()}" if expires_at and expires_at.strip().upper() not in ["NONE", "NULL"] else ""
-    code_str = f"CODE: {voucher_code.strip().upper()}" if voucher_code and voucher_code.strip().upper() not in ["NONE", "NULL", "VOUCHER"] else ""
-    detail_parts = [p for p in [code_str, exp_str] if p]
-    detail_text = "   •   ".join(detail_parts) or "ACTIVE REWARD"
-    try:
-        cb = font_code.getbbox(detail_text)
-        cw = cb[2] - cb[0]
-    except Exception:
-        cw = len(detail_text) * 11
-    draw.text((card_x + (card_w - cw) // 2, card_y + 685), detail_text, fill=(100, 116, 139), font=font_code)
-
-    # 6. Bottom footer note
-    footer_text = "SCAN AT COUNTER TO REDEEM"
-    try:
-        fb = font_footer.getbbox(footer_text)
-        fw = fb[2] - fb[0]
-    except Exception:
-        fw = len(footer_text) * 8
-    draw.text(((W - fw) // 2, 895), footer_text, fill=(148, 163, 184), font=font_footer)
-
-    output = io.BytesIO()
-    img.save(output, format="PNG", quality=95)
-    output.seek(0)
-    return output
-
-
-# ==============================================================================
-
-CODE128B_PATTERNS = [
-    '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
-    '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
-    '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
-    '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
-    '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
-    '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
-    '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
-    '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
-    '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
-    '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
-    '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
-]
-
-def _generate_code128b_modules(text: str):
-    codes = [104]
-    for ch in str(text or ''):
-        val = ord(ch) - 32
-        if 0 <= val <= 95:
-            codes.append(val)
-        else:
-            codes.append(0)
-    checksum = (codes[0] + sum(i * c for i, c in enumerate(codes[1:], 1))) % 103
-    codes.append(checksum)
-    codes.append(106)
-    
-    modules = []
-    for c in codes:
-        pattern = CODE128B_PATTERNS[c]
-        is_bar = True
-        for digit in pattern:
-            width = int(digit)
-            modules.extend([1 if is_bar else 0] * width)
-            is_bar = not is_bar
-    return modules
 
 # ==============================================================================
 # 3. Modern Counter Pass Member QR Badge (With 1D Barcode & 2D QR Code)
@@ -784,7 +685,7 @@ def render_member_qr_badge(
     # 3. 1D Barcode on top
     raw_code = str(barcode_data or member_id or "").strip()
     if raw_code:
-        modules = _generate_code128b_modules(raw_code)
+        modules = _generate_code128_auto(raw_code)
         max_barcode_w = 460
         mod_w = min(2.4, max_barcode_w / len(modules))
         total_bar_w = int(len(modules) * mod_w)
@@ -826,12 +727,11 @@ def render_member_qr_badge(
     qr_x = card_x + (card_w - qr_size) // 2
     img.paste(qr_matrix, (qr_x, qr_top_y))
 
-    # Center Brand Emblem in QR
-    if logo_path is None:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        resolved_logo = os.path.join(base_dir, "templates", "company_logo.png")
+    # Center Brand Emblem in QR (Disabled when logo_path is None, empty, or False for clean scanning)
+    if logo_path and str(logo_path).strip().lower() not in ["none", "null", "false", ""]:
+        resolved_logo = str(logo_path).strip()
     else:
-        resolved_logo = logo_path
+        resolved_logo = None
 
     if resolved_logo and os.path.exists(resolved_logo):
         emblem = _get_cached_emblem(resolved_logo, l_diam=70)
