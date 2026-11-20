@@ -605,13 +605,20 @@ async def execute(
                             v_val = str(v.get("value") or v.get("amount") or "1.00").strip()
                             v_exp = str(v.get("expires_at") or v.get("valid_to") or v.get("expiry_date") or "").strip()
 
+                            v_rid = v.get("reward_id")
+                            v_cid = v.get("campaign_id")
+                            v_min_spend = str(v.get("min_spend") or "").strip()
+
                             v_item = {
                                 "id": v.get("id"),
                                 "code": v_code,
                                 "title": v_title,
                                 "value": v_val,
                                 "expires_at": v_exp,
-                                "status": v_status
+                                "status": v_status,
+                                "reward_id": v_rid,
+                                "campaign_id": v_cid,
+                                "min_spend": v_min_spend
                             }
 
                             if v_status in ("active", "valid", "available"):
