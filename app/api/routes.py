@@ -735,6 +735,25 @@ async def get_dynamic_voucher_photo(
             except Exception as e:
                 logger.warning(f"Failed to fetch CRM image for voucher {top_v.get('id')}: {e}")
 
+    # Check if raw promo photo is requested (for WhatsApp native photo media message)
+    is_raw_photo = request.query_params.get("raw") in ("1", "true", "yes")
+    if is_raw_photo and not is_pass:
+        if voucher_img_data:
+            content_type = "image/jpeg" if voucher_img_data.startswith(b"\xff\xd8") else "image/png"
+            cache_manager.set_bytes(canonical_cache_key, voucher_img_data, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+            if requested_cache_key != canonical_cache_key:
+                cache_manager.set_bytes(requested_cache_key, voucher_img_data, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
+            return Response(content=voucher_img_data, media_type=content_type, headers={"Cache-Control": "public, max-age=30"})
+        else:
+            default_brand_logo = "https://oasis.api.app360.my/assets/placeholder/default.png"
+            try:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    resp = await client.get(default_brand_logo)
+                    if resp.status_code == 200:
+                        return Response(content=resp.content, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
+            except Exception:
+                pass
+
     # If Use Now / Counter Pass requested, render the Oasis Counter Pass with barcode and QR code
     # Otherwise render the visual voucher card
     if is_pass:
