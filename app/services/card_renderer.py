@@ -353,65 +353,64 @@ def render_oasis_counter_voucher_pass(
     voucher_img_data: Optional[bytes] = None,
 ) -> io.BytesIO:
     """
-    Renders the exact Oasis Counter Voucher Redemption Pass with Canva-aligned layout:
-    - Top: Original Charcoal Noir / Adaptive Voucher Card (Brand, Value, Title, Member, Expiry, Photo)
-    - Upper Card: Authentic Code 128 1D Barcode with Reward ID (Laser gun scanner ready)
-    - Center Card: High-contrast 2D QR Code with Level H error correction (POS Camera ready)
-    - Bottom Card: 'SCAN AT COUNTER TO REDEEM' instructional footer
+    Renders the exact Oasis Counter Voucher Redemption Pass following Canva layout:
+    - Top Banner (0 to 450px): Direct CRM promotional voucher image (or fallback voucher banner)
+    - Mid Container (450 to 1112px): Clean pure white pass body with:
+      1. Code 128 Barcode with REWARD ID (Counter scanner ready)
+      2. High-contrast 2D QR Code with Level H error correction (POS ready)
+      3. 'SCAN AT COUNTER TO REDEEM' instructional footer
     """
-    # Proportions aligned with Canva layout (528x816 scaled up to 720x1112)
+    # Proportions aligned with Canva layout (528x816 scaled to 720x1112)
     W, H = 720, 1112
-    bg_color = (54, 56, 62)
-    img = Image.new("RGB", (W, H), bg_color)
+    scale = 720.0 / 528.0
+
+    img = Image.new("RGB", (W, H), (255, 255, 255))
     draw = ImageDraw.Draw(img)
 
-    font_id = get_bebas_font(26)
-    font_footer = get_bebas_font(22)
+    font_id = get_bebas_font(int(22 * scale))
+    font_footer = get_bebas_font(int(18 * scale))
 
-    # 1. White Card Container
-    card_w, card_h = 530, 835
-    card_x = (W - card_w) // 2
-    card_y = 189
-    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=28, fill=(38, 40, 45))
-    draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=28, fill=(255, 255, 255))
+    # 1. Top Voucher Image Banner (exact image from CRM)
+    banner_w = W
+    banner_h = int(330 * scale) # 450px
 
-    # 2. Top Voucher Ticket Banner (exact width matching white card, zero bottom border radius)
-    v_bio = render_voucher_ticket_card(
-        brand_name=brand_name,
-        member_name=member_name,
-        member_id=member_id,
-        voucher_title=voucher_title,
-        voucher_value=voucher_value,
-        voucher_code=voucher_code,
-        expires_at=expires_at,
-        target_h=300,
-        voucher_img_data=voucher_img_data,
-        has_qr_code=False,
-        corner_radius=0,
-    )
-    v_card = Image.open(v_bio).convert("RGBA")
-    banner_w = card_w
-    banner_h = int(banner_w * (300 / 1000))
-    v_resized = v_card.resize((banner_w, banner_h), Image.Resampling.LANCZOS)
+    if voucher_img_data:
+        try:
+            v_raw = Image.open(io.BytesIO(voucher_img_data)).convert("RGB")
+            v_banner = v_raw.resize((banner_w, banner_h), Image.Resampling.LANCZOS)
+            img.paste(v_banner, (0, 0))
+        except Exception as e:
+            logger.warning(f"Failed to decode voucher_img_data: {e}")
+            voucher_img_data = None
 
-    # Top-only rounded corners mask (radius=28 at top, flat zero radius at bottom)
-    temp_mask = Image.new("L", (banner_w, banner_h + 30), 0)
-    tm_draw = ImageDraw.Draw(temp_mask)
-    tm_draw.rounded_rectangle([0, 0, banner_w, banner_h + 30], radius=28, fill=255)
-    banner_mask = temp_mask.crop((0, 0, banner_w, banner_h))
-    banner_y = card_y
-    img.paste(v_resized, (card_x, banner_y), banner_mask)
+    if not voucher_img_data:
+        # Fallback to generated ticket card if no raw CRM picture is provided
+        v_bio = render_voucher_ticket_card(
+            brand_name=brand_name,
+            member_name=member_name,
+            member_id=member_id,
+            voucher_title=voucher_title,
+            voucher_value=voucher_value,
+            voucher_code=voucher_code,
+            expires_at=expires_at,
+            target_h=300,
+            has_qr_code=False,
+            corner_radius=0,
+        )
+        v_card = Image.open(v_bio).convert("RGBA")
+        v_resized = v_card.resize((banner_w, banner_h), Image.Resampling.LANCZOS)
+        img.paste(v_resized, (0, 0))
 
-    # 3. 1D Barcode (Code 128)
+    # 2. 1D Barcode (Code 128)
     r_id_str = str(reward_id) if reward_id else str(member_id)
     raw_barcode_val = str(r_id_str or voucher_code or "VOUCHER").strip()
     modules = _generate_code128_auto(raw_barcode_val)
-    max_barcode_w = 360
-    mod_w = min(4.0, max_barcode_w / len(modules))
+    max_barcode_w = int(310 * scale)
+    mod_w = min(4.5, max_barcode_w / len(modules))
     total_bar_w = int(len(modules) * mod_w)
-    b_x = card_x + (card_w - total_bar_w) // 2
-    b_y = int(257 * (720.0 / 528.0))
-    b_h = int((329 - 257) * (720.0 / 528.0))
+    b_x = (W - total_bar_w) // 2
+    b_y = int(360 * scale)
+    b_h = int(65 * scale)
 
     curr_bx = float(b_x)
     for m in modules:
@@ -420,16 +419,16 @@ def render_oasis_counter_voucher_pass(
             draw.rectangle([int(curr_bx), b_y, int(next_bx), b_y + b_h], fill=(15, 23, 42))
         curr_bx = next_bx
 
-    # 4. REWARD ID label
+    # 3. REWARD ID label
     id_text = f"REWARD ID: {r_id_str}" if r_id_str else "REWARD PASS"
     try:
         ib = font_id.getbbox(id_text)
         iw = ib[2] - ib[0]
     except Exception:
-        iw = len(id_text) * 13
-    draw.text((card_x + (card_w - iw) // 2, b_y + b_h + 10), id_text, fill=(15, 23, 42), font=font_id)
+        iw = len(id_text) * 15
+    draw.text(((W - iw) // 2, b_y + b_h + int(8 * scale)), id_text, fill=(15, 23, 42), font=font_id)
 
-    # 5. 2D QR Code
+    # 4. 2D QR Code
     target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
     qr = qrcode.QRCode(
         version=None,
@@ -441,21 +440,21 @@ def render_oasis_counter_voucher_pass(
     qr.make(fit=True)
     qr_matrix = qr.make_image(fill_color=(15, 23, 42), back_color="white").convert("RGB")
 
-    qr_size = int((400 - 128) * (720.0 / 528.0))
+    qr_size = int(220 * scale)
     qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
-    qr_x = card_x + (card_w - qr_size) // 2
-    qr_y = int(377 * (720.0 / 528.0))
+    qr_x = (W - qr_size) // 2
+    qr_y = int(510 * scale)
     img.paste(qr_matrix, (qr_x, qr_y))
 
-    # 6. SCAN AT COUNTER TO REDEEM label inside card
+    # 5. SCAN AT COUNTER TO REDEEM label
     footer_text = "SCAN AT COUNTER TO REDEEM"
     try:
         fb = font_footer.getbbox(footer_text)
         fw = fb[2] - fb[0]
     except Exception:
-        fw = len(footer_text) * 11
-    footer_y = int(687 * (720.0 / 528.0))
-    draw.text((card_x + (card_w - fw) // 2, footer_y), footer_text, fill=(15, 23, 42), font=font_footer)
+        fw = len(footer_text) * 12
+    footer_y = int(770 * scale)
+    draw.text(((W - fw) // 2, footer_y), footer_text, fill=(15, 23, 42), font=font_footer)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
