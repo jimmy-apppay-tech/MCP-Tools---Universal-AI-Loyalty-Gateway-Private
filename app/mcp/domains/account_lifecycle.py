@@ -50,6 +50,7 @@ import asyncio
 import json
 import logging
 from typing import Dict, Any, Optional
+import httpx
 
 from app.services.tenant_manager import tenant_manager
 from app.services.universal_crm_driver import looks_like_html, strip_html_to_text
@@ -335,6 +336,41 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     return result
 
 
+async def _fetch_voucher_catalog_map(driver) -> Dict[int, Dict[str, Any]]:
+    """
+    Fetch and cache tenant voucher catalog definition map (keyed by reward_id).
+    Extracts description, terms, and min_spend directly from CRM /vouchers.
+    """
+    tid = (getattr(driver, "tenant_id", None) or "default").lower()
+    cache_key = "tenant_voucher_catalog_map_v1"
+    cached = cache_manager.get(cache_key, tenant_id=tid)
+    if isinstance(cached, dict) and cached:
+        return cached
+
+    catalog_map = {}
+    try:
+        base_url = driver.base_url
+        headers = driver.headers
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.get(f"{base_url}/vouchers", headers=headers)
+            if r.status_code == 200:
+                raw_items = r.json().get("result", [])
+                if isinstance(raw_items, list):
+                    for item in raw_items:
+                        rid = item.get("id")
+                        if rid:
+                            catalog_map[rid] = {
+                                "description": item.get("description") or "",
+                                "terms": item.get("terms") or "",
+                                "min_spend": str(item.get("min_spend") or "").strip()
+                            }
+    except Exception as e:
+        logger.warning(f"Failed to fetch voucher catalog map for {tid}: {e}")
+
+    cache_manager.set(cache_key, catalog_map, ttl_seconds=300, tenant_id=tid)
+    return catalog_map
+
+
 async def _fetch_tenant_guest_registration_schema(driver, form_id: int = 1) -> Dict[str, Any]:
     """
     Fetch and cache dynamic registration form schema for new guest sign-ups.
@@ -507,6 +543,7 @@ async def execute(
         profile_form_id = driver.get_setting("profile_form_id", 2)
         tenant_outlets_task = fetch_dynamic_crm_outlets(driver)
         tenant_marketing_task = _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id=profile_form_id)
+        tenant_voucher_catalog_task = _fetch_voucher_catalog_map(driver)
 
         matched_user = None
         user_uid = cached_uid
@@ -577,14 +614,16 @@ async def execute(
                 tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid})
                 card_task = driver.call_and_map("member_card", path_params={"user_id": user_uid})
 
-                pt_res, vc_res, st_res, prof_res, tx_res, card_res, outlets_data, mktg_data = await asyncio.wait_for(
+                pt_res, vc_res, st_res, prof_res, tx_res, card_res, outlets_data, mktg_data, vcat_map = await asyncio.wait_for(
                     asyncio.gather(
                         pt_task, vc_task, st_task, prof_task, tx_task, card_task,
-                        tenant_outlets_task, tenant_marketing_task,
+                        tenant_outlets_task, tenant_marketing_task, tenant_voucher_catalog_task,
                         return_exceptions=True
                     ),
                     timeout=4.0
                 )
+                if not isinstance(vcat_map, dict):
+                    vcat_map = {}
 
                 if isinstance(pt_res, dict):
                     points = int(pt_res.get("balance") or 0)
@@ -607,7 +646,11 @@ async def execute(
 
                             v_rid = v.get("reward_id")
                             v_cid = v.get("campaign_id")
-                            v_min_spend = str(v.get("min_spend") or "").strip()
+                            
+                            cat_meta = vcat_map.get(v_rid, {}) if (v_rid and isinstance(vcat_map, dict)) else {}
+                            v_desc = str(v.get("description") or cat_meta.get("description") or "").strip()
+                            v_terms = str(v.get("terms") or cat_meta.get("terms") or "").strip()
+                            v_min_spend = str(v.get("min_spend") or cat_meta.get("min_spend") or "").strip()
 
                             v_item = {
                                 "id": v.get("id"),
@@ -618,6 +661,8 @@ async def execute(
                                 "status": v_status,
                                 "reward_id": v_rid,
                                 "campaign_id": v_cid,
+                                "description": v_desc,
+                                "terms": v_terms,
                                 "min_spend": v_min_spend
                             }
 
