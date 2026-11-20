@@ -375,7 +375,7 @@ def render_oasis_counter_voucher_pass(
     draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=28, fill=(38, 40, 45))
     draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=28, fill=(255, 255, 255))
 
-    # 2. Top Voucher Ticket Banner (scaled to 530x159, overlapping at card_y - 48 = 141)
+    # 2. Top Voucher Ticket Banner (exact width matching white card, zero bottom border radius)
     v_bio = render_voucher_ticket_card(
         brand_name=brand_name,
         member_name=member_name,
@@ -387,17 +387,19 @@ def render_oasis_counter_voucher_pass(
         target_h=300,
         voucher_img_data=voucher_img_data,
         has_qr_code=False,
+        corner_radius=0,
     )
     v_card = Image.open(v_bio).convert("RGBA")
     banner_w = card_w
     banner_h = int(banner_w * (300 / 1000))
     v_resized = v_card.resize((banner_w, banner_h), Image.Resampling.LANCZOS)
 
-    # Top rounded corners mask
-    banner_mask = Image.new("L", (banner_w, banner_h), 0)
-    mask_draw = ImageDraw.Draw(banner_mask)
-    mask_draw.rounded_rectangle([0, 0, banner_w, banner_h + 30], radius=28, fill=255)
-    banner_y = 141
+    # Top-only rounded corners mask (radius=28 at top, flat zero radius at bottom)
+    temp_mask = Image.new("L", (banner_w, banner_h + 30), 0)
+    tm_draw = ImageDraw.Draw(temp_mask)
+    tm_draw.rounded_rectangle([0, 0, banner_w, banner_h + 30], radius=28, fill=255)
+    banner_mask = temp_mask.crop((0, 0, banner_w, banner_h))
+    banner_y = card_y
     img.paste(v_resized, (card_x, banner_y), banner_mask)
 
     # 3. 1D Barcode (Code 128)
@@ -474,7 +476,8 @@ def render_voucher_ticket_card(
     expires_at: str = "LIMITED TIME",
     target_h: int = 300,
     voucher_img_data: Optional[bytes] = None,
-    has_qr_code: bool = False
+    has_qr_code: bool = False,
+    corner_radius: Optional[int] = None,
 ) -> io.BytesIO:
     """
     Ultra-sleek Charcoal Noir Solid-to-Fade Voucher Card (1000px x 300px, 3.33:1 aspect ratio).
@@ -513,17 +516,22 @@ def render_voucher_ticket_card(
         except Exception:
             pass
 
-    # 2. Rounded corner card clip
-    corner_mask = Image.new("L", (W, H), 0)
-    cm_draw = ImageDraw.Draw(corner_mask)
-    cm_draw.rounded_rectangle([0, 0, W, H], radius=24 * S, fill=255)
+    # 2. Rounded corner card clip (defaults to 24*S unless explicitly set, e.g. 0 for flat edges)
+    effective_radius = (24 * S) if corner_radius is None else (corner_radius * S)
+    if effective_radius > 0:
+        corner_mask = Image.new("L", (W, H), 0)
+        cm_draw = ImageDraw.Draw(corner_mask)
+        cm_draw.rounded_rectangle([0, 0, W, H], radius=effective_radius, fill=255)
 
-    final_card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    final_card.paste(card_surface, (0, 0), corner_mask)
-    draw = ImageDraw.Draw(final_card)
+        final_card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        final_card.paste(card_surface, (0, 0), corner_mask)
+        draw = ImageDraw.Draw(final_card)
 
-    # Subtle sleek card outline
-    draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=24 * S, outline=(255, 255, 255, 30), width=2 * S)
+        # Subtle sleek card outline
+        draw.rounded_rectangle([0, 0, W - 1, H - 1], radius=effective_radius, outline=(255, 255, 255, 30), width=2 * S)
+    else:
+        final_card = card_surface.copy()
+        draw = ImageDraw.Draw(final_card)
 
     # 3. Left Section: Pure CRM Voucher Information
     left_x = 48 * S
