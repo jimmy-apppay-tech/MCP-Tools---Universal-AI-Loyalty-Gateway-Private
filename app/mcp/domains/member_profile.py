@@ -10,7 +10,7 @@ from app.mcp.utils.resolver import resolve_user_id
 
 SCHEMA = {
     "name": "member_get_profile",
-    "description": "Unified Member Profile & Wallet Status. Returns full member identity, tier, real-time points balance, cash rebate equivalent, official CRM QR scanner code, referral code, physical card status, active vouchers count, and wallet balance.",
+    "description": "Unified Member Profile & Wallet Status. Returns full member identity, tier, real-time points balance, official CRM QR scanner code, referral code, physical card status, active vouchers count, and wallet balance.",
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -89,8 +89,6 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         points = int(profile_data.get("point_balance") or 0)
 
     currency = driver.get_setting("currency", "RM")
-    rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-    rebate = round(float(points) * rebate_ratio, 2)
     wallet_cash_balance = float(profile_data.get("balance") or 0.0)
 
     # QR Code Token Generation: prioritize official CRM qr_code, otherwise build dynamic pass token
@@ -139,7 +137,6 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         "card_number": card_number,
         "referral_code": profile_data.get("referral_code") or "",
         "point_balance": points,
-        "cash_rebate_value": f"{currency} {rebate:.2f}",
         "wallet_stored_cash": f"{currency} {wallet_cash_balance:.2f}",
         "vouchers_count": len(active_vouchers),
         "active_vouchers": active_vouchers,

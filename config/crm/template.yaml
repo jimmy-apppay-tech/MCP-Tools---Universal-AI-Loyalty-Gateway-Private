@@ -18,9 +18,6 @@ provider:
 settings:
   brand_name: "Brand"
   program_name: "Loyalty Rewards"
-  earn_rate: "1 point for every $1.00 spent"
-  cash_rebate_rate: "100 points = $1.00 instant rebate"
-  points_to_cash_ratio: 0.01  # Multiply points by this ratio to get currency equivalent
   qr_code_prefix: "MEMBER-"
 
 endpoints:

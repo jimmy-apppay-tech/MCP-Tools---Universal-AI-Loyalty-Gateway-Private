@@ -9,7 +9,7 @@ from app.mcp.utils.resolver import resolve_user_id
 
 SCHEMA = {
     "name": "loyalty_get_rules_and_tiers",
-    "description": "Query program earn rate, cash rebate rate, membership tier thresholds, and member's stamp card progress.",
+    "description": "Query official membership tier thresholds and member's stamp card progress from CRM.",
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -41,8 +41,6 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
     result = {
         "status": "success",
         "program_name": driver.get_setting("brand_name") or driver.get_setting("program_name", "Loyalty Rewards"),
-        "earn_rate": driver.get_setting("earn_rate", "1 point for every $1.00 spent"),
-        "cash_rebate_rate": driver.get_setting("cash_rebate_rate", "100 points = $1.00 instant rebate"),
         "tiers": tiers
     }
 

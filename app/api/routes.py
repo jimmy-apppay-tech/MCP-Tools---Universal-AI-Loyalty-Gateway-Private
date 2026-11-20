@@ -450,10 +450,8 @@ async def _render_and_cache_qr_badge(
         tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
         wallet_balance = float(profile_data.get("balance") or 0.0)
         points = int(profile_data.get("point_balance") or 0)
-        rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-        rebate = round(float(points) * rebate_ratio, 2)
         currency = str(driver.get_setting("currency", "RM") or "RM").strip()
-        cash_rebate = f"{currency} {rebate:.2f}"
+        cash_rebate = f"{currency} 0.00"
 
         logo_setting = driver.get_setting("logo_path")
         if logo_setting is not None:

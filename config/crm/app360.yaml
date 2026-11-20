@@ -15,9 +15,6 @@ settings:
     - app360.my
     - digitaloceanspaces.com
     - cloudinary.com
-  earn_rate: 1 point for every RM 1.00 spent
-  cash_rebate_rate: 100 points = RM 1.00 instant rebate
-  points_to_cash_ratio: 0.01
   qr_code_prefix: OASIS-MEMBER-
   brand_color_primary: '#feb4b7'
   colorHeaderBackground: '#feb4b7'

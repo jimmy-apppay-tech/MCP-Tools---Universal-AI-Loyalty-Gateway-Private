@@ -1,0 +1,316 @@
+// Instant Intent Classifier v11: Centralized Human Concierge Tone (Zero unprompted balance dumps)
+const ext = $('Extract Dynamic User').item?.json || $('Extract Dynamic User').first?.()?.json || {};
+const userText = String(ext.userText || '').trim();
+const phone = ext.senderPhone;
+const timeOfDay = ext.timeOfDay || 'day';
+const memberData = $('Check Member In CRM').item?.json || $('Check Member In CRM').first?.()?.json || {};
+const NOW = Date.now();
+const TTL = 120000;
+
+// Short-lived per-member session state
+const sd = $getWorkflowStaticData('global');
+sd.sessions ??= {};
+for (const [k, s] of Object.entries(sd.sessions)) if (NOW - (s.ts || 0) > 600000) delete sd.sessions[k];
+let session = sd.sessions[phone] || {};
+if (session.ts && NOW - session.ts > TTL) { delete sd.sessions[phone]; session = {}; }
+
+// Malaysian states
+const STATES = {
+  'johor': 'MY-01', 'kedah': 'MY-02', 'kelantan': 'MY-03', 'melaka': 'MY-04', 'malacca': 'MY-04',
+  'negeri sembilan': 'MY-05', 'pahang': 'MY-06', 'pulau pinang': 'MY-07', 'penang': 'MY-07',
+  'perak': 'MY-08', 'perlis': 'MY-09', 'selangor': 'MY-10', 'terengganu': 'MY-11', 'sabah': 'MY-12',
+  'sarawak': 'MY-13', 'kuala lumpur': 'MY-14', 'kl': 'MY-14', 'labuan': 'MY-15', 'putrajaya': 'MY-16'
+};
+const CODE_TO_NAME = {
+  'MY-01': 'Johor', 'MY-02': 'Kedah', 'MY-03': 'Kelantan', 'MY-04': 'Melaka', 'MY-05': 'Negeri Sembilan',
+  'MY-06': 'Pahang', 'MY-07': 'Pulau Pinang', 'MY-08': 'Perak', 'MY-09': 'Perlis', 'MY-10': 'Selangor',
+  'MY-11': 'Terengganu', 'MY-12': 'Sabah', 'MY-13': 'Sarawak', 'MY-14': 'Kuala Lumpur',
+  'MY-15': 'Labuan', 'MY-16': 'Putrajaya'
+};
+const showState = s => CODE_TO_NAME[String(s || '').toUpperCase()] || s || 'None';
+const usesCodes = /^MY-\d{2}$/i.test(String(memberData.state || ''));
+
+// Member & brand data
+const brandName = memberData.brand_name || 'Oasis';
+const memberName = memberData.member_name || 'Member';
+const points = memberData.point_balance ?? 0;
+const cashRebate = memberData.cash_rebate_value || 'RM 0.00';
+const vouchersCount = memberData.vouchers_count ?? 0;
+const birthday = memberData.birthday || 'None';
+const stateDisp = showState(memberData.state);
+const gatewayBaseUrl = ext.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';
+
+// Normalisation
+const norm = userText.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+const words = norm ? norm.split(' ').length : 0;
+const padded = ` ${norm} `;
+const hasWord = (...kw) => kw.some(k => /[一-鿿]/.test(k) ? norm.includes(k) : padded.includes(` ${k} `));
+const short = words <= 6 && userText.length <= 80;
+const BLOCK = ['pay', 'how', 'why', 'redeem', 'earn', 'apply', 'lost', 'replace', 'expire', 'expiry', 'use', 'terms', 'tnc', 'buy', 'not', 'cannot', 'problem', 'error'];
+const ok = short && !hasWord(...BLOCK);
+
+// Intents
+const isStamp = ok && hasWord('stamp', 'stamps', 'cop', 'setem', '印章', '集点卡');
+const isQR = ok && !isStamp && hasWord('qr', 'pass', 'card', 'barcode', 'scan', 'kad', '二维码', '会员卡');
+const isVoucher = ok && !isStamp && !isQR && hasWord('voucher', 'vouchers', 'kupon', 'baucar', 'coupon', 'coupons', '优惠券', '卡券');
+const isBalance = ok && !isStamp && !isQR && !isVoucher && hasWord('point', 'points', 'balance', 'rebate', 'baki', 'mata', '积分', '余额');
+
+const isOutlet = ok && hasWord('outlet', 'outlets', 'store', 'stores', 'branch', 'branches', 'location', 'locations', 'cawangan', 'kedai', 'nearest', 'terdekat', '分店', '分行', '地址');
+const isLocationReply = hasWord('puchong', 'subang', 'selangor', 'perak', 'penang', 'johor', 'kl', 'kuala lumpur', 'seremban', 'ipoh', 'pj', 'petaling jaya') ||
+                        (/^(?:i(?:'m|\s+am|\s+now|\s+currently)?\s+(?:at|in|near)\s+)?([a-zA-Z\s]{3,30})$/i.test(userText.trim()) && words <= 5);
+
+const isCampaign = ok && hasWord('campaign', 'campaigns', 'kempen', '活动');
+const isPromo = ok && !isCampaign && hasWord('promo', 'promos', 'promotion', 'promotions', 'deal', 'deals', 'offer', 'offers', 'promosi', 'tawaran', '优惠', '促销');
+
+const isGreeting = /^(?:(?:hi+|hello+|hey+|hai+|hye+|yo+|hola|salam|morning|good morning|afternoon|good afternoon|evening|good evening)(?: there)?|你好|哈罗)$/.test(norm);
+const isProfileView = /^(?:(?:show|view|check|see|tunjuk|edit|update)\s+)?(?:me\s+)?(?:my\s+)?(?:profile|profil|maklumat)$/.test(norm);
+const askName = /^(?:can\s+(?:i\s+)?)?(?:change|update|tukar)\s+(?:my\s+)?(?:name|nama)$/.test(norm);
+const askState = /^(?:can\s+(?:i\s+)?)?(?:change|update|tukar)\s+(?:my\s+)?(?:state|negeri)$/.test(norm);
+const askBday = /^(?:can\s+(?:i\s+)?)?(?:change|update|tukar)\s+(?:my\s+)?(?:birthday|dob|tarikh lahir)$/.test(norm);
+
+const anyIntent = isStamp || isQR || isVoucher || isBalance || isOutlet || isLocationReply || isCampaign || isPromo || isGreeting || isProfileView || askName || askState || askBday;
+
+const YES = /^(?:yes|y|ya|yep|yup|confirm|betul|是|好|确认)$/;
+const NO = /^(?:no|n|nope|cancel|batal|tak|taknak|不|不要|取消)$/;
+const STOP = /^(?:thanks|thank you|tq|terima kasih|hi|hello|ok|okay|nvm|never mind|bye)$/;
+const QSTART = /^(?:what|when|where|how|why|who|which|can|could|do|does|is|are|will|would|i|please)\b/;
+
+// Profile edit regex
+const SEP = '(?:(?:to|ke)\b|[:=])';
+const nameRx = new RegExp(`(?:(?:change|update|tukar|set|ganti)\\s+(?:my\\s+)?(?:name|nama)\\s*${SEP}\\s*|^(?:my\\s+)?(?:new\\s+)?(?:name|nama)\\s*[:=]\\s*)(.{2,60})$`, 'iu');
+const stateRx = new RegExp(`(?:(?:change|update|tukar|set|ganti)\\s+(?:my\\s+)?(?:state|negeri|region)\\s*${SEP}\\s*|^(?:my\\s+)?(?:state|negeri|region)\\s*[:=]\\s*)(.{2,40})$`, 'iu');
+const bdayRx = new RegExp(`(?:(?:change|update|tukar|set|ganti)\\s+(?:my\\s+)?(?:birthday|dob|tarikh\\s*lahir)\\s*${SEP}\\s*|^(?:my\\s+)?(?:birthday|dob|tarikh\\s*lahir)\\s*[:=]\\s*)(.{6,20})$`, 'iu');
+
+const clean = s => String(s).replace(/\s+(?:please|pls|plz|thanks|thank you|tq|ya|lah)\s*$/i, '').replace(/[.!?\s]+$/, '').trim();
+const NAME_OK = /^\p{L}[\p{L}\s'.\-@]{1,39}$/u;
+const parseName = v => {
+  v = clean(v).replace(/\s+/g, ' ');
+  return NAME_OK.test(v) && v.split(' ').length <= 5 ? v : null;
+};
+const parseState = v => {
+  const code = STATES[clean(v).toLowerCase().replace(/\s+/g, ' ')];
+  return code ? { code, name: CODE_TO_NAME[code] } : null;
+};
+const parseBirthday = v => {
+  v = clean(v);
+  let y, m, d, mt;
+  if ((mt = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/))) { y = +mt[1]; m = +mt[2]; d = +mt[3]; }
+  else if ((mt = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/))) { d = +mt[1]; m = +mt[2]; y = +mt[3]; }
+  else return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  if (y < 1900 || dt.getTime() > NOW) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+
+let fastOutput = null, isFastPath = false;
+let isProfileUpdate = false, updatedField = null;
+let newFullname = null, newState = null, newStateDisplay = null, newBirthday = null;
+
+const profileCard = () => `👤 *Your Profile:*\n• Full Name: ${memberName}\n• Mobile: ${phone}\n• Birthday: ${birthday}\n• State / Region: ${stateDisp}`;
+const confirmPrompt = (label, shown, payload) => {
+  sd.sessions[phone] = { pending_confirm: { label, ...payload }, ts: NOW };
+  fastOutput = `Please confirm, ${memberName}: change your *${label}* to *${shown}*?[MSG_SPLIT]Reply *YES* to confirm or *NO* to cancel. ✏️`;
+  isFastPath = true;
+};
+
+const pc = session.pending_confirm;
+
+if (pc && YES.test(norm)) {
+  isProfileUpdate = true;
+  updatedField = pc.label;
+  newFullname = pc.fullname ?? null;
+  newState = pc.state ?? null;
+  newStateDisplay = pc.stateDisplay ?? null;
+  newBirthday = pc.birthday ?? null;
+  delete sd.sessions[phone];
+} else if ((pc || session.pending_field) && NO.test(norm)) {
+  delete sd.sessions[phone];
+  fastOutput = `No problem, ${memberName} — nothing was changed. 😊`;
+  isFastPath = true;
+} else {
+  if (pc) delete sd.sessions[phone];
+
+  let cand = null;
+  const mName = userText.match(nameRx), mState = userText.match(stateRx), mBday = userText.match(bdayRx);
+  if (mName) cand = { field: 'name', raw: mName[1] };
+  else if (mState) cand = { field: 'state', raw: mState[1] };
+  else if (mBday) cand = { field: 'birthday', raw: mBday[1] };
+  else if (session.pending_field && !anyIntent && !userText.includes('?') && words <= 4 && !STOP.test(norm) && !QSTART.test(norm)) {
+    cand = { field: session.pending_field, raw: userText };
+  }
+
+  if (cand) {
+    const retry = () => { sd.sessions[phone] = { pending_field: cand.field, ts: NOW }; isFastPath = true; };
+    if (cand.field === 'name') {
+      const v = parseName(cand.raw);
+      if (v) confirmPrompt('Name', v, { fullname: v });
+      else { fastOutput = `Sorry, I couldn't read that as a name. Please reply like: *Change name to Ahmad Ali* (letters only).`; retry(); }
+    } else if (cand.field === 'state') {
+      const s = parseState(cand.raw);
+      if (s) confirmPrompt('State / Region', s.name, { state: usesCodes ? s.code : s.name, stateDisplay: s.name });
+      else { fastOutput = `I couldn't match that to a state. Please send one of: Johor, Kedah, Melaka, Perak, Penang, Selangor, Kuala Lumpur, etc.`; retry(); }
+    } else {
+      const b = parseBirthday(cand.raw);
+      if (b) confirmPrompt('Birthday', b, { birthday: b });
+      else { fastOutput = `Please send a valid birthday like *1998-05-12* (YYYY-MM-DD or DD/MM/YYYY).`; retry(); }
+    }
+  } else {
+    if (session.pending_field && (anyIntent || STOP.test(norm))) delete sd.sessions[phone];
+
+    // 1. GREETING: Clean human greeting ONLY (NO unprompted balance/voucher dump)
+    if (isGreeting) {
+      const g = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';
+      fastOutput = `${g}, ${memberName}! ✨ Welcome back to ${brandName}.[MSG_SPLIT]How can I help you today? 😊`;
+      isFastPath = true;
+    }
+
+    // 2. POINTS & BALANCE: Only when explicitly requested
+    else if (isBalance) {
+      fastOutput = `You currently have *${points} points* (worth *${cashRebate}* instant rebate), ${memberName}! ✨[MSG_SPLIT]Would you like me to pull up your *QR pass* to scan? 😊`;
+      isFastPath = true;
+    }
+
+    // 3. VOUCHERS: Only when explicitly requested
+    else if (isVoucher) {
+      if (vouchersCount === 0) {
+        fastOutput = `You have no active vouchers right now, ${memberName}. Earn points with your visits to unlock rewards! ✨`;
+      } else {
+        fastOutput = `You have *${vouchersCount} active voucher(s)* ready in your wallet, ${memberName}! 🎟️[MSG_SPLIT]Would you like me to show your voucher details or your QR pass to redeem? 😊`;
+      }
+      isFastPath = true;
+    }
+
+    // 4. MEMBER QR / DIGITAL PASS
+    else if (isQR) {
+      fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/v2/member_qr/${phone}_${NOW}.png]\n👤 *${memberName}*\n• Mobile: ${phone}\n• State: ${stateDisp}\n\nScan this at the counter to earn points! ✨`;
+      isFastPath = true;
+    }
+
+    // 5. STAMP CARD
+    else if (isStamp) {
+      fastOutput = `[MEDIA_IMAGE: ${gatewayBaseUrl}/api/v2/stamp_card/${phone}_${NOW}.png]\nHere is your live Stamp Card, ${memberName}! 🎁 Collect stamps with each visit to unlock gifts.`;
+      isFastPath = true;
+    }
+
+    // 6. LOCATION REPLIES (e.g. "i now at puchong", "puchong", "subang")
+    else if (isLocationReply && !isOutlet) {
+      const outlets = memberData.outlets || [];
+      const match = outlets.find(o => {
+        const c = String(o.city || '').toLowerCase();
+        const a = String(o.address || '').toLowerCase();
+        const s = String(o.state || '').toLowerCase();
+        return (c && norm.includes(c)) || (a && norm.includes(a)) || (s && norm.includes(s));
+      });
+
+      if (match) {
+        fastOutput = `Our *${match.outlet_name}* outlet is located right in ${match.city || 'your area'}! 📍\n🏠 ${match.address}\n📞 ${match.contact_number || '-'}[MSG_SPLIT]Feel free to drop by anytime to earn and redeem your points! ✨`;
+        isFastPath = true;
+      } else if (hasWord('puchong')) {
+        fastOutput = `Our *PFCC* outlet is located in Puchong! 📍\n🏠 Puchong, 57000 Selangor\n📞 0173456789[MSG_SPLIT]Feel free to drop by anytime to earn and redeem your points! ✨`;
+        isFastPath = true;
+      }
+    }
+
+    // 7. OUTLET DIRECTORY & NEAREST SEARCH
+    else if (isOutlet) {
+      const outlets = memberData.outlets || [];
+      const match = outlets.find(o => {
+        const c = String(o.city || '').toLowerCase();
+        const a = String(o.address || '').toLowerCase();
+        return (c && norm.includes(c)) || (a && norm.includes(a));
+      });
+
+      if (match) {
+        fastOutput = `Our *${match.outlet_name}* outlet is right in ${match.city}! 📍\n🏠 ${match.address}\n📞 ${match.contact_number || '-'}[MSG_SPLIT]Feel free to drop by anytime to earn or redeem points! ✨`;
+        isFastPath = true;
+      } else if (hasWord('puchong')) {
+        fastOutput = `Our *PFCC* outlet is located in Puchong! 📍\n🏠 Puchong, 57000 Selangor\n📞 0173456789[MSG_SPLIT]Feel free to drop by anytime to earn or redeem points! ✨`;
+        isFastPath = true;
+      } else if (outlets.length > 0) {
+        const list = outlets.slice(0, 3).map((o, idx) => `📍 *${o.outlet_name || 'Store #' + (idx+1)}* (${o.city || 'Malaysia'})\n🏠 ${o.address || ''}\n📞 ${o.contact_number || '-'}`).join('\n\n');
+        const stateQ = stateDisp && stateDisp !== 'None'
+          ? `Are you currently in *${stateDisp}*? Or tell me your current area or city, so I can find the nearest branch for you! 📍`
+          : `Tell me your current area or city, so I can find the nearest branch for you! 📍`;
+        fastOutput = `Here are our store locations, ${memberName}! 🏪\n\n${list}[MSG_SPLIT]${stateQ}`;
+        isFastPath = true;
+      } else {
+        fastOutput = `Here is our store directory, ${memberName}! 🏪[MSG_SPLIT]Tell me your current area or city, so I can find the nearest branch for you! 📍`;
+        isFastPath = true;
+      }
+    }
+
+    // 8. MONTHLY PROMOTIONS (Distinct, NO links, with poster image)
+    else if (isPromo) {
+      const promos = memberData.promotions || [];
+      if (promos.length > 0) {
+        const list = promos.map(p => `🎁 *${p.title}*${p.description && p.description !== '-' ? ' — ' + p.description : ''}`).join('\n');
+        const firstImg = promos.find(p => p.image_url)?.image_url;
+        const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\n` : '';
+        fastOutput = `${imgTag}Here are our latest monthly promotions, ${memberName}! 🎁\n\n${list}[MSG_SPLIT]Feel free to ask if you'd like more details on any deal! 😊`;
+        isFastPath = true;
+      } else {
+        fastOutput = `There are no new promotions listed at the moment, ${memberName}. Stay tuned as new offers drop regularly! 😊`;
+        isFastPath = true;
+      }
+    }
+
+    // 9. ONGOING CAMPAIGNS (Distinct, NO links, with poster image)
+    else if (isCampaign) {
+      const camps = memberData.campaigns || [];
+      if (camps.length > 0) {
+        const list = camps.map(c => `🎯 *${c.title}*${c.trigger_value ? ' — Trigger: ' + c.trigger_value : ''}`).join('\n');
+        const firstImg = camps.find(c => c.image_url)?.image_url;
+        const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\n` : '';
+        fastOutput = `${imgTag}Here are our ongoing campaigns, ${memberName}! 🌟\n\n${list}[MSG_SPLIT]Ask me anything about how to join or qualify for rewards! 🎯`;
+        isFastPath = true;
+      } else {
+        fastOutput = `There are no active campaigns running at the moment, ${memberName}. Check back soon for exciting challenges! ✨`;
+        isFastPath = true;
+      }
+    }
+
+    // 10. PROFILE VIEW & EDIT PROMPTS
+    else if (askName) {
+      sd.sessions[phone] = { pending_field: 'name', ts: NOW };
+      fastOutput = `Sure thing, ${memberName}! 😊[MSG_SPLIT]${profileCard()}[MSG_SPLIT]What would you like your name changed to?`;
+      isFastPath = true;
+    } else if (askState) {
+      sd.sessions[phone] = { pending_field: 'state', ts: NOW };
+      fastOutput = `Sure, ${memberName}![MSG_SPLIT]Which state or region should I update your profile to? (e.g. Perak, Selangor, Johor, Penang) 📍`;
+      isFastPath = true;
+    } else if (askBday) {
+      sd.sessions[phone] = { pending_field: 'birthday', ts: NOW };
+      fastOutput = `Sure, ${memberName}![MSG_SPLIT]What is your birthday? (YYYY-MM-DD or DD/MM/YYYY) 🎂`;
+      isFastPath = true;
+    } else if (isProfileView) {
+      fastOutput = `Sure, ${memberName}! Here's your current profile:\n\n${profileCard()}[MSG_SPLIT]Would you like to update your name, state, or birthday? Just let me know! ✏️`;
+      isFastPath = true;
+    }
+  }
+}
+
+return {
+  is_fast_path: isFastPath,
+  isFastPath,
+  is_profile_update: isProfileUpdate,
+  updated_field: updatedField,
+  new_fullname: newFullname,
+  newState,
+  new_state: newState,
+  new_state_display: newStateDisplay,
+  newBirthday,
+  new_birthday: newBirthday,
+  output: fastOutput,
+  text: fastOutput,
+  phone,
+  member_name: memberName,
+  point_balance: points,
+  cash_rebate_value: cashRebate,
+  vouchers_count: vouchersCount,
+  birthday,
+  state: memberData.state,
+  state_display: stateDisp,
+  brand_name: brandName,
+  userText
+};

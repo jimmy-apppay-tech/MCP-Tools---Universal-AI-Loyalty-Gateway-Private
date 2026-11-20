@@ -1,0 +1,2009 @@
+{
+  "updatedAt": "2026-11-12T03:53:45.793Z",
+  "createdAt": "2026-10-30T02:20:56.754Z",
+  "id": "qbs6EG2nSNfcB4w2",
+  "name": "Universal Loyalty AI Agent - v1.3",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        75008,
+        21472
+      ],
+      "id": "b227c1bc-3239-47c4-b0bf-61430443c666",
+      "name": "WhatsApp Trigger",
+      "webhookId": "wa-loyalty-webhook-prod",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "VEpUTfNgCHmmcaR3",
+          "name": "App360"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "filter-incoming-messages",
+              "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.messages?.[0] !== undefined || $json.messages?.[0] !== undefined }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "filter-ignore-statuses",
+              "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.statuses !== undefined }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        75232,
+        21472
+      ],
+      "id": "dd344256-87f6-478a-acfd-0c2c7c679146",
+      "name": "Filter Status Receipts"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dynamic Customer Identity Extractor & Webhook Deduplicator\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nconst messageId = String(message.id || '');\n\n// Webhook Deduplication: Prevent Meta Cloud API network retries from triggering double replies\nconst staticData = $getWorkflowStaticData('global');\nstaticData.seenMessages = staticData.seenMessages || {};\nconst now = Date.now();\n\n// Clean up expired message IDs older than 2 minutes (120,000ms)\nfor (const [id, timestamp] of Object.entries(staticData.seenMessages)) {\n  if (now - timestamp > 120000) {\n    delete staticData.seenMessages[id];\n  }\n}\n\n// If this exact message ID was already processed in the last 2 minutes, drop it silently!\nif (messageId && staticData.seenMessages[messageId]) {\n  return [];\n}\nif (messageId) {\n  staticData.seenMessages[messageId] = now;\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst klTimeStr = new Date().toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\nconst gatewayBaseUrl = 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: messageId,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        75456,
+        21472
+      ],
+      "id": "ee15b91d-db68-46ac-9e2e-a87da5758d42",
+      "name": "Extract Dynamic User"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"args\": {\n    \"action\": \"check_availability\",\n    \"user_id\": \"{{ $json.senderPhone }}\"\n  }\n}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        75904,
+        21328
+      ],
+      "id": "6d0ab6b0-6f41-4941-a28a-3329f868ae87",
+      "name": "Check Member In CRM",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.status ?? '') }}",
+                    "rightValue": "already_registered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.status ?? '') }}",
+                    "rightValue": "available",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.status ?? '') }}",
+                    "rightValue": "already_registered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ String($json.status ?? '') }}",
+                    "rightValue": "available",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        76128,
+        21312
+      ],
+      "id": "6bb7e11e-9f03-4b51-9af2-c14865833eed",
+      "name": "Route: Member or Guest?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Member Status: {{ $('Check Member In CRM').item.json.status === 'already_registered' ? 'Registered Member' : 'Guest (Unregistered)' }}\nCustomer Name: {{ $json.member_name || $('Check Member In CRM').item.json.member_name || 'Friend' }}\nCustomer Phone: {{ $json.phone || $('Extract Dynamic User').item.json.senderPhone }}\nLive Points: {{ $json.point_balance ?? $('Check Member In CRM').item.json.point_balance ?? 0 }}\nCash Rebate Value: {{ $json.cash_rebate_value || $('Check Member In CRM').item.json.cash_rebate_value || 'RM 0.00' }}\nActive Vouchers: {{ $json.vouchers_count ?? $('Check Member In CRM').item.json.vouchers_count ?? 0 }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\nMember Birthday: {{ $json.birthday || $('Check Member In CRM').item.json.birthday || 'None' }}\nMember State: {{ $json.state || $('Check Member In CRM').item.json.state || 'None' }}\n\nMessage: {{ $json.userText || $('Extract Dynamic User').item.json.userText }}",
+        "options": {
+          "systemMessage": "You are the Loyalty Concierge on WhatsApp for our brand. You assist both registered members and visiting guests.\n\n# SPEED & CONCIERGE RULES:\n- Greetings: Warm concierge tone. Greet customer warmly based on time of day. If member name is known, use their name (e.g. \"Good morning, [Name]! \u2728 Welcome back. How can I help you today?\"). If guest, greet warmly without member-specific claims.\n- STRICT ZERO BALANCE DUMP ON GREETING: Do NOT mention points, balance, rebate, or vouchers unless the customer explicitly asks!\n- Balance Questions: If registered member, state: \"You currently have [Live Points] points (worth [Cash Rebate Value])!\" If guest, explain how joining lets them start earning points.\n- Conciseness: Strictly 1 to 2 short sentences per thought like a human concierge on WhatsApp.\n- Bubble Splitting: When providing more than 1 paragraph or follow-up question, separate them using [MSG_SPLIT] so they arrive as clean individual chat bubbles!\n- Zero system apologies: Never explain internal system errors or apologize repeatedly.\n\n# GUEST & REGISTRATION INQUIRIES:\n- If a guest wants to sign up or join, encourage them warmly: \"Would you like to register now? Just reply 'Sign up' and I'll get you set up in less than a minute! \u2728\"\n- Do NOT try to collect passwords or complete registration form yourself in LLM text; tell them to type 'Sign up' so our fast registration form guides them step-by-step.\n\n# OUTLETS:\n- Outlets are 100% dynamic from CRM. Never invent or hardcode locations.\n- If customer asks about store locations, call `Loyalty MCP Tool` with tool_name='lookup_outlets'.\n- If the customer asks for a location and no branch is in that specific city, inform them politely and list the actual cities available.\n\n# PROFILE UPDATES & NON-EDITABLE FIELDS (For Members):\n- Dynamic Profile Form: Field editability is governed dynamically by the CRM form settings.\n- Locked fields (e.g. Birthday, Phone Number): If non-editable (`editable: 0`), inform customer that the field is locked in our system and cannot be changed online.\n- Editable fields (e.g. Name, State): Prompt customer to confirm with CONFIRM or CANCEL before updating.\n- NEVER claim a profile was updated on your own. Profile updates are strictly verified with live CRM database confirmation.\n\n# TOOLS DISPATCH:\n- PROMOS / DEALS / CAMPAIGNS: Call `Loyalty MCP Tool` with tool_name='explore_offers_and_faq' and tool_args={'category': 'all'}.\n- VOUCHERS: Call `Loyalty MCP Tool` with tool_name='list_available_vouchers'.\n- MEMBER PASS / QR: Output [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/member_qr/<phone>.png] followed by short member card details.\n\n# STRICT RULES:\n- Never show website links (no URLs).\n- Short human conversational sentences (under 3 lines per bubble).\n- Use WhatsApp bold for key actions (*QR*, *Stamps*, *Outlets*, *CONFIRM*).",
+          "maxIterations": 2
+        }
+      },
+      "id": "0d14c1bd-a022-4fb4-9b09-fe466096f8a4",
+      "name": "Loyalty Concierge Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        77248,
+        21472
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=member_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
+        "contextWindowLength": 4
+      },
+      "id": "1ec43848-ab3e-4fbc-91da-783de38df8c5",
+      "name": "Loyalty Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        77248,
+        21664
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"{{ ['lookup_outlets', 'explore_offers_and_faq', 'list_available_vouchers'].includes($fromAI('tool_name', 'Tool to execute: lookup_outlets, explore_offers_and_faq, list_available_vouchers')) ? $fromAI('tool_name') : 'explore_offers_and_faq' }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+      },
+      "id": "932fd7e2-40c4-451c-838c-a956f16afcb0",
+      "name": "Loyalty MCP Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        77424,
+        21680
+      ]
+    },
+    {
+      "parameters": {
+        "model": "glm-5.3-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        77136,
+        21664
+      ],
+      "id": "ce5820c7-a366-4a14-9b67-25d8cb16bccf",
+      "name": "Loyalty Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "NyKOehm9cEVfiyQ0",
+          "name": "appstore@apppay.tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1006055039251769",
+        "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        78768,
+        21552
+      ],
+      "id": "d41cbb52-8178-46c2-a377-49c8d9441cde",
+      "name": "Send WhatsApp Reply",
+      "webhookId": "8c7317ee-382a-48ec-a6f1-23cb2e6fdb6b",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-output",
+              "name": "output",
+              "value": "\u26a0\ufe0f We are currently experiencing a temporary connection issue reaching our loyalty system. Please try again shortly.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        77952,
+        21264
+      ],
+      "id": "8c6f85c0-2b11-49df-955e-a75d5f3e6d35",
+      "name": "Format System Error"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-reset-keyword",
+              "leftValue": "={{ ['RESET', 'BYE', 'RESTART', 'KELUAR', 'CLEAR', '/RESET', 'RESET GUEST'].includes(String($json.userText ?? '').trim().toUpperCase()) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        75680,
+        21568
+      ],
+      "id": "e3c96d3f-b581-4170-ac9a-2a8f36555a83",
+      "name": "Check Reset Command"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/session/reset",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"phone\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\",\n  \"message\": \"{{ $('Extract Dynamic User').item.json.userText }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        77312,
+        22112
+      ],
+      "id": "83530675-cac7-4182-8de7-0e540b9a015c",
+      "name": "Reset Session Handler"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// Robust Media, Structured JSON, Bubble Splitter & Secure WhatsApp Formatter v21\n// Absolute Node Safety, Verified Phone Fallback & Robust QR Media Delivery\n// ============================================================================\n\nconst ext = $('Extract Dynamic User').item?.json || $('Extract Dynamic User').first?.()?.json || {};\nconst gatewayBaseUrl = ext.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst checkCRM = $('Check Member In CRM')?.item?.json || $('Check Member In CRM')?.first?.()?.json || {};\nconst brandName = checkCRM.brand_name || 'our store';\n\n// Robust verified phone resolution (never empty)\nconst verifiedPhone = String($json.phone || $json.contact || ext.senderPhone || checkCRM.contact || '').replace(/\\D/g, '');\n\n// ----------------------------------------------------------------------------\n// 1. Direct handling of Direct Register CRM Member response\n// ----------------------------------------------------------------------------\n// Only treat as Direct Register response if incoming payload explicitly carries registration markers\nconst isFromDirectRegister = ($json.action === 'register') || \n                             ($json.nodeSource === 'direct_registration') ||\n                             ($json.crm_response !== undefined && $json.status === 'registered');\nif (isFromDirectRegister) {\n  const isSuccess = ($json.status === 'success') || \n                    ($json.status === 'registered') ||\n                    ($json.crm_response && $json.crm_response.code === '000') ||\n                    ($json.crm_response && $json.crm_response.status === 'success') ||\n                    ($json.data && $json.data.customer_id);\n\n  if (isSuccess) {\n    const memberName = $json.member_name || $json.data?.first_name || $json.data?.name || $json.result?.first_name || 'Member';\n    const successMsg = `\ud83c\udf89 Welcome to ${brandName}, ${memberName}!\\n\\nYour membership account has been successfully created. You can now earn points and enjoy exclusive member perks! \u2728\\n\\nHow can I help you today?`;\n    return {\n      has_media: false,\n      media_url: null,\n      caption: successMsg,\n      text: successMsg,\n      output: successMsg\n    };\n  } else {\n    let rawMsg = '';\n    if (typeof $json.message === 'string') rawMsg = $json.message;\n    if ($json.crm_response && typeof $json.crm_response.message === 'string') rawMsg += ' ' + $json.crm_response.message;\n    if ($json.error && typeof $json.error.message === 'string') rawMsg += ' ' + $json.error.message;\n    console.error('[Registration Error Details]:', rawMsg);\n\n    let userNotice = 'Our registration service could not process the request at this moment.';\n    if (rawMsg.includes('Phone number used by other user') || rawMsg.includes('already registered') || rawMsg.includes('already exists')) {\n      userNotice = 'This phone number is already registered in our system!';\n    } else if (rawMsg.includes('Must enter name') || rawMsg.includes('name is required')) {\n      userNotice = 'Please provide a valid name to complete registration.';\n    } else if (rawMsg.includes('Password') || rawMsg.includes('password')) {\n      userNotice = 'The password provided does not meet requirements.';\n    }\n\n    const failMsg = `We apologize, but we couldn't complete your registration right now. \u26a0\ufe0f\\n\\nNotice: ${userNotice}\\n\\nPlease reply *Sign up* to try again, or chat with us for assistance. \ud83d\ude0a`;\n    return {\n      has_media: false,\n      media_url: null,\n      caption: failMsg,\n      text: failMsg,\n      output: failMsg\n    };\n  }\n}\n\n// ----------------------------------------------------------------------------\n// 2. Normal Agent or FastPath output parsing\n// ----------------------------------------------------------------------------\nlet rawOutput = $json.output || $json.text || $json.fastOutput || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nif (hasError) console.error('[loyalty-bot] agent error:', JSON.stringify($json.error ?? $json).slice(0, 500));\n\nlet cleanedText = '';\nlet mediaUrl = $json.media_url || null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Tag interception\n  const tagStart = textStr.indexOf('[MEDIA_IMAGE:');\n  if (tagStart !== -1) {\n    const tagEnd = textStr.indexOf(']', tagStart);\n    if (tagEnd !== -1) {\n      if (!mediaUrl) {\n        mediaUrl = textStr.substring(tagStart + '[MEDIA_IMAGE:'.length, tagEnd).trim();\n      }\n      textStr = (textStr.substring(0, tagStart) + textStr.substring(tagEnd + 1)).trim();\n    }\n  }\n  cleanedText = textStr;\n}\n\n// ----------------------------------------------------------------------------\n// 3. Regex-Strict Security Allowlist for Media URLs\n// ----------------------------------------------------------------------------\nif (mediaUrl) {\n  mediaUrl = String(mediaUrl).trim();\n  \n  // Guard 1: Reject path traversal attacks (.., %2e, %2f, %5c, backslashes)\n  const hasTraversal = mediaUrl.includes('..') || /%2e|%2f|%5c|\\\\/i.test(mediaUrl);\n  if (hasTraversal) {\n    console.warn(`[Security Alert] Path traversal rejected: ${mediaUrl}`);\n    mediaUrl = null;\n  } else {\n    try {\n      const parsedUrl = new URL(mediaUrl);\n      const gatewayOrigin = new URL(gatewayBaseUrl).origin;\n\n      // STRICT REGEX: Only exact allowed member endpoints on the gateway\n      // Matches /api/(v2/)?(member_qr|stamp_card|voucher_photo|voucher_card)/<digits>.(png|jpg)\n      const ALLOWED_MEMBER_REGEX = /^\\/api\\/(?:v2\\/)?(?:member_qr|stamp_card|voucher_photo|voucher_card)\\/(\\d{8,15})(?:_\\d+)?\\.(?:png|jpg)$/i;\n      const match = parsedUrl.pathname.match(ALLOWED_MEMBER_REGEX);\n\n      if (parsedUrl.origin === gatewayOrigin) {\n        if (match) {\n          const urlPhone = match[1];\n          // If a mismatch is detected AND we have a verified phone, swap it to the authenticated sender\n          if (verifiedPhone && urlPhone !== verifiedPhone) {\n            console.warn(`[Security Alert] Swapping mismatched member asset ${urlPhone} to verified sender ${verifiedPhone}`);\n            mediaUrl = `${gatewayBaseUrl}/api/v2/member_qr/${verifiedPhone}.png`;\n          }\n        } else {\n          // Any other gateway path (e.g. /api/admin/...) is strictly REJECTED\n          console.warn(`[Security Alert] Unauthorized gateway path blocked: ${parsedUrl.pathname}`);\n          mediaUrl = null;\n        }\n      } else {\n        // Dynamic per-brand image host allowlist from Gateway brand_config\n        const configuredHosts = checkCRM.brand_config?.allowed_media_hosts || [\n          'app360.my',\n          'digitaloceanspaces.com',\n          'cloudinary.com'\n        ];\n\n        const host = parsedUrl.hostname.toLowerCase();\n        const isAllowedDomain = configuredHosts.some(h => {\n          const cleanH = String(h).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/\\/.*$/, '');\n          return host === cleanH || host.endsWith('.' + cleanH);\n        });\n\n        if (!isAllowedDomain) {\n          console.warn(`[Security Alert] Untrusted image host rejected: ${parsedUrl.origin}`);\n          mediaUrl = null;\n        }\n      }\n    } catch (err) {\n      console.warn(`[Security Alert] Invalid URL format rejected: ${mediaUrl}`);\n      mediaUrl = null;\n    }\n  }\n}\n\n// Neutral Dynamic Fallback\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = (checkCRM.status === 'already_registered');\n  const memberName = checkCRM.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}\u2728 Welcome back to ${brandName}.[MSG_SPLIT]How can I assist you today? \ud83d\ude0a`;\n  } else {\n    cleanedText = `Hello! \u2728 Welcome to ${brandName}.[MSG_SPLIT]How can I help you today? Feel free to ask about our store locations or today's deals! \ud83d\ude0a`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for captions\nconst maxCaptionLen = 1000;\n\n// Support multi-bubble chat via [MSG_SPLIT]\nif (cleanedText.includes('[MSG_SPLIT]')) {\n  const parts = cleanedText.split('[MSG_SPLIT]').map(s => s.trim()).filter(Boolean);\n  \n  if (mediaUrl) {\n    const firstCaption = parts[0].length > maxCaptionLen ? parts[0].slice(0, maxCaptionLen) + '...' : parts[0];\n    const items = [\n      {\n        has_media: true,\n        media_url: mediaUrl,\n        caption: firstCaption,\n        text: parts[0],\n        output: parts[0]\n      }\n    ];\n    for (let i = 1; i < parts.length; i++) {\n      const p = parts[i];\n      const safe = p.length > maxCaptionLen ? p.slice(0, maxCaptionLen) + '...' : p;\n      items.push({\n        has_media: false,\n        media_url: null,\n        caption: safe,\n        text: p,\n        output: p\n      });\n    }\n    return items;\n  } else {\n    return parts.map(part => {\n      const safe = part.length > maxCaptionLen ? part.slice(0, maxCaptionLen) + '...' : part;\n      return {\n        has_media: false,\n        media_url: null,\n        caption: safe,\n        text: part,\n        output: part\n      };\n    });\n  }\n}\n\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText,\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        77952,
+        21440
+      ],
+      "id": "396897c1-f5a6-4365-8535-4e6db55edf9f",
+      "name": "Parse Media & Message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-has-media",
+              "leftValue": "={{ $json.has_media }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        78304,
+        21440
+      ],
+      "id": "5fbc39d1-8430-4194-807e-9f05924ea904",
+      "name": "Has QR Media?"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1006055039251769",
+        "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+        "messageType": "image",
+        "mediaLink": "={{ $json.media_url }}",
+        "additionalFields": {
+          "mediaCaption": "={{ $json.caption }}"
+        }
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        78768,
+        21360
+      ],
+      "id": "110a015b-2eee-4220-a279-432a2e6863e5",
+      "name": "Send WhatsApp QR Image",
+      "webhookId": "41b8e18a-ef45-43e6-a51b-c5ae561097d3",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/1006055039251769/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"status\": \"read\",\n  \"message_id\": \"{{ $('Extract Dynamic User').item.json.messageId }}\",\n  \"typing_indicator\": {\n    \"type\": \"text\"\n  }\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "967705f3-9aef-4c58-b965-1310ee0b482b",
+      "name": "Mark as Read & Show Typing Indicator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        75680,
+        21376
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "id": "IgC9UgfbyTpmxFhN",
+          "name": "app360"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// Unified Loyalty & Guest Intent Classifier (FastPath + Deterministic Form Engine)\n// Production Hardened v7: Real Date Check, Filler Words Allowed, Strict FastPath\n// ============================================================================\n\nconst ext = $('Extract Dynamic User').item?.json || $('Extract Dynamic User').first?.()?.json || {};\nconst userText = String(ext.userText || '').trim();\nconst phone = String(ext.senderPhone || '').replace(/\\D/g, '');\nconst timeOfDay = ext.timeOfDay || 'day';\nconst checkCRM = $('Check Member In CRM').item?.json || $('Check Member In CRM').first?.()?.json || {};\nconst NOW = Date.now();\nconst TTL = 600000; // 5 minutes TTL for active registration sessions\n\n// Member Status Detection\nconst isMember = (checkCRM.status === 'already_registered');\nconst isGuest = !isMember;\n\n// Brand & Customer Identity\nconst brandName = checkCRM.brand_name || checkCRM.brand_config?.brand_name || 'our brand';\nconst memberName = checkCRM.member_name || (isMember ? 'there' : '');\nconst memberId = checkCRM.member_id || phone;\n\n// CRM Dynamic Data\nlet crmOutlets = Array.isArray(checkCRM.outlets) ? checkCRM.outlets : [];\nconst crmPromos = Array.isArray(checkCRM.promotions) ? checkCRM.promotions : [];\nconst crmCampaigns = Array.isArray(checkCRM.campaigns) ? checkCRM.campaigns : [];\n\nconst gatewayBaseUrl = ext.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\n// Member Financials\nconst points = checkCRM.point_balance ?? 0;\nconst cashRebate = checkCRM.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = Array.isArray(checkCRM.active_vouchers) ? checkCRM.active_vouchers.length : (checkCRM.active_vouchers ?? 0);\n\n// Malaysian States Normalization & Validation\nconst VALID_STATES = {\n  'johor': 'Johor', 'kedah': 'Kedah', 'kelantan': 'Kelantan', 'melaka': 'Melaka', 'malacca': 'Melaka',\n  'negeri sembilan': 'Negeri Sembilan', 'n9': 'Negeri Sembilan', 'pahang': 'Pahang',\n  'pulau pinang': 'Pulau Pinang', 'penang': 'Pulau Pinang', 'perak': 'Perak', 'perlis': 'Perlis',\n  'selangor': 'Selangor', 'terengganu': 'Terengganu', 'sabah': 'Sabah', 'sarawak': 'Sarawak',\n  'kuala lumpur': 'Kuala Lumpur', 'kl': 'Kuala Lumpur', 'labuan': 'Labuan', 'putrajaya': 'Putrajaya'\n};\n\nconst resolveState = (input) => {\n  if (!input) return null;\n  const clean = input.toLowerCase().replace(/[^a-z0-9\\s]/g, '').trim();\n  return VALID_STATES[clean] || null;\n};\n\n// Strict Real Calendar Date Validator (prevents 31/02/2000, 31/04/2000, etc.)\nconst parseAndValidateBirthday = (input) => {\n  if (!input) return null;\n  const str = input.trim().replace(/[./]/g, '-');\n  const dmyMatch = str.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})$/);\n  const ymdMatch = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);\n  \n  let d, m, y;\n  if (dmyMatch) {\n    d = parseInt(dmyMatch[1], 10);\n    m = parseInt(dmyMatch[2], 10);\n    y = parseInt(dmyMatch[3], 10);\n  } else if (ymdMatch) {\n    y = parseInt(ymdMatch[1], 10);\n    m = parseInt(ymdMatch[2], 10);\n    d = parseInt(ymdMatch[3], 10);\n  } else {\n    return null;\n  }\n\n  const currentYear = new Date().getFullYear();\n  if (y < 1920 || y > currentYear) return null;\n  if (m < 1 || m > 12) return null;\n  if (d < 1 || d > 31) return null;\n\n  // Real JS Date consistency check (checks leap years, 30 vs 31 days)\n  const testDate = new Date(y, m - 1, d);\n  if (testDate.getFullYear() !== y || testDate.getMonth() !== (m - 1) || testDate.getDate() !== d) {\n    return null; // Invalid day for that specific month!\n  }\n\n  const mm = String(m).padStart(2, '0');\n  const dd = String(d).padStart(2, '0');\n  return `${dd}/${mm}/${y}`;\n};\n\n// Dynamic State Storage via Static Data\nconst sd = $getWorkflowStaticData('global');\nsd.sessions ??= {};\n\nlet session = sd.sessions[phone] || {};\nif (session.ts && (NOW - session.ts > TTL)) {\n  delete sd.sessions[phone];\n  session = {};\n}\n\n// Clean and strip polite conversational filler words so fast-path triggers smoothly\n// e.g., \"my points please\", \"can send qr?\", \"check balance\"\nconst rawNorm = userText.toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').trim();\nconst FILLERS = new Set(['please', 'pls', 'tolong', 'nak', 'mau', 'can', 'boleh', 'give', 'bagi', 'send', 'hantar', 'show', 'tunjuk', 'my', 'saya', 'punya', 'me', 'the', 'check', 'semak']);\nconst cleanTokens = rawNorm.split(/\\s+/).filter(w => !FILLERS.has(w) && Boolean(w));\nconst norm = cleanTokens.join(' ');\nconst words = cleanTokens.length;\n\nconst hasWord = (...kw) => kw.some(k => norm === k || norm.startsWith(k + ' ') || norm.endsWith(' ' + k) || norm.includes(' ' + k + ' '));\n\n// Complex Question Guard: \"how to redeem\", \"can I pay with card\", \"why my points\" go to Agent\nconst isComplexQuestion = /^(?:how|why|what|boleh ke|macam mana|cara|adakah|apakah)\\b/i.test(rawNorm) ||\n  rawNorm.includes('redeem') || rawNorm.includes('tebus') || rawNorm.includes('tukar') ||\n  rawNorm.includes('pay') || rawNorm.includes('bayar');\n\nconst ok = words <= 4 && !isComplexQuestion;\n\n// Intent detection\nconst isGreeting = (words <= 2) && (\n  /^(?:hi|hey|hello|halo|hai|selamat\\s+(?:pagi|petang|malam)|good\\s+(?:morning|afternoon|evening)|assalam|salam)$/i.test(rawNorm)\n);\n\nconst isOutlet = hasWord(\n  'outlet', 'outlets', 'oitlet', 'oitlets', 'oulet', 'oulets',\n  'store', 'stores', 'branch', 'branches', 'location', 'locations',\n  'cawangan', 'kedai', 'nearest', 'terdekat', 'nearby', '\u5206\u5e97', '\u5206\u884c', '\u5730\u5740'\n);\nconst isAllListRequest = hasWord('all', 'whole', 'full', 'list', 'semua', 'semuanya', 'full list', 'whole list');\nconst isCampaign = ok && hasWord('campaign', 'campaigns', 'kempen', '\u6d3b\u52a8');\nconst isPromo = ok && !isCampaign && hasWord('promo', 'promos', 'promotion', 'promotions', 'deal', 'deals', 'offer', 'offers', 'promosi', 'tawaran', '\u4f18\u60e0', '\u4fc3\u9500');\n\n// Member-Specific Intents\nconst isStamp = ok && hasWord('stamp', 'stamps', 'cop', 'setem', '\u5370\u7ae0', '\u96c6\u70b9\u5361');\nconst isQR = ok && !isStamp && (\n  norm === 'qr' || norm === 'qr code' || norm === 'pass' || norm === 'card' || norm === 'kad' || norm === 'where card' || norm === 'where is my card' ||\n  norm === 'barcode' || norm === 'kad ahli' || norm === '\u4e8c\u7ef4\u7801' || norm === '\u4f1a\u5458\u5361'\n);\nconst isVoucher = ok && !isStamp && !isQR && (\n  norm === 'voucher' || norm === 'vouchers' || norm === 'kupon' || norm === 'baucar' || norm === 'coupon' || norm === 'coupons'\n);\nconst isBalance = ok && !isStamp && !isQR && !isVoucher && (\n  norm === 'points' || norm === 'point' || norm === 'balance' || norm === 'baki' || norm === 'what balance' || norm === 'what is my balance' || norm === 'mata' || norm === 'baki mata'\n);\nconst isProfileView = (norm === 'profile' || norm === 'profil' || norm === 'maklumat');\n\n// Guest-Specific Intents\nconst isSignup = hasWord('sign up', 'signup', 'register', 'join', 'daftar', 'membership');\n\n// Any intent flag\nconst anyIntent = (isGreeting || isBalance || isVoucher || isQR || isPromo || isCampaign || isStamp || isProfileView || isSignup || isOutlet);\n\n// Control keywords\nconst CONFIRM = /^(?:yes|y|confirm|ok|okay|betul|ya|setuju|proceed|sure|yep|yeah|boleh)$/i;\nconst CANCEL = /^(?:cancel|batal|stop|quit|exit|tak nak|keluar)$/i;\n\nlet fastOutput = null;\nlet isFastPath = false;\nlet mediaUrl = null;\nlet hasMedia = false;\nlet isRegistrationSubmission = false;\nlet registrationData = null;\n\n// ============================================================================\n// CONCISE OUTLET HELPERS\n// ============================================================================\n\nconst formatGroupedFullOutletList = () => {\n  if (crmOutlets.length === 0) return `No active branches found at the moment. \ud83d\ude0a`;\n\n  const tree = {};\n  for (const o of crmOutlets) {\n    const st = o.state || 'Other Regions';\n    const ct = o.city || 'General Area';\n    tree[st] ??= {};\n    tree[st][ct] ??= [];\n    tree[st][ct].push(o);\n  }\n\n  let text = `Here is our complete store directory! \ud83d\udccd\\n\\n`;\n  for (const [stateName, cities] of Object.entries(tree)) {\n    text += `*${stateName}*\\n`;\n    for (const [cityName, outlets] of Object.entries(cities)) {\n      text += `  \u2022 *${cityName}*\\n`;\n      for (const o of outlets) {\n        text += `    - ${o.outlet_name}\\n`;\n      }\n    }\n    text += `\\n`;\n  }\n  return text.trim();\n};\n\nconst LOCATION_STOP_WORDS = new Set([\n  'outlet', 'outlets', 'oitlet', 'oitlets', 'oulet', 'oulets',\n  'store', 'stores', 'branch', 'branches', 'nearby', 'location', 'locations',\n  'any', 'got', 'where', 'find', 'show', 'the', 'in', 'at', 'near', 'me', 'list',\n  'please', 'tell', 'which', 'how', 'want', 'to', 'know', 'see', 'view', 'cawangan', 'kedai', 'terdekat'\n]);\n\nconst findMatchingOutlets = (queryText) => {\n  const clean = queryText.toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ');\n  const tokens = clean.split(/\\s+/).filter(w => !LOCATION_STOP_WORDS.has(w) && w.length >= 3);\n  if (tokens.length === 0) return [];\n\n  return crmOutlets.filter(o => {\n    const c = String(o.city || '').toLowerCase();\n    const s = String(o.state || '').toLowerCase();\n    const n = String(o.outlet_name || '').toLowerCase();\n    const a = String(o.address || '').toLowerCase();\n\n    return tokens.some(t => {\n      if (c && (c.includes(t) || t.includes(c))) return true;\n      if (s && (s.includes(t) || t.includes(s))) return true;\n      if (n && (n.includes(t) || t.includes(n))) return true;\n      const addrWords = a.replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').split(/\\s+/);\n      if (addrWords.some(aw => aw === t && !LOCATION_STOP_WORDS.has(aw))) return true;\n      return false;\n    });\n  });\n};\n\n\n// ============================================================================\n// DYNAMIC REGISTRATION SCHEMA ENGINE (UNIVERSAL PLUG-AND-PLAY)\n// ============================================================================\n\nconst DEFAULT_REG_FIELDS = [\n  { field_key: 'fullname', field_name: 'Full Name', type: 'text', is_required: true },\n  { field_key: 'contact', field_name: 'Phone Number', type: 'text', is_required: true },\n  { field_key: 'gender', field_name: 'Gender', type: 'select', is_required: true },\n  { field_key: 'birthday', field_name: 'Birthday', type: 'date', is_required: true },\n  { field_key: 'state_code', field_name: 'State', type: 'select', is_required: true },\n  { field_key: 'referral_by', field_name: 'Referral code', type: 'text', is_required: false },\n  { field_key: 'password', field_name: 'Password', type: 'password', is_required: true },\n  { field_key: 'password_confirm', field_name: 'Confirm Password', type: 'password', is_required: true }\n];\n\nconst activeRegSchema = (Array.isArray(checkCRM.registration_fields) && checkCRM.registration_fields.length > 0)\n  ? checkCRM.registration_fields\n  : DEFAULT_REG_FIELDS;\n\nfunction getFieldPrompt(field, currentPhone, currentReg) {\n  const name = field.field_name || field.field_key;\n  const key = field.field_key;\n  const isReq = field.is_required !== false;\n  const reqSuffix = isReq ? '' : ' (Reply with code, or reply *No* to skip)';\n\n  if (key === 'fullname' || key === 'name') {\n    return `What's your full name? (letters only)${reqSuffix}`;\n  }\n  if (key === 'contact' || key === 'phone' || key === 'mobile') {\n    const greetingName = currentReg?.fullname ? `Thanks, ${currentReg.fullname}! \ud83d\ude0a\\n\\n` : '';\n    return `${greetingName}We detected your phone as \\`${currentPhone}\\`. Is this the number you want to use? (Reply *YES* to confirm, or enter your preferred number)`;\n  }\n  if (key === 'gender') {\n    return `What is your gender? (Please reply *Male* or *Female*)${reqSuffix}`;\n  }\n  if (key === 'birthday' || field.type === 'date') {\n    return `When is your birthday? (Please reply in *DD/MM/YYYY* format, e.g. 20/02/2000)${reqSuffix}`;\n  }\n  if (key === 'state' || key === 'state_code') {\n    return `Which Malaysian state do you reside in? (e.g. Selangor, KL, Johor, Penang)${reqSuffix}`;\n  }\n  if (key === 'referral_by' || key === 'referral_code') {\n    return `Do you have a referral code or invite code? (Reply with code, or reply *No* to skip)`;\n  }\n  if (key === 'password' || key === 'pin') {\n    return `Please enter a password for your account (minimum 6 characters). \ud83d\udd12`;\n  }\n  if (key === 'password_confirm' || key === 'confirm_password') {\n    return `Please re-enter your password to confirm. \ud83d\udd12`;\n  }\n  if (key === 'email' || field.type === 'email') {\n    return `What is your email address?${reqSuffix}`;\n  }\n  return `Please provide your *${name}*${reqSuffix}:`;\n}\n\nfunction validateAndFormatInput(field, input, regData, currentPhone) {\n  const key = field.field_key;\n  const trimmed = input.trim();\n  const isReq = field.is_required !== false;\n\n  if (!isReq && (trimmed.toLowerCase() === 'no' || trimmed.toLowerCase() === 'none' || trimmed.toLowerCase() === 'skip' || trimmed.toLowerCase() === 'tiada' || CANCEL.test(trimmed))) {\n    return { ok: true, val: '' };\n  }\n\n  if (key === 'fullname' || key === 'name') {\n    if (trimmed.length < 2 || /^\\d+$/.test(trimmed)) {\n      return { ok: false, err: `Please provide a valid full name (letters only). \ud83d\ude0a\\n\\nWhat's your full name?` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'contact' || key === 'phone' || key === 'mobile') {\n    if (CONFIRM.test(trimmed)) {\n      return { ok: true, val: currentPhone };\n    }\n    const cleanPhone = trimmed.replace(/\\D/g, '');\n    if (cleanPhone.length >= 8 && cleanPhone.length <= 15) {\n      return { ok: true, val: cleanPhone };\n    }\n    return { ok: false, err: `Please enter a valid mobile number (e.g. 0123456789) or reply *YES* to use \\`${currentPhone}\\`.` };\n  }\n\n  if (key === 'gender') {\n    const g = trimmed.toLowerCase();\n    if (['female', 'f', 'perempuan', 'wanita', '\u5973'].includes(g)) return { ok: true, val: 'Female' };\n    if (['male', 'm', 'lelaki', '\u7537'].includes(g)) return { ok: true, val: 'Male' };\n    return { ok: false, err: `Please reply with *Male* or *Female* for gender. \ud83d\ude0a` };\n  }\n\n  if (key === 'birthday' || field.type === 'date') {\n    const validDob = parseAndValidateBirthday(trimmed);\n    if (validDob) return { ok: true, val: validDob };\n    return { ok: false, err: `Please provide a valid calendar birthday in *DD/MM/YYYY* format (e.g. 20/02/2000). \ud83c\udf82` };\n  }\n\n  if (key === 'state' || key === 'state_code') {\n    const resolved = resolveState(trimmed);\n    if (resolved) return { ok: true, val: resolved };\n    return { ok: false, err: `Please enter a valid Malaysian state (e.g. Selangor, KL, Johor, Penang, Perak, Sabah, Sarawak). \ud83d\ude0a` };\n  }\n\n  if (key === 'referral_by' || key === 'referral_code') {\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'password' || key === 'pin') {\n    if (trimmed.length < 6) {\n      return { ok: false, err: `Password must be at least 6 characters. Please enter a password: \ud83d\udd12` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'password_confirm' || key === 'confirm_password') {\n    if (trimmed !== regData.password) {\n      return { ok: false, err: `Passwords do not match! \u26a0\ufe0f\\n\\nPlease re-enter your password:` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'email' || field.type === 'email') {\n    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(trimmed)) {\n      return { ok: false, err: `Please enter a valid email address (e.g. name@example.com).` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (isReq && trimmed.length === 0) {\n    return { ok: false, err: `This field is required. Please provide your ${field.field_name || key}:` };\n  }\n\n  return { ok: true, val: trimmed };\n}\n\n// 100% DETERMINISTIC DYNAMIC SCHEMA REGISTRATION STATE MACHINE (GUEST ONLY)\nif (isGuest && (session.reg_field_idx !== undefined || session.reg_step)) {\n  if (CANCEL.test(userText.trim())) {\n    delete sd.sessions[phone];\n    fastOutput = `Registration cancelled. Let me know whenever you'd like to sign up! \ud83d\ude0a`;\n    isFastPath = true;\n  } else {\n    session.ts = NOW;\n    const reg = session.reg_data ??= {};\n    \n    // Support legacy reg_step fallback or dynamic index\n    let currIdx = (session.reg_field_idx !== undefined) \n      ? Number(session.reg_field_idx) \n      : activeRegSchema.findIndex(f => f.field_key === session.reg_step || f.field_key === 'fullname');\n    if (currIdx < 0) currIdx = 0;\n\n    const currField = activeRegSchema[currIdx];\n\n    if (currField) {\n      const valRes = validateAndFormatInput(currField, userText, reg, phone);\n      if (!valRes.ok) {\n        fastOutput = valRes.err;\n        isFastPath = true;\n      } else {\n        reg[currField.field_key] = valRes.val;\n        const nextIdx = currIdx + 1;\n\n        if (nextIdx < activeRegSchema.length) {\n          session.reg_field_idx = nextIdx;\n          session.reg_step = activeRegSchema[nextIdx].field_key;\n          const nextField = activeRegSchema[nextIdx];\n          fastOutput = getFieldPrompt(nextField, phone, reg);\n          isFastPath = true;\n        } else {\n          // All schema fields completed! Submit to CRM\n          isRegistrationSubmission = true;\n          const STATE_TO_CODE = {\n            'Johor': 'JHR', 'Kedah': 'KDH', 'Kelantan': 'KTN', 'Melaka': 'MLK',\n            'Negeri Sembilan': 'NSN', 'Pahang': 'PHG', 'Pulau Pinang': 'PNG', 'Perak': 'PRK',\n            'Perlis': 'PLS', 'Selangor': 'SGR', 'Terengganu': 'TRG', 'Sabah': 'SBH',\n            'Sarawak': 'SWK', 'Kuala Lumpur': 'KL', 'Labuan': 'LBN', 'Putrajaya': 'PJY'\n          };\n          \n          const rawState = reg.state_code || reg.state || '';\n          const stateCode = STATE_TO_CODE[rawState] || rawState || 'KL';\n\n          registrationData = {\n            action: 'register',\n            ...reg,\n            contact: reg.contact || phone,\n            state: rawState,\n            state_code: stateCode\n          };\n          delete sd.sessions[phone];\n          fastOutput = `Submitting your registration... \u23f3`;\n          isFastPath = true;\n        }\n      }\n    }\n  }\n\n  if (!isRegistrationSubmission && sd.sessions[phone]) {\n    sd.sessions[phone] = session;\n  }\n}\n\n// ============================================================================\n// CONVERSATION BRANCHING (NORMAL CHAT & TRIGGERING SIGNUP)\n// ============================================================================\n\nelse if ((session.pending_outlet_query || isAllListRequest) && (isAllListRequest || hasWord('whole', 'all', 'full', 'list', 'yes'))) {\n  delete sd.sessions[phone];\n  fastOutput = formatGroupedFullOutletList();\n  isFastPath = true;\n} else if (session.pending_outlet_query && words <= 5 && !anyIntent && !CANCEL.test(rawNorm)) {\n  delete sd.sessions[phone];\n  const matches = findMatchingOutlets(userText);\n  if (matches.length > 0) {\n    const list = matches.map(o => `\ud83d\udccd *${o.outlet_name}* (${o.city || o.state || 'Malaysia'})\\n\ud83c\udfe0 ${o.address || ''}`).join('\\n\\n');\n    fastOutput = `Here are the matching branches near *${userText.trim()}*! \ud83d\udccd\\n\\n${list}`;\n  } else {\n    const states = [...new Set(crmOutlets.map(o => o.state).filter(Boolean))];\n    fastOutput = `We don't have a branch in *${userText.trim()}* right now! \ud83d\ude0a\\n\\nOur branches are in: *${states.join(', ')}*.\\nReply with a city/state, or reply *full list* to see all.`;\n    sd.sessions[phone] = { pending_outlet_query: true, ts: NOW };\n  }\n  isFastPath = true;\n} else {\n  if (session.pending_outlet_query && anyIntent) delete sd.sessions[phone];\n\n  // GREETINGS\n  if (isGreeting) {\n    const g = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n    fastOutput = isMember\n      ? `${g}, ${memberName}! \u2728 How can I help you today?`\n      : `${g}! \u2728 Welcome to ${brandName}. How can I help you today?`;\n    isFastPath = true;\n  }\n\n  // SIGNUP INTENT (Start deterministic 8-step engine)\n  else if (isSignup && isGuest) {\n    const firstField = activeRegSchema[0] || { field_key: 'fullname', field_name: 'Full Name' };\n    session = { reg_field_idx: 0, reg_step: firstField.field_key, reg_data: {}, ts: NOW };\n    sd.sessions[phone] = session;\n    fastOutput = `Great, let's get you signed up! \ud83c\udf89\\n\\nWhat's your full name? (Reply *cancel* anytime to abort)`;\n    isFastPath = true;\n  }\n\n  // OUTLETS\n  else if (isOutlet) {\n    if (isAllListRequest) {\n      fastOutput = formatGroupedFullOutletList();\n      isFastPath = true;\n    } else {\n      const directMatches = findMatchingOutlets(userText);\n      if (directMatches.length > 0) {\n        const list = directMatches.map(o => `\ud83d\udccd *${o.outlet_name}* (${o.city || o.state || 'Malaysia'})\\n\ud83c\udfe0 ${o.address || ''}`).join('\\n\\n');\n        fastOutput = `Here are the matching branches! \ud83d\udccd\\n\\n${list}`;\n        isFastPath = true;\n      } else {\n        sd.sessions[phone] = { pending_outlet_query: true, ts: NOW };\n        fastOutput = `Which *State* or *City* are you looking for? (e.g. Selangor, Puchong) \u2014 or reply *full list* to see all branches! \ud83d\udccd`;\n        isFastPath = true;\n      }\n    }\n  }\n\n  // PROMOTIONS\n  else if (isPromo) {\n    const promos = crmPromos;\n    if (promos.length > 0) {\n      const list = promos.map(p => `\ud83c\udf81 *${p.title}*${p.description && p.description !== '-' ? '\\n' + p.description : ''}`).join('\\n\\n');\n      const firstImg = promos.find(p => p.image_url)?.image_url;\n      if (firstImg) {\n        mediaUrl = firstImg;\n        hasMedia = true;\n      }\n      const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\\n` : '';\n      fastOutput = `${imgTag}Here are our latest promotions! \ud83c\udf81\\n\\n${list}`;\n      isFastPath = true;\n    } else {\n      fastOutput = `There are no new promotions listed at the moment. Stay tuned! \ud83d\ude0a`;\n      isFastPath = true;\n    }\n  }\n\n  // CAMPAIGNS\n  else if (isCampaign) {\n    const camps = crmCampaigns;\n    if (camps.length > 0) {\n      const list = camps.map(c => `\ud83c\udfaf *${c.title}*${c.trigger_value ? ' \u2014 Trigger: RM ' + c.trigger_value : ''}`).join('\\n');\n      const firstImg = camps.find(c => c.image_url)?.image_url;\n      if (firstImg) {\n        mediaUrl = firstImg;\n        hasMedia = true;\n      }\n      const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\\n` : '';\n      fastOutput = `${imgTag}Here are our ongoing campaigns! \ud83c\udf1f\\n\\n${list}`;\n      isFastPath = true;\n    } else {\n      fastOutput = `There are no active campaigns running at the moment. Check back soon! \u2728`;\n      isFastPath = true;\n    }\n  }\n\n  // POINTS & BALANCE\n  else if (isBalance) {\n    if (isMember) {\n      fastOutput = `Here is your reward balance, ${memberName}! \ud83c\udf1f\\n\\n\ud83e\ude99 *Points:* ${points} pts\\n\ud83d\udcb5 *Cash Rebate:* ${cashRebate}\\n\ud83c\udf9f\ufe0f *Active Vouchers:* ${vouchersCount}`;\n    } else {\n      fastOutput = `You're currently browsing as a guest! Reply *Sign up* anytime to earn points and vouchers on every visit. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // VOUCHERS\n  else if (isVoucher) {\n    if (isMember) {\n      const activeVouchers = Array.isArray(checkCRM.active_vouchers) ? checkCRM.active_vouchers : [];\n      if (activeVouchers.length > 0) {\n        const list = activeVouchers.map(v => `\ud83c\udf81 *${v.title}* \u2014 Code: \\`${v.code || v.voucher_code}\\`\\nValid till: ${v.expiry_date || 'N/A'}`).join('\\n\\n');\n        fastOutput = `Here are your active vouchers! \ud83c\udf9f\ufe0f\\n\\n${list}`;\n      } else {\n        fastOutput = `You don't have any active vouchers right now. Check our promotions for latest offers! \ud83c\udf81`;\n      }\n    } else {\n      fastOutput = `Member vouchers are exclusive to registered members! Reply *Sign up* to unlock welcome rewards. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // MEMBER QR CARD (Secure authenticated QR endpoint)\n  else if (isQR) {\n    if (isMember) {\n      const qrUrl = checkCRM.qr_code_url || `${gatewayBaseUrl}/api/v2/member_qr/${phone}.png`;\n      mediaUrl = qrUrl;\n      hasMedia = true;\n      fastOutput = `[MEDIA_IMAGE: ${qrUrl}]\\nHere is your official Member Card, ${memberName}! \ud83e\udeaa\\n\\n\u2022 Member ID: \\`${memberId}\\`\\n\u2022 Tier: ${checkCRM.tier_name || 'Member'}\\n\\nScan at counter to earn points! \u2728`;\n    } else {\n      fastOutput = `Reply *Sign up* to get your official Member Card and start earning points! Takes under a minute. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // STAMPS\n  else if (isStamp) {\n    if (isMember) {\n      const currentStamps = checkCRM.stamps ?? 0;\n      const targetStamps = checkCRM.stamps_target ?? 10;\n      fastOutput = `You currently have *${currentStamps} / ${targetStamps}* stamps! \ud83c\udfaf`;\n    } else {\n      fastOutput = `Digital stamps are exclusive to members! Reply *Sign up* to start collecting stamps. \ud83c\udfaf`;\n    }\n    isFastPath = true;\n  }\n\n  // VIEW PROFILE\n  else if (isProfileView && isMember) {\n    const stateDisp = checkCRM.state || 'None';\n    const bdayDisp = checkCRM.birthday || 'None';\n    fastOutput = `\ud83d\udc64 *${memberName}*\\n\u2022 Mobile: ${phone}\\n\u2022 Birthday: ${bdayDisp}\\n\u2022 State: ${stateDisp}`;\n    isFastPath = true;\n  }\n}\n\nreturn {\n  json: {\n    is_fast_path: isFastPath,\n    isFastPath: isFastPath,\n    fastOutput: fastOutput,\n    output: fastOutput,\n    text: fastOutput,\n    has_media: hasMedia,\n    hasMedia: hasMedia,\n    media_url: mediaUrl,\n    mediaUrl: mediaUrl,\n    isRegistrationSubmission,\n    registrationData,\n    phone,\n    memberName,\n    isMember,\n    isGuest\n  }\n};\n"
+      },
+      "id": "f07559fd-9727-4383-9006-2792f34b80af",
+      "name": "Unified Intent & Registration Classifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        76608,
+        21216
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-fast-path-true",
+              "leftValue": "={{ $json.is_fast_path }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9741de8b-5006-4761-87c6-88e4e8ef3579",
+      "name": "Is Fast-Path?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        76944,
+        21216
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "50ab0569-1b91-425c-a635-be9d012cf91e",
+      "name": "Keep-Alive Schedule (Every 10m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        75008,
+        22048
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "c0da2b72-ee62-4130-bbfe-32dfda54f07e",
+      "name": "Keep Render Awake (Ping)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        75232,
+        22048
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"nodeSource\": \"direct_registration\",\n  \"args\": {{ JSON.stringify($json.registrationData) }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "direct-register-crm-node",
+      "name": "Direct Register CRM Member",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        77120,
+        21904
+      ],
+      "retryOnFail": false,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-reg-submit",
+              "leftValue": "={{ $json.isRegistrationSubmission }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-reg-submit-node",
+      "name": "Is Registration Submit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        76624,
+        21504
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reset-reply-output",
+              "name": "output",
+              "value": "={{ $json.message || '\u2705 Session cleared! Send me a message anytime I can help. \ud83d\ude0a' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        77568,
+        22112
+      ],
+      "id": "format-reset-reply-node",
+      "name": "Format Reset Reply"
+    }
+  ],
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Status Receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Status Receipts": {
+      "main": [
+        [
+          {
+            "node": "Extract Dynamic User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Dynamic User": {
+      "main": [
+        [
+          {
+            "node": "Check Reset Command",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark as Read & Show Typing Indicator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Member In CRM": {
+      "main": [
+        [
+          {
+            "node": "Route: Member or Guest?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Member or Guest?": {
+      "main": [
+        [
+          {
+            "node": "Unified Intent & Registration Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unified Intent & Registration Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loyalty Concierge Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loyalty Window Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Loyalty Concierge Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loyalty MCP Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Loyalty Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loyalty Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Loyalty Concierge Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format System Error": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reset Command": {
+      "main": [
+        [
+          {
+            "node": "Reset Session Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Member In CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Session Handler": {
+      "main": [
+        [
+          {
+            "node": "Format Reset Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Media & Message": {
+      "main": [
+        [
+          {
+            "node": "Has QR Media?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has QR Media?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp QR Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Fast-Path?": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loyalty Concierge Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep-Alive Schedule (Every 10m)": {
+      "main": [
+        [
+          {
+            "node": "Keep Render Awake (Ping)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Registration Submit?": {
+      "main": [
+        [
+          {
+            "node": "Direct Register CRM Member",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Fast-Path?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Direct Register CRM Member": {
+      "main": [
+        [
+          {
+            "node": "Parse Media & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unified Intent & Registration Classifier": {
+      "main": [
+        [
+          {
+            "node": "Is Registration Submit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Reset Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "executionTimeout": 60,
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": true
+  },
+  "staticData": {
+    "global": {
+      "seenMessages": {
+        "wamid.HBgMNjAxMTMwNTE2MDA0FQIAEhggQUNFQ0U1QTYxMDQ5M0EyNUUxRkQxOTI3NDdCRDM4RkIA": 1794455876877
+      },
+      "members": {},
+      "sessions": {},
+      "registrations": {
+        "60175704922": {
+          "fields": [
+            {
+              "field_id": 6324,
+              "field_name": "Full Name",
+              "field_key": "fullname",
+              "type": "text",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6325,
+              "field_name": "Phone Number",
+              "field_key": "contact",
+              "type": "text",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6326,
+              "field_name": "Gender",
+              "field_key": "gender",
+              "type": "select",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6327,
+              "field_name": "Birthday",
+              "field_key": "birthday",
+              "type": "date",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6328,
+              "field_name": "State",
+              "field_key": "state_code",
+              "type": "select",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6329,
+              "field_name": "Referral code",
+              "field_key": "referral_by",
+              "type": "text",
+              "is_required": false,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6330,
+              "field_name": "Password",
+              "field_key": "password",
+              "type": "password",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            },
+            {
+              "field_id": 6331,
+              "field_name": "Confirm Password",
+              "field_key": "password_confirm",
+              "type": "password",
+              "is_required": true,
+              "options": null,
+              "is_editable": true
+            }
+          ],
+          "currentIndex": 1,
+          "data": {
+            "fullname": "Jimmy Griffin, Male, 02-02-2002"
+          },
+          "ts": 1794391002795
+        }
+      },
+      "guests": {}
+    },
+    "node:Keep-Alive Schedule (Every 10m)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+  "activeVersionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+  "versionCounter": 834,
+  "triggerCount": 2,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-10-30T02:20:56.760Z",
+      "createdAt": "2026-10-30T02:20:56.760Z",
+      "role": "workflow:owner",
+      "workflowId": "qbs6EG2nSNfcB4w2",
+      "projectId": "gubSagSGk4AW3gr8",
+      "project": {
+        "updatedAt": "2025-12-05T08:20:36.974Z",
+        "createdAt": "2025-12-05T08:14:35.286Z",
+        "id": "gubSagSGk4AW3gr8",
+        "name": "AppPay Dev <apppaydevteam@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "53021c0f-08d6-4fe2-a475-2cf162a026b6"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-11-12T03:53:45.801Z",
+    "createdAt": "2026-11-12T03:53:45.801Z",
+    "versionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+    "workflowId": "qbs6EG2nSNfcB4w2",
+    "nodes": [
+      {
+        "parameters": {
+          "updates": [
+            "messages"
+          ],
+          "options": {}
+        },
+        "type": "n8n-nodes-base.whatsAppTrigger",
+        "typeVersion": 1,
+        "position": [
+          75008,
+          21472
+        ],
+        "id": "b227c1bc-3239-47c4-b0bf-61430443c666",
+        "name": "WhatsApp Trigger",
+        "webhookId": "wa-loyalty-webhook-prod",
+        "credentials": {
+          "whatsAppTriggerApi": {
+            "id": "VEpUTfNgCHmmcaR3",
+            "name": "App360"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "filter-incoming-messages",
+                "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.messages?.[0] !== undefined || $json.messages?.[0] !== undefined }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              },
+              {
+                "id": "filter-ignore-statuses",
+                "leftValue": "={{ $json.entry?.[0]?.changes?.[0]?.value?.statuses !== undefined }}",
+                "rightValue": false,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          75232,
+          21472
+        ],
+        "id": "dd344256-87f6-478a-acfd-0c2c7c679146",
+        "name": "Filter Status Receipts"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Dynamic Customer Identity Extractor & Webhook Deduplicator\nconst entry = $json.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0] || $json.messages?.[0];\nconst contact = entry?.contacts?.[0] || {};\n\nif (!message || !message.from) {\n  return [];\n}\n\nconst messageId = String(message.id || '');\n\n// Webhook Deduplication: Prevent Meta Cloud API network retries from triggering double replies\nconst staticData = $getWorkflowStaticData('global');\nstaticData.seenMessages = staticData.seenMessages || {};\nconst now = Date.now();\n\n// Clean up expired message IDs older than 2 minutes (120,000ms)\nfor (const [id, timestamp] of Object.entries(staticData.seenMessages)) {\n  if (now - timestamp > 120000) {\n    delete staticData.seenMessages[id];\n  }\n}\n\n// If this exact message ID was already processed in the last 2 minutes, drop it silently!\nif (messageId && staticData.seenMessages[messageId]) {\n  return [];\n}\nif (messageId) {\n  staticData.seenMessages[messageId] = now;\n}\n\nlet senderPhone = String(message.from).replace(/\\D/g, '');\nlet senderName = contact.profile?.name || 'Guest';\n\nlet userText = message.text?.body;\nif (!userText) {\n  if (message.type === 'interactive') {\n    userText = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || '[Button Clicked]';\n  } else if (message.type === 'image') {\n    userText = '[Image attached]';\n  } else {\n    userText = 'Hello';\n  }\n}\n\n// Compute dynamic time-of-day context (Asia/Kuala_Lumpur GMT+8)\nconst klTimeStr = new Date().toLocaleString(\"en-US\", { timeZone: \"Asia/Kuala_Lumpur\", hour12: false });\nconst currentHour = new Date(klTimeStr).getHours();\nconst currentMonth = new Date(klTimeStr).getMonth() + 1; // 1-12\n\nlet timeOfDay = \"day\";\nlet mealContext = \"\";\n\nif (currentHour >= 5 && currentHour < 12) {\n  timeOfDay = \"morning\";\n  mealContext = \"breakfast / morning coffee\";\n} else if (currentHour >= 12 && currentHour < 17) {\n  timeOfDay = \"afternoon\";\n  mealContext = \"lunch / tea-time treat\";\n} else if (currentHour >= 17 && currentHour < 22) {\n  timeOfDay = \"evening\";\n  mealContext = \"dinner\";\n} else {\n  timeOfDay = \"night\";\n  mealContext = \"late-night bite\";\n}\n\nconst gatewayBaseUrl = 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\nreturn {\n  senderPhone,\n  senderName,\n  gatewayBaseUrl,\n  userText: userText.trim(),\n  messageId: messageId,\n  currentHour,\n  currentMonth,\n  timeOfDay,\n  mealContext,\n  gatewayUrl: `${gatewayBaseUrl}/api/mcp_runner`\n};\n"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          75456,
+          21472
+        ],
+        "id": "ee15b91d-db68-46ac-9e2e-a87da5758d42",
+        "name": "Extract Dynamic User"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"args\": {\n    \"action\": \"check_availability\",\n    \"user_id\": \"{{ $json.senderPhone }}\"\n  }\n}",
+          "options": {
+            "timeout": 10000
+          }
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          75904,
+          21328
+        ],
+        "id": "6d0ab6b0-6f41-4941-a28a-3329f868ae87",
+        "name": "Check Member In CRM",
+        "retryOnFail": true,
+        "maxTries": 2,
+        "waitBetweenTries": 1000,
+        "continueOnFail": true
+      },
+      {
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ String($json.status ?? '') }}",
+                      "rightValue": "already_registered",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ String($json.status ?? '') }}",
+                      "rightValue": "available",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ String($json.status ?? '') }}",
+                      "rightValue": "already_registered",
+                      "operator": {
+                        "type": "string",
+                        "operation": "notEquals"
+                      }
+                    },
+                    {
+                      "leftValue": "={{ String($json.status ?? '') }}",
+                      "rightValue": "available",
+                      "operator": {
+                        "type": "string",
+                        "operation": "notEquals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          76128,
+          21312
+        ],
+        "id": "6bb7e11e-9f03-4b51-9af2-c14865833eed",
+        "name": "Route: Member or Guest?"
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "=Member Status: {{ $('Check Member In CRM').item.json.status === 'already_registered' ? 'Registered Member' : 'Guest (Unregistered)' }}\nCustomer Name: {{ $json.member_name || $('Check Member In CRM').item.json.member_name || 'Friend' }}\nCustomer Phone: {{ $json.phone || $('Extract Dynamic User').item.json.senderPhone }}\nLive Points: {{ $json.point_balance ?? $('Check Member In CRM').item.json.point_balance ?? 0 }}\nCash Rebate Value: {{ $json.cash_rebate_value || $('Check Member In CRM').item.json.cash_rebate_value || 'RM 0.00' }}\nActive Vouchers: {{ $json.vouchers_count ?? $('Check Member In CRM').item.json.vouchers_count ?? 0 }}\nCurrent Time Context: {{ $('Extract Dynamic User').item.json.timeOfDay }} (meal: {{ $('Extract Dynamic User').item.json.mealContext }})\nCurrent Month: {{ $('Extract Dynamic User').item.json.currentMonth }}\nMember Birthday: {{ $json.birthday || $('Check Member In CRM').item.json.birthday || 'None' }}\nMember State: {{ $json.state || $('Check Member In CRM').item.json.state || 'None' }}\n\nMessage: {{ $json.userText || $('Extract Dynamic User').item.json.userText }}",
+          "options": {
+            "systemMessage": "You are the Loyalty Concierge on WhatsApp for our brand. You assist both registered members and visiting guests.\n\n# SPEED & CONCIERGE RULES:\n- Greetings: Warm concierge tone. Greet customer warmly based on time of day. If member name is known, use their name (e.g. \"Good morning, [Name]! \u2728 Welcome back. How can I help you today?\"). If guest, greet warmly without member-specific claims.\n- STRICT ZERO BALANCE DUMP ON GREETING: Do NOT mention points, balance, rebate, or vouchers unless the customer explicitly asks!\n- Balance Questions: If registered member, state: \"You currently have [Live Points] points (worth [Cash Rebate Value])!\" If guest, explain how joining lets them start earning points.\n- Conciseness: Strictly 1 to 2 short sentences per thought like a human concierge on WhatsApp.\n- Bubble Splitting: When providing more than 1 paragraph or follow-up question, separate them using [MSG_SPLIT] so they arrive as clean individual chat bubbles!\n- Zero system apologies: Never explain internal system errors or apologize repeatedly.\n\n# GUEST & REGISTRATION INQUIRIES:\n- If a guest wants to sign up or join, encourage them warmly: \"Would you like to register now? Just reply 'Sign up' and I'll get you set up in less than a minute! \u2728\"\n- Do NOT try to collect passwords or complete registration form yourself in LLM text; tell them to type 'Sign up' so our fast registration form guides them step-by-step.\n\n# OUTLETS:\n- Outlets are 100% dynamic from CRM. Never invent or hardcode locations.\n- If customer asks about store locations, call `Loyalty MCP Tool` with tool_name='lookup_outlets'.\n- If the customer asks for a location and no branch is in that specific city, inform them politely and list the actual cities available.\n\n# PROFILE UPDATES & NON-EDITABLE FIELDS (For Members):\n- Dynamic Profile Form: Field editability is governed dynamically by the CRM form settings.\n- Locked fields (e.g. Birthday, Phone Number): If non-editable (`editable: 0`), inform customer that the field is locked in our system and cannot be changed online.\n- Editable fields (e.g. Name, State): Prompt customer to confirm with CONFIRM or CANCEL before updating.\n- NEVER claim a profile was updated on your own. Profile updates are strictly verified with live CRM database confirmation.\n\n# TOOLS DISPATCH:\n- PROMOS / DEALS / CAMPAIGNS: Call `Loyalty MCP Tool` with tool_name='explore_offers_and_faq' and tool_args={'category': 'all'}.\n- VOUCHERS: Call `Loyalty MCP Tool` with tool_name='list_available_vouchers'.\n- MEMBER PASS / QR: Output [MEDIA_IMAGE: https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/member_qr/<phone>.png] followed by short member card details.\n\n# STRICT RULES:\n- Never show website links (no URLs).\n- Short human conversational sentences (under 3 lines per bubble).\n- Use WhatsApp bold for key actions (*QR*, *Stamps*, *Outlets*, *CONFIRM*).",
+            "maxIterations": 2
+          }
+        },
+        "id": "0d14c1bd-a022-4fb4-9b09-fe466096f8a4",
+        "name": "Loyalty Concierge Agent",
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 1.7,
+        "position": [
+          77248,
+          21472
+        ],
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "sessionIdType": "customKey",
+          "sessionKey": "=member_{{ $('Extract Dynamic User').item.json.senderPhone }}_{{ $('Check Member In CRM').item.json.session_epoch || 1 }}",
+          "contextWindowLength": 4
+        },
+        "id": "1ec43848-ab3e-4fbc-91da-783de38df8c5",
+        "name": "Loyalty Window Memory",
+        "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+        "typeVersion": 1.3,
+        "position": [
+          77248,
+          21664
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"tool\": \"{{ ['lookup_outlets', 'explore_offers_and_faq', 'list_available_vouchers'].includes($fromAI('tool_name', 'Tool to execute: lookup_outlets, explore_offers_and_faq, list_available_vouchers')) ? $fromAI('tool_name') : 'explore_offers_and_faq' }}\",\n  \"args\": {{ $fromAI('tool_args', 'JSON object of arguments for the tool', 'json') }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}"
+        },
+        "id": "932fd7e2-40c4-451c-838c-a956f16afcb0",
+        "name": "Loyalty MCP Tool",
+        "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+        "typeVersion": 1.1,
+        "position": [
+          77424,
+          21680
+        ]
+      },
+      {
+        "parameters": {
+          "model": "glm-5.3-flash",
+          "options": {
+            "temperature": 0.2
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [
+          77136,
+          21664
+        ],
+        "id": "ce5820c7-a366-4a14-9b67-25d8cb16bccf",
+        "name": "Loyalty Ollama Model",
+        "credentials": {
+          "ollamaApi": {
+            "id": "NyKOehm9cEVfiyQ0",
+            "name": "appstore@apppay.tech"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "send",
+          "phoneNumberId": "1006055039251769",
+          "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+          "textBody": "={{ $json.output }}",
+          "additionalFields": {}
+        },
+        "type": "n8n-nodes-base.whatsApp",
+        "typeVersion": 1.1,
+        "position": [
+          78768,
+          21552
+        ],
+        "id": "d41cbb52-8178-46c2-a377-49c8d9441cde",
+        "name": "Send WhatsApp Reply",
+        "webhookId": "8c7317ee-382a-48ec-a6f1-23cb2e6fdb6b",
+        "credentials": {
+          "whatsAppApi": {
+            "id": "IgC9UgfbyTpmxFhN",
+            "name": "app360"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "err-output",
+                "name": "output",
+                "value": "\u26a0\ufe0f We are currently experiencing a temporary connection issue reaching our loyalty system. Please try again shortly.",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          77952,
+          21264
+        ],
+        "id": "8c6f85c0-2b11-49df-955e-a75d5f3e6d35",
+        "name": "Format System Error"
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": false,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "is-reset-keyword",
+                "leftValue": "={{ ['RESET', 'BYE', 'RESTART', 'KELUAR', 'CLEAR', '/RESET', 'RESET GUEST'].includes(String($json.userText ?? '').trim().toUpperCase()) }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          75680,
+          21568
+        ],
+        "id": "e3c96d3f-b581-4170-ac9a-2a8f36555a83",
+        "name": "Check Reset Command"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $('Extract Dynamic User').item.json.gatewayBaseUrl }}/api/session/reset",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"phone\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\",\n  \"message\": \"{{ $('Extract Dynamic User').item.json.userText }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          77312,
+          22112
+        ],
+        "id": "83530675-cac7-4182-8de7-0e540b9a015c",
+        "name": "Reset Session Handler"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================================\n// Robust Media, Structured JSON, Bubble Splitter & Secure WhatsApp Formatter v21\n// Absolute Node Safety, Verified Phone Fallback & Robust QR Media Delivery\n// ============================================================================\n\nconst ext = $('Extract Dynamic User').item?.json || $('Extract Dynamic User').first?.()?.json || {};\nconst gatewayBaseUrl = ext.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\nconst checkCRM = $('Check Member In CRM')?.item?.json || $('Check Member In CRM')?.first?.()?.json || {};\nconst brandName = checkCRM.brand_name || 'our store';\n\n// Robust verified phone resolution (never empty)\nconst verifiedPhone = String($json.phone || $json.contact || ext.senderPhone || checkCRM.contact || '').replace(/\\D/g, '');\n\n// ----------------------------------------------------------------------------\n// 1. Direct handling of Direct Register CRM Member response\n// ----------------------------------------------------------------------------\n// Only treat as Direct Register response if incoming payload explicitly carries registration markers\nconst isFromDirectRegister = ($json.action === 'register') || \n                             ($json.nodeSource === 'direct_registration') ||\n                             ($json.crm_response !== undefined && $json.status === 'registered');\nif (isFromDirectRegister) {\n  const isSuccess = ($json.status === 'success') || \n                    ($json.status === 'registered') ||\n                    ($json.crm_response && $json.crm_response.code === '000') ||\n                    ($json.crm_response && $json.crm_response.status === 'success') ||\n                    ($json.data && $json.data.customer_id);\n\n  if (isSuccess) {\n    const memberName = $json.member_name || $json.data?.first_name || $json.data?.name || $json.result?.first_name || 'Member';\n    const successMsg = `\ud83c\udf89 Welcome to ${brandName}, ${memberName}!\\n\\nYour membership account has been successfully created. You can now earn points and enjoy exclusive member perks! \u2728\\n\\nHow can I help you today?`;\n    return {\n      has_media: false,\n      media_url: null,\n      caption: successMsg,\n      text: successMsg,\n      output: successMsg\n    };\n  } else {\n    let rawMsg = '';\n    if (typeof $json.message === 'string') rawMsg = $json.message;\n    if ($json.crm_response && typeof $json.crm_response.message === 'string') rawMsg += ' ' + $json.crm_response.message;\n    if ($json.error && typeof $json.error.message === 'string') rawMsg += ' ' + $json.error.message;\n    console.error('[Registration Error Details]:', rawMsg);\n\n    let userNotice = 'Our registration service could not process the request at this moment.';\n    if (rawMsg.includes('Phone number used by other user') || rawMsg.includes('already registered') || rawMsg.includes('already exists')) {\n      userNotice = 'This phone number is already registered in our system!';\n    } else if (rawMsg.includes('Must enter name') || rawMsg.includes('name is required')) {\n      userNotice = 'Please provide a valid name to complete registration.';\n    } else if (rawMsg.includes('Password') || rawMsg.includes('password')) {\n      userNotice = 'The password provided does not meet requirements.';\n    }\n\n    const failMsg = `We apologize, but we couldn't complete your registration right now. \u26a0\ufe0f\\n\\nNotice: ${userNotice}\\n\\nPlease reply *Sign up* to try again, or chat with us for assistance. \ud83d\ude0a`;\n    return {\n      has_media: false,\n      media_url: null,\n      caption: failMsg,\n      text: failMsg,\n      output: failMsg\n    };\n  }\n}\n\n// ----------------------------------------------------------------------------\n// 2. Normal Agent or FastPath output parsing\n// ----------------------------------------------------------------------------\nlet rawOutput = $json.output || $json.text || $json.fastOutput || '';\nconst hasError = !!$json.error || ($json.status && $json.status === 'error');\nif (hasError) console.error('[loyalty-bot] agent error:', JSON.stringify($json.error ?? $json).slice(0, 500));\n\nlet cleanedText = '';\nlet mediaUrl = $json.media_url || null;\n\n// Support A: Structured JSON responses\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  if (rawOutput.media && rawOutput.media.url) {\n    mediaUrl = rawOutput.media.url;\n  }\n  cleanedText = rawOutput.message || rawOutput.caption || rawOutput.text || '';\n} else {\n  // Support B: Plain text string or stringified JSON\n  let textStr = String(rawOutput || '').trim();\n  \n  if (textStr.startsWith('{') && textStr.endsWith('}')) {\n    try {\n      const parsedObj = JSON.parse(textStr);\n      if (parsedObj.media && parsedObj.media.url) {\n        mediaUrl = parsedObj.media.url;\n      }\n      textStr = parsedObj.message || parsedObj.caption || parsedObj.text || textStr;\n    } catch (e) {}\n  }\n\n  // Support C: Tag interception\n  const tagStart = textStr.indexOf('[MEDIA_IMAGE:');\n  if (tagStart !== -1) {\n    const tagEnd = textStr.indexOf(']', tagStart);\n    if (tagEnd !== -1) {\n      if (!mediaUrl) {\n        mediaUrl = textStr.substring(tagStart + '[MEDIA_IMAGE:'.length, tagEnd).trim();\n      }\n      textStr = (textStr.substring(0, tagStart) + textStr.substring(tagEnd + 1)).trim();\n    }\n  }\n  cleanedText = textStr;\n}\n\n// ----------------------------------------------------------------------------\n// 3. Regex-Strict Security Allowlist for Media URLs\n// ----------------------------------------------------------------------------\nif (mediaUrl) {\n  mediaUrl = String(mediaUrl).trim();\n  \n  // Guard 1: Reject path traversal attacks (.., %2e, %2f, %5c, backslashes)\n  const hasTraversal = mediaUrl.includes('..') || /%2e|%2f|%5c|\\\\/i.test(mediaUrl);\n  if (hasTraversal) {\n    console.warn(`[Security Alert] Path traversal rejected: ${mediaUrl}`);\n    mediaUrl = null;\n  } else {\n    try {\n      const parsedUrl = new URL(mediaUrl);\n      const gatewayOrigin = new URL(gatewayBaseUrl).origin;\n\n      // STRICT REGEX: Only exact allowed member endpoints on the gateway\n      // Matches /api/(v2/)?(member_qr|stamp_card|voucher_photo|voucher_card)/<digits>.(png|jpg)\n      const ALLOWED_MEMBER_REGEX = /^\\/api\\/(?:v2\\/)?(?:member_qr|stamp_card|voucher_photo|voucher_card)\\/(\\d{8,15})(?:_\\d+)?\\.(?:png|jpg)$/i;\n      const match = parsedUrl.pathname.match(ALLOWED_MEMBER_REGEX);\n\n      if (parsedUrl.origin === gatewayOrigin) {\n        if (match) {\n          const urlPhone = match[1];\n          // If a mismatch is detected AND we have a verified phone, swap it to the authenticated sender\n          if (verifiedPhone && urlPhone !== verifiedPhone) {\n            console.warn(`[Security Alert] Swapping mismatched member asset ${urlPhone} to verified sender ${verifiedPhone}`);\n            mediaUrl = `${gatewayBaseUrl}/api/v2/member_qr/${verifiedPhone}.png`;\n          }\n        } else {\n          // Any other gateway path (e.g. /api/admin/...) is strictly REJECTED\n          console.warn(`[Security Alert] Unauthorized gateway path blocked: ${parsedUrl.pathname}`);\n          mediaUrl = null;\n        }\n      } else {\n        // Dynamic per-brand image host allowlist from Gateway brand_config\n        const configuredHosts = checkCRM.brand_config?.allowed_media_hosts || [\n          'app360.my',\n          'digitaloceanspaces.com',\n          'cloudinary.com'\n        ];\n\n        const host = parsedUrl.hostname.toLowerCase();\n        const isAllowedDomain = configuredHosts.some(h => {\n          const cleanH = String(h).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/\\/.*$/, '');\n          return host === cleanH || host.endsWith('.' + cleanH);\n        });\n\n        if (!isAllowedDomain) {\n          console.warn(`[Security Alert] Untrusted image host rejected: ${parsedUrl.origin}`);\n          mediaUrl = null;\n        }\n      }\n    } catch (err) {\n      console.warn(`[Security Alert] Invalid URL format rejected: ${mediaUrl}`);\n      mediaUrl = null;\n    }\n  }\n}\n\n// Neutral Dynamic Fallback\nif (!cleanedText || hasError || cleanedText === 'undefined' || cleanedText === 'null') {\n  const isMember = (checkCRM.status === 'already_registered');\n  const memberName = checkCRM.member_name || '';\n  const greeting = memberName ? `Hey ${memberName}! ` : 'Hello! ';\n\n  if (isMember) {\n    cleanedText = `${greeting}\u2728 Welcome back to ${brandName}.[MSG_SPLIT]How can I assist you today? \ud83d\ude0a`;\n  } else {\n    cleanedText = `Hello! \u2728 Welcome to ${brandName}.[MSG_SPLIT]How can I help you today? Feel free to ask about our store locations or today's deals! \ud83d\ude0a`;\n  }\n}\n\n// Enforce WhatsApp 1024 character limit guard for captions\nconst maxCaptionLen = 1000;\n\n// Support multi-bubble chat via [MSG_SPLIT]\nif (cleanedText.includes('[MSG_SPLIT]')) {\n  const parts = cleanedText.split('[MSG_SPLIT]').map(s => s.trim()).filter(Boolean);\n  \n  if (mediaUrl) {\n    const firstCaption = parts[0].length > maxCaptionLen ? parts[0].slice(0, maxCaptionLen) + '...' : parts[0];\n    const items = [\n      {\n        has_media: true,\n        media_url: mediaUrl,\n        caption: firstCaption,\n        text: parts[0],\n        output: parts[0]\n      }\n    ];\n    for (let i = 1; i < parts.length; i++) {\n      const p = parts[i];\n      const safe = p.length > maxCaptionLen ? p.slice(0, maxCaptionLen) + '...' : p;\n      items.push({\n        has_media: false,\n        media_url: null,\n        caption: safe,\n        text: p,\n        output: p\n      });\n    }\n    return items;\n  } else {\n    return parts.map(part => {\n      const safe = part.length > maxCaptionLen ? part.slice(0, maxCaptionLen) + '...' : part;\n      return {\n        has_media: false,\n        media_url: null,\n        caption: safe,\n        text: part,\n        output: part\n      };\n    });\n  }\n}\n\nconst safeCaption = cleanedText.length > maxCaptionLen ? cleanedText.slice(0, maxCaptionLen) + '...' : cleanedText;\n\nreturn {\n  has_media: !!mediaUrl,\n  media_url: mediaUrl,\n  caption: safeCaption,\n  text: cleanedText,\n  output: cleanedText,\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          77952,
+          21440
+        ],
+        "id": "396897c1-f5a6-4365-8535-4e6db55edf9f",
+        "name": "Parse Media & Message"
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "condition-has-media",
+                "leftValue": "={{ $json.has_media }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          78304,
+          21440
+        ],
+        "id": "5fbc39d1-8430-4194-807e-9f05924ea904",
+        "name": "Has QR Media?"
+      },
+      {
+        "parameters": {
+          "operation": "send",
+          "phoneNumberId": "1006055039251769",
+          "recipientPhoneNumber": "={{ $('Extract Dynamic User').item.json.senderPhone }}",
+          "messageType": "image",
+          "mediaLink": "={{ $json.media_url }}",
+          "additionalFields": {
+            "mediaCaption": "={{ $json.caption }}"
+          }
+        },
+        "type": "n8n-nodes-base.whatsApp",
+        "typeVersion": 1.1,
+        "position": [
+          78768,
+          21360
+        ],
+        "id": "110a015b-2eee-4220-a279-432a2e6863e5",
+        "name": "Send WhatsApp QR Image",
+        "webhookId": "41b8e18a-ef45-43e6-a51b-c5ae561097d3",
+        "credentials": {
+          "whatsAppApi": {
+            "id": "IgC9UgfbyTpmxFhN",
+            "name": "app360"
+          }
+        },
+        "onError": "continueRegularOutput",
+        "retryOnFail": true,
+        "maxTries": 2
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://graph.facebook.com/v21.0/1006055039251769/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "whatsAppApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"status\": \"read\",\n  \"message_id\": \"{{ $('Extract Dynamic User').item.json.messageId }}\",\n  \"typing_indicator\": {\n    \"type\": \"text\"\n  }\n}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "id": "967705f3-9aef-4c58-b965-1310ee0b482b",
+        "name": "Mark as Read & Show Typing Indicator",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          75680,
+          21376
+        ],
+        "credentials": {
+          "whatsAppApi": {
+            "id": "IgC9UgfbyTpmxFhN",
+            "name": "app360"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================================\n// Unified Loyalty & Guest Intent Classifier (FastPath + Deterministic Form Engine)\n// Production Hardened v7: Real Date Check, Filler Words Allowed, Strict FastPath\n// ============================================================================\n\nconst ext = $('Extract Dynamic User').item?.json || $('Extract Dynamic User').first?.()?.json || {};\nconst userText = String(ext.userText || '').trim();\nconst phone = String(ext.senderPhone || '').replace(/\\D/g, '');\nconst timeOfDay = ext.timeOfDay || 'day';\nconst checkCRM = $('Check Member In CRM').item?.json || $('Check Member In CRM').first?.()?.json || {};\nconst NOW = Date.now();\nconst TTL = 600000; // 5 minutes TTL for active registration sessions\n\n// Member Status Detection\nconst isMember = (checkCRM.status === 'already_registered');\nconst isGuest = !isMember;\n\n// Brand & Customer Identity\nconst brandName = checkCRM.brand_name || checkCRM.brand_config?.brand_name || 'our brand';\nconst memberName = checkCRM.member_name || (isMember ? 'there' : '');\nconst memberId = checkCRM.member_id || phone;\n\n// CRM Dynamic Data\nlet crmOutlets = Array.isArray(checkCRM.outlets) ? checkCRM.outlets : [];\nconst crmPromos = Array.isArray(checkCRM.promotions) ? checkCRM.promotions : [];\nconst crmCampaigns = Array.isArray(checkCRM.campaigns) ? checkCRM.campaigns : [];\n\nconst gatewayBaseUrl = ext.gatewayBaseUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com';\n\n// Member Financials\nconst points = checkCRM.point_balance ?? 0;\nconst cashRebate = checkCRM.cash_rebate_value || 'RM 0.00';\nconst vouchersCount = Array.isArray(checkCRM.active_vouchers) ? checkCRM.active_vouchers.length : (checkCRM.active_vouchers ?? 0);\n\n// Malaysian States Normalization & Validation\nconst VALID_STATES = {\n  'johor': 'Johor', 'kedah': 'Kedah', 'kelantan': 'Kelantan', 'melaka': 'Melaka', 'malacca': 'Melaka',\n  'negeri sembilan': 'Negeri Sembilan', 'n9': 'Negeri Sembilan', 'pahang': 'Pahang',\n  'pulau pinang': 'Pulau Pinang', 'penang': 'Pulau Pinang', 'perak': 'Perak', 'perlis': 'Perlis',\n  'selangor': 'Selangor', 'terengganu': 'Terengganu', 'sabah': 'Sabah', 'sarawak': 'Sarawak',\n  'kuala lumpur': 'Kuala Lumpur', 'kl': 'Kuala Lumpur', 'labuan': 'Labuan', 'putrajaya': 'Putrajaya'\n};\n\nconst resolveState = (input) => {\n  if (!input) return null;\n  const clean = input.toLowerCase().replace(/[^a-z0-9\\s]/g, '').trim();\n  return VALID_STATES[clean] || null;\n};\n\n// Strict Real Calendar Date Validator (prevents 31/02/2000, 31/04/2000, etc.)\nconst parseAndValidateBirthday = (input) => {\n  if (!input) return null;\n  const str = input.trim().replace(/[./]/g, '-');\n  const dmyMatch = str.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})$/);\n  const ymdMatch = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);\n  \n  let d, m, y;\n  if (dmyMatch) {\n    d = parseInt(dmyMatch[1], 10);\n    m = parseInt(dmyMatch[2], 10);\n    y = parseInt(dmyMatch[3], 10);\n  } else if (ymdMatch) {\n    y = parseInt(ymdMatch[1], 10);\n    m = parseInt(ymdMatch[2], 10);\n    d = parseInt(ymdMatch[3], 10);\n  } else {\n    return null;\n  }\n\n  const currentYear = new Date().getFullYear();\n  if (y < 1920 || y > currentYear) return null;\n  if (m < 1 || m > 12) return null;\n  if (d < 1 || d > 31) return null;\n\n  // Real JS Date consistency check (checks leap years, 30 vs 31 days)\n  const testDate = new Date(y, m - 1, d);\n  if (testDate.getFullYear() !== y || testDate.getMonth() !== (m - 1) || testDate.getDate() !== d) {\n    return null; // Invalid day for that specific month!\n  }\n\n  const mm = String(m).padStart(2, '0');\n  const dd = String(d).padStart(2, '0');\n  return `${dd}/${mm}/${y}`;\n};\n\n// Dynamic State Storage via Static Data\nconst sd = $getWorkflowStaticData('global');\nsd.sessions ??= {};\n\nlet session = sd.sessions[phone] || {};\nif (session.ts && (NOW - session.ts > TTL)) {\n  delete sd.sessions[phone];\n  session = {};\n}\n\n// Clean and strip polite conversational filler words so fast-path triggers smoothly\n// e.g., \"my points please\", \"can send qr?\", \"check balance\"\nconst rawNorm = userText.toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').trim();\nconst FILLERS = new Set(['please', 'pls', 'tolong', 'nak', 'mau', 'can', 'boleh', 'give', 'bagi', 'send', 'hantar', 'show', 'tunjuk', 'my', 'saya', 'punya', 'me', 'the', 'check', 'semak']);\nconst cleanTokens = rawNorm.split(/\\s+/).filter(w => !FILLERS.has(w) && Boolean(w));\nconst norm = cleanTokens.join(' ');\nconst words = cleanTokens.length;\n\nconst hasWord = (...kw) => kw.some(k => norm === k || norm.startsWith(k + ' ') || norm.endsWith(' ' + k) || norm.includes(' ' + k + ' '));\n\n// Complex Question Guard: \"how to redeem\", \"can I pay with card\", \"why my points\" go to Agent\nconst isComplexQuestion = /^(?:how|why|what|boleh ke|macam mana|cara|adakah|apakah)\\b/i.test(rawNorm) ||\n  rawNorm.includes('redeem') || rawNorm.includes('tebus') || rawNorm.includes('tukar') ||\n  rawNorm.includes('pay') || rawNorm.includes('bayar');\n\nconst ok = words <= 4 && !isComplexQuestion;\n\n// Intent detection\nconst isGreeting = (words <= 2) && (\n  /^(?:hi|hey|hello|halo|hai|selamat\\s+(?:pagi|petang|malam)|good\\s+(?:morning|afternoon|evening)|assalam|salam)$/i.test(rawNorm)\n);\n\nconst isOutlet = hasWord(\n  'outlet', 'outlets', 'oitlet', 'oitlets', 'oulet', 'oulets',\n  'store', 'stores', 'branch', 'branches', 'location', 'locations',\n  'cawangan', 'kedai', 'nearest', 'terdekat', 'nearby', '\u5206\u5e97', '\u5206\u884c', '\u5730\u5740'\n);\nconst isAllListRequest = hasWord('all', 'whole', 'full', 'list', 'semua', 'semuanya', 'full list', 'whole list');\nconst isCampaign = ok && hasWord('campaign', 'campaigns', 'kempen', '\u6d3b\u52a8');\nconst isPromo = ok && !isCampaign && hasWord('promo', 'promos', 'promotion', 'promotions', 'deal', 'deals', 'offer', 'offers', 'promosi', 'tawaran', '\u4f18\u60e0', '\u4fc3\u9500');\n\n// Member-Specific Intents\nconst isStamp = ok && hasWord('stamp', 'stamps', 'cop', 'setem', '\u5370\u7ae0', '\u96c6\u70b9\u5361');\nconst isQR = ok && !isStamp && (\n  norm === 'qr' || norm === 'qr code' || norm === 'pass' || norm === 'card' || norm === 'kad' || norm === 'where card' || norm === 'where is my card' ||\n  norm === 'barcode' || norm === 'kad ahli' || norm === '\u4e8c\u7ef4\u7801' || norm === '\u4f1a\u5458\u5361'\n);\nconst isVoucher = ok && !isStamp && !isQR && (\n  norm === 'voucher' || norm === 'vouchers' || norm === 'kupon' || norm === 'baucar' || norm === 'coupon' || norm === 'coupons'\n);\nconst isBalance = ok && !isStamp && !isQR && !isVoucher && (\n  norm === 'points' || norm === 'point' || norm === 'balance' || norm === 'baki' || norm === 'what balance' || norm === 'what is my balance' || norm === 'mata' || norm === 'baki mata'\n);\nconst isProfileView = (norm === 'profile' || norm === 'profil' || norm === 'maklumat');\n\n// Guest-Specific Intents\nconst isSignup = hasWord('sign up', 'signup', 'register', 'join', 'daftar', 'membership');\n\n// Any intent flag\nconst anyIntent = (isGreeting || isBalance || isVoucher || isQR || isPromo || isCampaign || isStamp || isProfileView || isSignup || isOutlet);\n\n// Control keywords\nconst CONFIRM = /^(?:yes|y|confirm|ok|okay|betul|ya|setuju|proceed|sure|yep|yeah|boleh)$/i;\nconst CANCEL = /^(?:cancel|batal|stop|quit|exit|tak nak|keluar)$/i;\n\nlet fastOutput = null;\nlet isFastPath = false;\nlet mediaUrl = null;\nlet hasMedia = false;\nlet isRegistrationSubmission = false;\nlet registrationData = null;\n\n// ============================================================================\n// CONCISE OUTLET HELPERS\n// ============================================================================\n\nconst formatGroupedFullOutletList = () => {\n  if (crmOutlets.length === 0) return `No active branches found at the moment. \ud83d\ude0a`;\n\n  const tree = {};\n  for (const o of crmOutlets) {\n    const st = o.state || 'Other Regions';\n    const ct = o.city || 'General Area';\n    tree[st] ??= {};\n    tree[st][ct] ??= [];\n    tree[st][ct].push(o);\n  }\n\n  let text = `Here is our complete store directory! \ud83d\udccd\\n\\n`;\n  for (const [stateName, cities] of Object.entries(tree)) {\n    text += `*${stateName}*\\n`;\n    for (const [cityName, outlets] of Object.entries(cities)) {\n      text += `  \u2022 *${cityName}*\\n`;\n      for (const o of outlets) {\n        text += `    - ${o.outlet_name}\\n`;\n      }\n    }\n    text += `\\n`;\n  }\n  return text.trim();\n};\n\nconst LOCATION_STOP_WORDS = new Set([\n  'outlet', 'outlets', 'oitlet', 'oitlets', 'oulet', 'oulets',\n  'store', 'stores', 'branch', 'branches', 'nearby', 'location', 'locations',\n  'any', 'got', 'where', 'find', 'show', 'the', 'in', 'at', 'near', 'me', 'list',\n  'please', 'tell', 'which', 'how', 'want', 'to', 'know', 'see', 'view', 'cawangan', 'kedai', 'terdekat'\n]);\n\nconst findMatchingOutlets = (queryText) => {\n  const clean = queryText.toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ');\n  const tokens = clean.split(/\\s+/).filter(w => !LOCATION_STOP_WORDS.has(w) && w.length >= 3);\n  if (tokens.length === 0) return [];\n\n  return crmOutlets.filter(o => {\n    const c = String(o.city || '').toLowerCase();\n    const s = String(o.state || '').toLowerCase();\n    const n = String(o.outlet_name || '').toLowerCase();\n    const a = String(o.address || '').toLowerCase();\n\n    return tokens.some(t => {\n      if (c && (c.includes(t) || t.includes(c))) return true;\n      if (s && (s.includes(t) || t.includes(s))) return true;\n      if (n && (n.includes(t) || t.includes(n))) return true;\n      const addrWords = a.replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').split(/\\s+/);\n      if (addrWords.some(aw => aw === t && !LOCATION_STOP_WORDS.has(aw))) return true;\n      return false;\n    });\n  });\n};\n\n\n// ============================================================================\n// DYNAMIC REGISTRATION SCHEMA ENGINE (UNIVERSAL PLUG-AND-PLAY)\n// ============================================================================\n\nconst DEFAULT_REG_FIELDS = [\n  { field_key: 'fullname', field_name: 'Full Name', type: 'text', is_required: true },\n  { field_key: 'contact', field_name: 'Phone Number', type: 'text', is_required: true },\n  { field_key: 'gender', field_name: 'Gender', type: 'select', is_required: true },\n  { field_key: 'birthday', field_name: 'Birthday', type: 'date', is_required: true },\n  { field_key: 'state_code', field_name: 'State', type: 'select', is_required: true },\n  { field_key: 'referral_by', field_name: 'Referral code', type: 'text', is_required: false },\n  { field_key: 'password', field_name: 'Password', type: 'password', is_required: true },\n  { field_key: 'password_confirm', field_name: 'Confirm Password', type: 'password', is_required: true }\n];\n\nconst activeRegSchema = (Array.isArray(checkCRM.registration_fields) && checkCRM.registration_fields.length > 0)\n  ? checkCRM.registration_fields\n  : DEFAULT_REG_FIELDS;\n\nfunction getFieldPrompt(field, currentPhone, currentReg) {\n  const name = field.field_name || field.field_key;\n  const key = field.field_key;\n  const isReq = field.is_required !== false;\n  const reqSuffix = isReq ? '' : ' (Reply with code, or reply *No* to skip)';\n\n  if (key === 'fullname' || key === 'name') {\n    return `What's your full name? (letters only)${reqSuffix}`;\n  }\n  if (key === 'contact' || key === 'phone' || key === 'mobile') {\n    const greetingName = currentReg?.fullname ? `Thanks, ${currentReg.fullname}! \ud83d\ude0a\\n\\n` : '';\n    return `${greetingName}We detected your phone as \\`${currentPhone}\\`. Is this the number you want to use? (Reply *YES* to confirm, or enter your preferred number)`;\n  }\n  if (key === 'gender') {\n    return `What is your gender? (Please reply *Male* or *Female*)${reqSuffix}`;\n  }\n  if (key === 'birthday' || field.type === 'date') {\n    return `When is your birthday? (Please reply in *DD/MM/YYYY* format, e.g. 20/02/2000)${reqSuffix}`;\n  }\n  if (key === 'state' || key === 'state_code') {\n    return `Which Malaysian state do you reside in? (e.g. Selangor, KL, Johor, Penang)${reqSuffix}`;\n  }\n  if (key === 'referral_by' || key === 'referral_code') {\n    return `Do you have a referral code or invite code? (Reply with code, or reply *No* to skip)`;\n  }\n  if (key === 'password' || key === 'pin') {\n    return `Please enter a password for your account (minimum 6 characters). \ud83d\udd12`;\n  }\n  if (key === 'password_confirm' || key === 'confirm_password') {\n    return `Please re-enter your password to confirm. \ud83d\udd12`;\n  }\n  if (key === 'email' || field.type === 'email') {\n    return `What is your email address?${reqSuffix}`;\n  }\n  return `Please provide your *${name}*${reqSuffix}:`;\n}\n\nfunction validateAndFormatInput(field, input, regData, currentPhone) {\n  const key = field.field_key;\n  const trimmed = input.trim();\n  const isReq = field.is_required !== false;\n\n  if (!isReq && (trimmed.toLowerCase() === 'no' || trimmed.toLowerCase() === 'none' || trimmed.toLowerCase() === 'skip' || trimmed.toLowerCase() === 'tiada' || CANCEL.test(trimmed))) {\n    return { ok: true, val: '' };\n  }\n\n  if (key === 'fullname' || key === 'name') {\n    if (trimmed.length < 2 || /^\\d+$/.test(trimmed)) {\n      return { ok: false, err: `Please provide a valid full name (letters only). \ud83d\ude0a\\n\\nWhat's your full name?` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'contact' || key === 'phone' || key === 'mobile') {\n    if (CONFIRM.test(trimmed)) {\n      return { ok: true, val: currentPhone };\n    }\n    const cleanPhone = trimmed.replace(/\\D/g, '');\n    if (cleanPhone.length >= 8 && cleanPhone.length <= 15) {\n      return { ok: true, val: cleanPhone };\n    }\n    return { ok: false, err: `Please enter a valid mobile number (e.g. 0123456789) or reply *YES* to use \\`${currentPhone}\\`.` };\n  }\n\n  if (key === 'gender') {\n    const g = trimmed.toLowerCase();\n    if (['female', 'f', 'perempuan', 'wanita', '\u5973'].includes(g)) return { ok: true, val: 'Female' };\n    if (['male', 'm', 'lelaki', '\u7537'].includes(g)) return { ok: true, val: 'Male' };\n    return { ok: false, err: `Please reply with *Male* or *Female* for gender. \ud83d\ude0a` };\n  }\n\n  if (key === 'birthday' || field.type === 'date') {\n    const validDob = parseAndValidateBirthday(trimmed);\n    if (validDob) return { ok: true, val: validDob };\n    return { ok: false, err: `Please provide a valid calendar birthday in *DD/MM/YYYY* format (e.g. 20/02/2000). \ud83c\udf82` };\n  }\n\n  if (key === 'state' || key === 'state_code') {\n    const resolved = resolveState(trimmed);\n    if (resolved) return { ok: true, val: resolved };\n    return { ok: false, err: `Please enter a valid Malaysian state (e.g. Selangor, KL, Johor, Penang, Perak, Sabah, Sarawak). \ud83d\ude0a` };\n  }\n\n  if (key === 'referral_by' || key === 'referral_code') {\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'password' || key === 'pin') {\n    if (trimmed.length < 6) {\n      return { ok: false, err: `Password must be at least 6 characters. Please enter a password: \ud83d\udd12` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'password_confirm' || key === 'confirm_password') {\n    if (trimmed !== regData.password) {\n      return { ok: false, err: `Passwords do not match! \u26a0\ufe0f\\n\\nPlease re-enter your password:` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (key === 'email' || field.type === 'email') {\n    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(trimmed)) {\n      return { ok: false, err: `Please enter a valid email address (e.g. name@example.com).` };\n    }\n    return { ok: true, val: trimmed };\n  }\n\n  if (isReq && trimmed.length === 0) {\n    return { ok: false, err: `This field is required. Please provide your ${field.field_name || key}:` };\n  }\n\n  return { ok: true, val: trimmed };\n}\n\n// 100% DETERMINISTIC DYNAMIC SCHEMA REGISTRATION STATE MACHINE (GUEST ONLY)\nif (isGuest && (session.reg_field_idx !== undefined || session.reg_step)) {\n  if (CANCEL.test(userText.trim())) {\n    delete sd.sessions[phone];\n    fastOutput = `Registration cancelled. Let me know whenever you'd like to sign up! \ud83d\ude0a`;\n    isFastPath = true;\n  } else {\n    session.ts = NOW;\n    const reg = session.reg_data ??= {};\n    \n    // Support legacy reg_step fallback or dynamic index\n    let currIdx = (session.reg_field_idx !== undefined) \n      ? Number(session.reg_field_idx) \n      : activeRegSchema.findIndex(f => f.field_key === session.reg_step || f.field_key === 'fullname');\n    if (currIdx < 0) currIdx = 0;\n\n    const currField = activeRegSchema[currIdx];\n\n    if (currField) {\n      const valRes = validateAndFormatInput(currField, userText, reg, phone);\n      if (!valRes.ok) {\n        fastOutput = valRes.err;\n        isFastPath = true;\n      } else {\n        reg[currField.field_key] = valRes.val;\n        const nextIdx = currIdx + 1;\n\n        if (nextIdx < activeRegSchema.length) {\n          session.reg_field_idx = nextIdx;\n          session.reg_step = activeRegSchema[nextIdx].field_key;\n          const nextField = activeRegSchema[nextIdx];\n          fastOutput = getFieldPrompt(nextField, phone, reg);\n          isFastPath = true;\n        } else {\n          // All schema fields completed! Submit to CRM\n          isRegistrationSubmission = true;\n          const STATE_TO_CODE = {\n            'Johor': 'JHR', 'Kedah': 'KDH', 'Kelantan': 'KTN', 'Melaka': 'MLK',\n            'Negeri Sembilan': 'NSN', 'Pahang': 'PHG', 'Pulau Pinang': 'PNG', 'Perak': 'PRK',\n            'Perlis': 'PLS', 'Selangor': 'SGR', 'Terengganu': 'TRG', 'Sabah': 'SBH',\n            'Sarawak': 'SWK', 'Kuala Lumpur': 'KL', 'Labuan': 'LBN', 'Putrajaya': 'PJY'\n          };\n          \n          const rawState = reg.state_code || reg.state || '';\n          const stateCode = STATE_TO_CODE[rawState] || rawState || 'KL';\n\n          registrationData = {\n            action: 'register',\n            ...reg,\n            contact: reg.contact || phone,\n            state: rawState,\n            state_code: stateCode\n          };\n          delete sd.sessions[phone];\n          fastOutput = `Submitting your registration... \u23f3`;\n          isFastPath = true;\n        }\n      }\n    }\n  }\n\n  if (!isRegistrationSubmission && sd.sessions[phone]) {\n    sd.sessions[phone] = session;\n  }\n}\n\n// ============================================================================\n// CONVERSATION BRANCHING (NORMAL CHAT & TRIGGERING SIGNUP)\n// ============================================================================\n\nelse if ((session.pending_outlet_query || isAllListRequest) && (isAllListRequest || hasWord('whole', 'all', 'full', 'list', 'yes'))) {\n  delete sd.sessions[phone];\n  fastOutput = formatGroupedFullOutletList();\n  isFastPath = true;\n} else if (session.pending_outlet_query && words <= 5 && !anyIntent && !CANCEL.test(rawNorm)) {\n  delete sd.sessions[phone];\n  const matches = findMatchingOutlets(userText);\n  if (matches.length > 0) {\n    const list = matches.map(o => `\ud83d\udccd *${o.outlet_name}* (${o.city || o.state || 'Malaysia'})\\n\ud83c\udfe0 ${o.address || ''}`).join('\\n\\n');\n    fastOutput = `Here are the matching branches near *${userText.trim()}*! \ud83d\udccd\\n\\n${list}`;\n  } else {\n    const states = [...new Set(crmOutlets.map(o => o.state).filter(Boolean))];\n    fastOutput = `We don't have a branch in *${userText.trim()}* right now! \ud83d\ude0a\\n\\nOur branches are in: *${states.join(', ')}*.\\nReply with a city/state, or reply *full list* to see all.`;\n    sd.sessions[phone] = { pending_outlet_query: true, ts: NOW };\n  }\n  isFastPath = true;\n} else {\n  if (session.pending_outlet_query && anyIntent) delete sd.sessions[phone];\n\n  // GREETINGS\n  if (isGreeting) {\n    const g = timeOfDay === 'morning' ? 'Good morning' : timeOfDay === 'afternoon' ? 'Good afternoon' : 'Good evening';\n    fastOutput = isMember\n      ? `${g}, ${memberName}! \u2728 How can I help you today?`\n      : `${g}! \u2728 Welcome to ${brandName}. How can I help you today?`;\n    isFastPath = true;\n  }\n\n  // SIGNUP INTENT (Start deterministic 8-step engine)\n  else if (isSignup && isGuest) {\n    const firstField = activeRegSchema[0] || { field_key: 'fullname', field_name: 'Full Name' };\n    session = { reg_field_idx: 0, reg_step: firstField.field_key, reg_data: {}, ts: NOW };\n    sd.sessions[phone] = session;\n    fastOutput = `Great, let's get you signed up! \ud83c\udf89\\n\\nWhat's your full name? (Reply *cancel* anytime to abort)`;\n    isFastPath = true;\n  }\n\n  // OUTLETS\n  else if (isOutlet) {\n    if (isAllListRequest) {\n      fastOutput = formatGroupedFullOutletList();\n      isFastPath = true;\n    } else {\n      const directMatches = findMatchingOutlets(userText);\n      if (directMatches.length > 0) {\n        const list = directMatches.map(o => `\ud83d\udccd *${o.outlet_name}* (${o.city || o.state || 'Malaysia'})\\n\ud83c\udfe0 ${o.address || ''}`).join('\\n\\n');\n        fastOutput = `Here are the matching branches! \ud83d\udccd\\n\\n${list}`;\n        isFastPath = true;\n      } else {\n        sd.sessions[phone] = { pending_outlet_query: true, ts: NOW };\n        fastOutput = `Which *State* or *City* are you looking for? (e.g. Selangor, Puchong) \u2014 or reply *full list* to see all branches! \ud83d\udccd`;\n        isFastPath = true;\n      }\n    }\n  }\n\n  // PROMOTIONS\n  else if (isPromo) {\n    const promos = crmPromos;\n    if (promos.length > 0) {\n      const list = promos.map(p => `\ud83c\udf81 *${p.title}*${p.description && p.description !== '-' ? '\\n' + p.description : ''}`).join('\\n\\n');\n      const firstImg = promos.find(p => p.image_url)?.image_url;\n      if (firstImg) {\n        mediaUrl = firstImg;\n        hasMedia = true;\n      }\n      const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\\n` : '';\n      fastOutput = `${imgTag}Here are our latest promotions! \ud83c\udf81\\n\\n${list}`;\n      isFastPath = true;\n    } else {\n      fastOutput = `There are no new promotions listed at the moment. Stay tuned! \ud83d\ude0a`;\n      isFastPath = true;\n    }\n  }\n\n  // CAMPAIGNS\n  else if (isCampaign) {\n    const camps = crmCampaigns;\n    if (camps.length > 0) {\n      const list = camps.map(c => `\ud83c\udfaf *${c.title}*${c.trigger_value ? ' \u2014 Trigger: RM ' + c.trigger_value : ''}`).join('\\n');\n      const firstImg = camps.find(c => c.image_url)?.image_url;\n      if (firstImg) {\n        mediaUrl = firstImg;\n        hasMedia = true;\n      }\n      const imgTag = firstImg ? `[MEDIA_IMAGE: ${firstImg}]\\n` : '';\n      fastOutput = `${imgTag}Here are our ongoing campaigns! \ud83c\udf1f\\n\\n${list}`;\n      isFastPath = true;\n    } else {\n      fastOutput = `There are no active campaigns running at the moment. Check back soon! \u2728`;\n      isFastPath = true;\n    }\n  }\n\n  // POINTS & BALANCE\n  else if (isBalance) {\n    if (isMember) {\n      fastOutput = `Here is your reward balance, ${memberName}! \ud83c\udf1f\\n\\n\ud83e\ude99 *Points:* ${points} pts\\n\ud83d\udcb5 *Cash Rebate:* ${cashRebate}\\n\ud83c\udf9f\ufe0f *Active Vouchers:* ${vouchersCount}`;\n    } else {\n      fastOutput = `You're currently browsing as a guest! Reply *Sign up* anytime to earn points and vouchers on every visit. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // VOUCHERS\n  else if (isVoucher) {\n    if (isMember) {\n      const activeVouchers = Array.isArray(checkCRM.active_vouchers) ? checkCRM.active_vouchers : [];\n      if (activeVouchers.length > 0) {\n        const list = activeVouchers.map(v => `\ud83c\udf81 *${v.title}* \u2014 Code: \\`${v.code || v.voucher_code}\\`\\nValid till: ${v.expiry_date || 'N/A'}`).join('\\n\\n');\n        fastOutput = `Here are your active vouchers! \ud83c\udf9f\ufe0f\\n\\n${list}`;\n      } else {\n        fastOutput = `You don't have any active vouchers right now. Check our promotions for latest offers! \ud83c\udf81`;\n      }\n    } else {\n      fastOutput = `Member vouchers are exclusive to registered members! Reply *Sign up* to unlock welcome rewards. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // MEMBER QR CARD (Secure authenticated QR endpoint)\n  else if (isQR) {\n    if (isMember) {\n      const qrUrl = checkCRM.qr_code_url || `${gatewayBaseUrl}/api/v2/member_qr/${phone}.png`;\n      mediaUrl = qrUrl;\n      hasMedia = true;\n      fastOutput = `[MEDIA_IMAGE: ${qrUrl}]\\nHere is your official Member Card, ${memberName}! \ud83e\udeaa\\n\\n\u2022 Member ID: \\`${memberId}\\`\\n\u2022 Tier: ${checkCRM.tier_name || 'Member'}\\n\\nScan at counter to earn points! \u2728`;\n    } else {\n      fastOutput = `Reply *Sign up* to get your official Member Card and start earning points! Takes under a minute. \u2728`;\n    }\n    isFastPath = true;\n  }\n\n  // STAMPS\n  else if (isStamp) {\n    if (isMember) {\n      const currentStamps = checkCRM.stamps ?? 0;\n      const targetStamps = checkCRM.stamps_target ?? 10;\n      fastOutput = `You currently have *${currentStamps} / ${targetStamps}* stamps! \ud83c\udfaf`;\n    } else {\n      fastOutput = `Digital stamps are exclusive to members! Reply *Sign up* to start collecting stamps. \ud83c\udfaf`;\n    }\n    isFastPath = true;\n  }\n\n  // VIEW PROFILE\n  else if (isProfileView && isMember) {\n    const stateDisp = checkCRM.state || 'None';\n    const bdayDisp = checkCRM.birthday || 'None';\n    fastOutput = `\ud83d\udc64 *${memberName}*\\n\u2022 Mobile: ${phone}\\n\u2022 Birthday: ${bdayDisp}\\n\u2022 State: ${stateDisp}`;\n    isFastPath = true;\n  }\n}\n\nreturn {\n  json: {\n    is_fast_path: isFastPath,\n    isFastPath: isFastPath,\n    fastOutput: fastOutput,\n    output: fastOutput,\n    text: fastOutput,\n    has_media: hasMedia,\n    hasMedia: hasMedia,\n    media_url: mediaUrl,\n    mediaUrl: mediaUrl,\n    isRegistrationSubmission,\n    registrationData,\n    phone,\n    memberName,\n    isMember,\n    isGuest\n  }\n};\n"
+        },
+        "id": "f07559fd-9727-4383-9006-2792f34b80af",
+        "name": "Unified Intent & Registration Classifier",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          76608,
+          21216
+        ]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "check-fast-path-true",
+                "leftValue": "={{ $json.is_fast_path }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "id": "9741de8b-5006-4761-87c6-88e4e8ef3579",
+        "name": "Is Fast-Path?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          76944,
+          21216
+        ]
+      },
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "minutes",
+                "minutesInterval": 10
+              }
+            ]
+          }
+        },
+        "id": "50ab0569-1b91-425c-a635-be9d012cf91e",
+        "name": "Keep-Alive Schedule (Every 10m)",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          75008,
+          22048
+        ]
+      },
+      {
+        "parameters": {
+          "url": "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "id": "c0da2b72-ee62-4130-bbfe-32dfda54f07e",
+        "name": "Keep Render Awake (Ping)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          75232,
+          22048
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $('Extract Dynamic User').item.json.gatewayUrl }}",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"tool\": \"manage_member_account\",\n  \"nodeSource\": \"direct_registration\",\n  \"args\": {{ JSON.stringify($json.registrationData) }},\n  \"user_id\": \"{{ $('Extract Dynamic User').item.json.senderPhone }}\"\n}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            },
+            "timeout": 15000
+          }
+        },
+        "id": "direct-register-crm-node",
+        "name": "Direct Register CRM Member",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          77120,
+          21904
+        ],
+        "retryOnFail": false,
+        "maxTries": 2,
+        "waitBetweenTries": 1000,
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "check-reg-submit",
+                "leftValue": "={{ $json.isRegistrationSubmission }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "id": "is-reg-submit-node",
+        "name": "Is Registration Submit?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          76624,
+          21504
+        ]
+      },
+      {
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "reset-reply-output",
+                "name": "output",
+                "value": "={{ $json.message || '\u2705 Session cleared! Send me a message anytime I can help. \ud83d\ude0a' }}",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          77568,
+          22112
+        ],
+        "id": "format-reset-reply-node",
+        "name": "Format Reset Reply"
+      }
+    ],
+    "connections": {
+      "WhatsApp Trigger": {
+        "main": [
+          [
+            {
+              "node": "Filter Status Receipts",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Filter Status Receipts": {
+        "main": [
+          [
+            {
+              "node": "Extract Dynamic User",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Extract Dynamic User": {
+        "main": [
+          [
+            {
+              "node": "Check Reset Command",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark as Read & Show Typing Indicator",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Check Member In CRM": {
+        "main": [
+          [
+            {
+              "node": "Route: Member or Guest?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route: Member or Guest?": {
+        "main": [
+          [
+            {
+              "node": "Unified Intent & Registration Classifier",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Unified Intent & Registration Classifier",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Format System Error",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Loyalty Concierge Agent": {
+        "main": [
+          [
+            {
+              "node": "Parse Media & Message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Loyalty Window Memory": {
+        "ai_memory": [
+          [
+            {
+              "node": "Loyalty Concierge Agent",
+              "type": "ai_memory",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Loyalty MCP Tool": {
+        "ai_tool": [
+          [
+            {
+              "node": "Loyalty Concierge Agent",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Loyalty Ollama Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Loyalty Concierge Agent",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format System Error": {
+        "main": [
+          [
+            {
+              "node": "Send WhatsApp Reply",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Check Reset Command": {
+        "main": [
+          [
+            {
+              "node": "Reset Session Handler",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Check Member In CRM",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Reset Session Handler": {
+        "main": [
+          [
+            {
+              "node": "Format Reset Reply",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse Media & Message": {
+        "main": [
+          [
+            {
+              "node": "Has QR Media?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has QR Media?": {
+        "main": [
+          [
+            {
+              "node": "Send WhatsApp QR Image",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send WhatsApp Reply",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Fast-Path?": {
+        "main": [
+          [
+            {
+              "node": "Parse Media & Message",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Loyalty Concierge Agent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Keep-Alive Schedule (Every 10m)": {
+        "main": [
+          [
+            {
+              "node": "Keep Render Awake (Ping)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Registration Submit?": {
+        "main": [
+          [
+            {
+              "node": "Direct Register CRM Member",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Is Fast-Path?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Direct Register CRM Member": {
+        "main": [
+          [
+            {
+              "node": "Parse Media & Message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unified Intent & Registration Classifier": {
+        "main": [
+          [
+            {
+              "node": "Is Registration Submit?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format Reset Reply": {
+        "main": [
+          [
+            {
+              "node": "Send WhatsApp Reply",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "AppPay Dev",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-11-12T03:53:50.239Z",
+        "id": 3439,
+        "workflowId": "qbs6EG2nSNfcB4w2",
+        "versionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+        "event": "activated",
+        "userId": "53021c0f-08d6-4fe2-a475-2cf162a026b6"
+      },
+      {
+        "createdAt": "2026-11-12T03:53:55.055Z",
+        "id": 3441,
+        "workflowId": "qbs6EG2nSNfcB4w2",
+        "versionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+        "event": "activated",
+        "userId": "53021c0f-08d6-4fe2-a475-2cf162a026b6"
+      },
+      {
+        "createdAt": "2026-11-12T03:53:53.284Z",
+        "id": 3440,
+        "workflowId": "qbs6EG2nSNfcB4w2",
+        "versionId": "49c13a13-114c-4867-8475-296b02c40ff8",
+        "event": "deactivated",
+        "userId": "53021c0f-08d6-4fe2-a475-2cf162a026b6"
+      }
+    ]
+  }
+}
