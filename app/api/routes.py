@@ -754,9 +754,11 @@ async def get_dynamic_voucher_photo(
             member_id=str(actual_uid),
             reward_id=reward_id_val,
             voucher_title=voucher_title,
+            voucher_value=voucher_val,
             voucher_code=voucher_code,
             expires_at=expires_at,
             qr_data=target_voucher_qr,
+            voucher_img_data=voucher_img_data,
         )
     else:
         output = await asyncio.to_thread(
