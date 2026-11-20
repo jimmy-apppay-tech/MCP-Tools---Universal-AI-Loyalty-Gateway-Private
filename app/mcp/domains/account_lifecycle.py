@@ -690,14 +690,26 @@ async def execute(
                     if isinstance(raw_s, list) and raw_s:
                         first_st = raw_s[0]
                         if isinstance(first_st, dict):
-                            fn = first_st.get("filename")
-                            img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
+                            c_name = first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign"
+                            # Resolve the real campaign image from CRM campaign search
+                            camp_img_url = None
+                            try:
+                                if c_name:
+                                    camp_lookup = await driver.call_and_map("campaign_search", query_params={"name": c_name})
+                                    c_list = camp_lookup.get("campaigns", []) if isinstance(camp_lookup, dict) else []
+                                    if isinstance(c_list, list) and c_list:
+                                        first_match = c_list[0]
+                                        if isinstance(first_match, dict) and first_match.get("image"):
+                                            camp_img_url = first_match.get("image")
+                            except Exception as ex:
+                                logger.debug(f"Could not resolve campaign image for '{c_name}': {ex}")
+
                             stamp_campaign_data = {
-                                "campaign_name": first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign",
+                                "campaign_name": c_name,
                                 "title": first_st.get("title") or "Collect Stamps",
                                 "subtitle": first_st.get("subtitle") or "",
                                 "description": first_st.get("description") or "",
-                                "image_url": img_src,
+                                "image_url": camp_img_url,
                                 "reward_id": first_st.get("reward_id"),
                                 "post_id": first_st.get("post_id"),
                                 "expires_at": first_st.get("expires_at")
