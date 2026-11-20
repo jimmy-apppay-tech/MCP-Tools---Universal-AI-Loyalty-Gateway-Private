@@ -759,10 +759,13 @@ async def get_dynamic_voucher_photo(
     if is_pass:
         ref_code = profile_data.get("referral_code") or "MEMBER"
         target_voucher_qr = ""
-        if ref_code and reward_id_val and str(actual_uid).isdigit():
-            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/{_generate_oasis_qr_token()}"
-        elif voucher_code and voucher_code.upper() not in ["NONE", "NULL", "VOUCHER"]:
+        # Swagger POST /member/voucher/redeem explicitly states:
+        # 'voucher_code: If voucher is inserted, the rest of the column does not required.'
+        # Prioritize raw voucher_code to avoid ephemeral QR token expiration errors on counter scanners.
+        if voucher_code and voucher_code.upper() not in ["NONE", "NULL", "VOUCHER"]:
             target_voucher_qr = voucher_code
+        elif ref_code and reward_id_val and str(actual_uid).isdigit():
+            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/{_generate_oasis_qr_token()}"
         else:
             target_voucher_qr = f"REWARD:{reward_id_val or actual_uid}"
 
