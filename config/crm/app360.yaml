@@ -34,6 +34,13 @@ settings:
   campaigns_page_url: https://oasis.member.app360.my/tabs/campaign?label=Campaigns
   promotions_page_url: https://oasis.member.app360.my/tabs/promotion?label=Monthly%20Promotion&categoryId=12
 endpoints:
+  user_login:
+    method: POST
+    path: /user/login
+    response_mapping:
+      user_id: user_id
+      message: message
+      code: code
   search_user:
     method: GET
     path: /search/user

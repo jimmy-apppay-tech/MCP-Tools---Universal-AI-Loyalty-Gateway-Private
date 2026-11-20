@@ -49,6 +49,9 @@ async def resolve_user_id(identifier: Optional[str], force_fresh: bool = False) 
             uid = str(u.get("id") or u.get("user_id") or "").strip()
             if not uid:
                 continue
+            if uid == cleaned:
+                cache_manager.set(f"uid_map:{cleaned}", uid, ttl_seconds=300)
+                return uid
             contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
             if contact and (contact.endswith(cleaned) or cleaned.endswith(contact)):
                 cache_manager.set(f"uid_map:{cleaned}", uid, ttl_seconds=300)
