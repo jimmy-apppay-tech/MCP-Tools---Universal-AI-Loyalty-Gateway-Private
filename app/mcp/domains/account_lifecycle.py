@@ -596,6 +596,7 @@ async def execute(
             vouchers_count = 0
             stamps_count = 0
             stamps_target = int(driver.get_setting("stamp_target_count", 10))
+            stamp_campaign_data = {}
             member_tier_name = ""
             recent_transactions = []
             membership_cards = []
@@ -685,6 +686,22 @@ async def execute(
                         stamps_count = total_st
                     elif isinstance(raw_s, list):
                         stamps_count = len(raw_s)
+
+                    if isinstance(raw_s, list) and raw_s:
+                        first_st = raw_s[0]
+                        if isinstance(first_st, dict):
+                            fn = first_st.get("filename")
+                            img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
+                            stamp_campaign_data = {
+                                "campaign_name": first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign",
+                                "title": first_st.get("title") or "Collect Stamps",
+                                "subtitle": first_st.get("subtitle") or "",
+                                "description": first_st.get("description") or "",
+                                "image_url": img_src,
+                                "reward_id": first_st.get("reward_id"),
+                                "post_id": first_st.get("post_id"),
+                                "expires_at": first_st.get("expires_at")
+                            }
                 else:
                     stamps_count = None
                     is_degraded = True
@@ -776,6 +793,7 @@ async def execute(
                 "expired_vouchers": expired_vouchers_list,
                 "stamps": stamps_count,
                 "stamps_target": stamps_target,
+                "stamp_campaign": stamp_campaign_data,
                 "tier_name": member_tier_name,
                 "recent_transactions": recent_transactions,
                 "membership_cards": membership_cards,
