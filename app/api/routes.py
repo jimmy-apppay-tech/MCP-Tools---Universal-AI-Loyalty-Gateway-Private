@@ -12,6 +12,7 @@ FastAPI Routes for:
 
 
 
+import os
 import asyncio
 
 import hashlib
@@ -2247,3 +2248,98 @@ async def get_default_outlet_asset():
     # Fallback to 1x1 transparent if missing
     return Response(content=b"", media_type="image/png")
 
+
+
+# -----------------------------------------------------------------------------
+# 1-Click Minimalist CRM Setup & Auto-Discovery Console (/setup)
+# -----------------------------------------------------------------------------
+@router.get("/setup", response_class=HTMLResponse)
+async def get_crm_setup_page():
+    """Serves the 1-Click Minimalist CRM Auto Setup page."""
+    template_path = os.path.join(os.path.dirname(__file__), "..", "templates", "setup.html")
+    if os.path.exists(template_path):
+        with open(template_path, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse("<h2>Setup template not found</h2>", status_code=404)
+
+
+@router.post("/api/v2/setup/probe")
+async def probe_crm_setup(request: Request):
+    """Probes CRM connectivity and auto-discovers forms."""
+    from app.services.crm_setup_service import probe_crm_connection
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    base_url = str(body.get("base_url") or "").strip()
+    api_key = str(body.get("api_key") or "").strip()
+    auth_type = str(body.get("auth_type") or "header").strip().lower()
+    header_name = str(body.get("header_name") or "apikey").strip()
+
+    if not base_url or not api_key:
+        return {"connected": False, "error": "Missing base_url or api_key"}
+
+    results = await probe_crm_connection(
+        base_url=base_url,
+        api_key=api_key,
+        auth_type=auth_type,
+        header_name=header_name
+    )
+    return results
+
+
+@router.post("/api/v2/setup/generate_yaml")
+async def generate_crm_yaml_endpoint(request: Request):
+    """Generates the CRM YAML configuration."""
+    from app.services.crm_setup_service import generate_crm_yaml_content
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    tenant_id = str(body.get("tenant_id") or "custom_crm").strip()
+    brand_name = str(body.get("brand_name") or tenant_id).strip()
+    base_url = str(body.get("base_url") or "").strip()
+    api_key = str(body.get("api_key") or "").strip()
+    header_name = str(body.get("header_name") or "apikey").strip()
+    currency = str(body.get("currency") or "RM").strip()
+    calling_code = str(body.get("calling_code") or "60").strip()
+
+    reg_id = body.get("registration_form_id")
+    prof_id = body.get("profile_form_id")
+    fb_id = body.get("feedback_form_id")
+
+    yaml_str = generate_crm_yaml_content(
+        tenant_id=tenant_id,
+        brand_name=brand_name,
+        base_url=base_url,
+        api_key=api_key,
+        header_name=header_name,
+        currency=currency,
+        calling_code=calling_code,
+        registration_form_id=int(reg_id) if reg_id else 1,
+        profile_form_id=int(prof_id) if prof_id else 2,
+        feedback_form_id=int(fb_id) if fb_id else None
+    )
+
+    return {"success": True, "yaml": yaml_str}
+
+
+@router.post("/api/v2/setup/activate")
+async def activate_crm_endpoint(request: Request):
+    """Saves and activates the CRM YAML adapter without server restart."""
+    from app.services.crm_setup_service import save_and_activate_crm
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    tenant_id = str(body.get("tenant_id") or "").strip()
+    yaml_content = str(body.get("yaml_content") or "").strip()
+
+    if not tenant_id or not yaml_content:
+        return {"success": False, "error": "Missing tenant_id or yaml_content"}
+
+    res = save_and_activate_crm(tenant_id=tenant_id, yaml_text=yaml_content)
+    return res
