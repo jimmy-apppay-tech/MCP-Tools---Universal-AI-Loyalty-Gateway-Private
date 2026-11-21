@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CRM 1-Click Auto Setup | Universal AI Loyalty Gateway</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <title>Connect CRM</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0f19;
-      --card-bg: rgba(22, 30, 49, 0.75);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
-      --accent: #10b981;
-      --text: #f3f4f6;
-      --text-muted: #9ca3af;
-      --error: #ef4444;
-      --warning: #f59e0b;
+      --bg: #f2f5f1;
+      --card-bg: #ffffff;
+      --border: #e2e8f0;
+      --text: #1a202c;
+      --text-muted: #718096;
+      --primary: #96f551;
+      --primary-hover: #86e443;
+      --primary-text: #111827;
+      --danger: #ef4444;
+      --success: #10b981;
     }
 
     * {
@@ -26,401 +26,385 @@
     }
 
     body {
-      background: radial-gradient(circle at 50% 0%, #1e293b 0%, var(--bg) 75%);
+      background-color: var(--bg);
       color: var(--text);
-      font-family: 'Inter', -apple-system, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
-      padding: 40px 20px;
       display: flex;
       flex-direction: column;
-      align-items: center;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 900px;
-    }
-
-    .header {
-      text-align: center;
-      margin-bottom: 36px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-      padding: 6px 14px;
-      border-radius: 9999px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      border: 1px solid rgba(59, 130, 246, 0.3);
-      margin-bottom: 14px;
-    }
-
-    h1 {
-      font-size: 2.2rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 10px;
-      background: linear-gradient(to right, #ffffff, #94a3b8);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    p.subtitle {
-      color: var(--text-muted);
-      font-size: 1.05rem;
-      max-width: 600px;
-      margin: 0 auto;
-      line-height: 1.5;
-    }
-
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 28px;
-      backdrop-filter: blur(16px);
-      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
-      margin-bottom: 24px;
-    }
-
-    .step-title {
-      font-size: 1.15rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 20px;
-      color: #e2e8f0;
-    }
-
-    .step-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: rgba(59, 130, 246, 0.2);
-      color: #60a5fa;
-      display: flex;
-      align-items: center;
       justify-content: center;
-      font-size: 0.85rem;
-      font-weight: 700;
-      border: 1px solid rgba(59, 130, 246, 0.4);
+      align-items: center;
+      padding: 40px 20px;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
+    .setup-card {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 480px;
+      border-radius: 24px;
+      padding: 36px 32px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
     }
 
-    .form-grid.full {
-      grid-template-columns: 1fr;
+    .card-header {
+      margin-bottom: 28px;
+    }
+
+    .card-header h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .card-header p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      line-height: 1.4;
     }
 
     .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      margin-bottom: 20px;
     }
 
     label {
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: #cbd5e1;
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .input-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
     }
 
     input, select {
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 8px;
-      padding: 11px 14px;
-      color: #fff;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 16px;
       font-size: 0.95rem;
+      color: var(--text);
       outline: none;
-      transition: all 0.2s ease;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
       font-family: inherit;
     }
 
+    input::placeholder {
+      color: #a0aec0;
+    }
+
     input:focus, select:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+      border-color: #cbd5e1;
+      box-shadow: 0 0 0 3px rgba(150, 245, 81, 0.25);
     }
 
     .btn {
+      width: 100%;
       background: var(--primary);
-      color: white;
+      color: var(--primary-text);
       border: none;
-      border-radius: 8px;
-      padding: 12px 20px;
+      border-radius: 12px;
+      padding: 14px 20px;
       font-size: 0.95rem;
       font-weight: 600;
       cursor: pointer;
-      display: inline-flex;
+      display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: all 0.2s;
+      transition: background 0.15s ease, transform 0.05s ease;
+      margin-top: 10px;
     }
 
     .btn:hover {
       background: var(--primary-hover);
-      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: scale(0.99);
     }
 
     .btn:disabled {
-      opacity: 0.5;
+      opacity: 0.6;
       cursor: not-allowed;
-      transform: none;
     }
 
-    .btn.success {
-      background: #059669;
+    .btn-outline {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #1a202c;
+      margin-top: 12px;
     }
 
-    .btn.success:hover {
-      background: #047857;
+    .btn-outline:hover {
+      background: #f8fafc;
     }
 
-    .status-box {
-      margin-top: 18px;
-      padding: 14px 18px;
-      border-radius: 8px;
-      font-size: 0.9rem;
+    .status-msg {
       display: none;
+      margin-top: 16px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.88rem;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
-    .status-box.show {
+    .status-msg.show {
       display: flex;
     }
 
-    .status-box.success {
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      color: #34d399;
+    .status-msg.success {
+      background: #f0fdf4;
+      color: #166534;
+      border: 1px solid #bbf7d0;
     }
 
-    .status-box.error {
-      background: rgba(239, 68, 68, 0.1);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #f87171;
+    .status-msg.error {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
     }
 
-    .status-box.loading {
-      background: rgba(59, 130, 246, 0.1);
-      border: 1px solid rgba(59, 130, 246, 0.3);
-      color: #93c5fd;
+    .status-msg.loading {
+      background: #f8fafc;
+      color: #475569;
+      border: 1px solid #e2e8f0;
+    }
+
+    .section-divider {
+      display: flex;
+      align-items: center;
+      text-align: center;
+      margin: 24px 0 20px 0;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    .section-divider::before,
+    .section-divider::after {
+      content: '';
+      flex: 1;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-divider span {
+      padding: 0 12px;
+    }
+
+    .hidden-step {
+      display: none;
+    }
+
+    .hidden-step.show {
+      display: block;
+      animation: fadeIn 0.2s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    pre.yaml-preview {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #334155;
+      max-height: 220px;
+      overflow-y: auto;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      margin-bottom: 16px;
     }
 
     .spinner {
-      width: 18px;
-      height: 18px;
-      border: 2px solid rgba(255, 255, 255, 0.2);
-      border-top-color: currentColor;
+      width: 16px;
+      height: 16px;
+      border: 2px solid #cbd5e1;
+      border-top-color: #1a202c;
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
+      animation: spin 0.7s linear infinite;
     }
 
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
 
-    .forms-card {
-      display: none;
-    }
-
-    .forms-card.show {
-      display: block;
-      animation: fadeIn 0.3s ease;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .preview-card {
-      display: none;
-    }
-
-    .preview-card.show {
-      display: block;
-    }
-
-    pre.yaml-view {
-      background: #070a12;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
-      padding: 16px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.82rem;
-      color: #e2e8f0;
-      max-height: 340px;
-      overflow-y: auto;
-      line-height: 1.45;
-      white-space: pre-wrap;
-    }
-
-    .actions {
+    .toggle-password {
+      position: absolute;
+      right: 14px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #a0aec0;
       display: flex;
-      gap: 12px;
-      justify-content: flex-end;
-      margin-top: 20px;
+      align-items: center;
+      padding: 4px;
     }
 
-    .footer {
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      margin-top: 30px;
+    .toggle-password:hover {
+      color: var(--text);
     }
   </style>
 </head>
 <body>
 
-  <div class="container">
-    <div class="header">
-      <div class="badge">⚡ Zero-Code Integration</div>
-      <h1>Universal CRM Auto Setup</h1>
-      <p class="subtitle">Connect any Loyalty / Member CRM to your Universal AI Gateway in 1-Click. Auto-discovers endpoints, forms, and generates the active YAML adapter.</p>
+  <div class="setup-card">
+    <div class="card-header">
+      <h1>Connect CRM</h1>
+      <p>Enter your CRM endpoint and API key to connect your system.</p>
     </div>
 
-    <!-- Step 1: CRM API Credentials -->
-    <div class="card">
-      <div class="step-title">
-        <div class="step-num">1</div>
-        <span>CRM API Connection</span>
+    <!-- Step 1: Credentials -->
+    <div id="stepCredentials">
+      <div class="form-group">
+        <label for="brandName">Brand name</label>
+        <input type="text" id="brandName" placeholder="e.g. Oasis, Starbucks">
       </div>
 
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Brand / Tenant Identifier</label>
-          <input type="text" id="tenantId" placeholder="e.g. oasis, starbucks, my_brand" >
-        </div>
-        <div class="form-group">
-          <label>Brand Display Name</label>
-          <input type="text" id="brandName" placeholder="e.g. Oasis Loyalty" >
-        </div>
-        <div class="form-group" style="grid-column: span 2;">
-          <label>CRM API Base URL</label>
-          <input type="url" id="baseUrl" placeholder="https://api.crm.com/client" >
-        </div>
-        <div class="form-group">
-          <label>Auth Header Name</label>
-          <input type="text" id="headerName" placeholder="apikey or Authorization" value="apikey">
-        </div>
-        <div class="form-group">
-          <label>API Key / Token</label>
-          <input type="password" id="apiKey" placeholder="Enter CRM API key" >
+      <div class="form-group">
+        <label for="tenantId">Identifier</label>
+        <input type="text" id="tenantId" placeholder="e.g. oasis, starbucks">
+      </div>
+
+      <div class="form-group">
+        <label for="baseUrl">CRM API URL</label>
+        <input type="url" id="baseUrl" placeholder="https://api.crm.com/client">
+      </div>
+
+      <div class="form-group">
+        <label for="apiKey">API Key</label>
+        <div class="input-wrapper">
+          <input type="password" id="apiKey" placeholder="Enter API key">
+          <button type="button" class="toggle-password" onclick="toggleApiKeyVisibility()" aria-label="Toggle password visibility">
+            <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
         </div>
       </div>
 
-      <div class="actions">
-        <button class="btn" id="btnTest" onclick="handleProbeConnection()">
-          <span>🔍 Test & Auto-Discover CRM</span>
-        </button>
+      <div class="form-group">
+        <label for="headerName">Auth header</label>
+        <input type="text" id="headerName" placeholder="apikey" value="apikey">
       </div>
 
-      <div id="probeStatus" class="status-box"></div>
+      <button type="button" class="btn" id="btnTest" onclick="handleProbeConnection()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <span>Discover & verify</span>
+      </button>
+
+      <div id="probeStatus" class="status-msg"></div>
     </div>
 
-    <!-- Step 2: Auto-Discovered Forms Selection -->
-    <div class="card forms-card" id="formsSection">
-      <div class="step-title">
-        <div class="step-num">2</div>
-        <span>Select CRM Forms (Auto-Discovered)</span>
-      </div>
-      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 18px;">
-        The system detected the following forms on your CRM. Assign which form handles Registration, Profile Updates, and Feedback.
-      </p>
-
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Member Registration Form</label>
-          <select id="selRegForm"></select>
-        </div>
-        <div class="form-group">
-          <label>Profile Update Form</label>
-          <select id="selProfileForm"></select>
-        </div>
-        <div class="form-group" style="grid-column: span 2;">
-          <label>Customer Feedback & Support Form (Optional)</label>
-          <select id="selFeedbackForm"></select>
-        </div>
+    <!-- Step 2: Auto-Discovered Forms Picker -->
+    <div id="stepForms" class="hidden-step">
+      <div class="section-divider">
+        <span>Select forms</span>
       </div>
 
-      <div class="actions">
-        <button class="btn" onclick="handleGenerateYaml()">
-          <span>⚡ Auto-Generate YAML Config</span>
-        </button>
+      <div class="form-group">
+        <label for="selRegForm">Registration form</label>
+        <select id="selRegForm"></select>
       </div>
+
+      <div class="form-group">
+        <label for="selProfileForm">Profile edit form</label>
+        <select id="selProfileForm"></select>
+      </div>
+
+      <div class="form-group">
+        <label for="selFeedbackForm">Feedback form</label>
+        <select id="selFeedbackForm"></select>
+      </div>
+
+      <button type="button" class="btn" onclick="handleGenerateYaml()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 18 22 12 16 6"></polyline>
+          <polyline points="8 6 2 12 8 18"></polyline>
+        </svg>
+        <span>Generate configuration</span>
+      </button>
     </div>
 
-    <!-- Step 3: YAML Preview & 1-Click Activation -->
-    <div class="card preview-card" id="previewSection">
-      <div class="step-title">
-        <div class="step-num">3</div>
-        <span>Preview & Instant 1-Click Activation</span>
-      </div>
-      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 14px;">
-        Review your generated adapter configuration. Clicking activate will deploy it immediately without restarting the server.
-      </p>
-
-      <pre class="yaml-view" id="yamlPreview"></pre>
-
-      <div class="actions">
-        <button class="btn success" id="btnActivate" onclick="handleActivateTenant()">
-          <span>🚀 Deploy & Activate Tenant Now</span>
-        </button>
+    <!-- Step 3: Preview & Save -->
+    <div id="stepActivate" class="hidden-step">
+      <div class="section-divider">
+        <span>Configuration</span>
       </div>
 
-      <div id="activateStatus" class="status-box"></div>
+      <pre class="yaml-preview" id="yamlPreview"></pre>
+
+      <button type="button" class="btn" id="btnActivate" onclick="handleActivateTenant()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span>Activate CRM</span>
+      </button>
+
+      <div id="activateStatus" class="status-msg"></div>
     </div>
 
-    <div class="footer">
-      Universal AI Loyalty Gateway • Multi-Tenant CRM Engine v2.0
-    </div>
   </div>
 
   <script>
-    let _discoveredForms = [];
     let _generatedYaml = '';
+
+    function toggleApiKeyVisibility() {
+      const input = document.getElementById('apiKey');
+      const eyeIcon = document.getElementById('eyeIcon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        eyeIcon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>';
+      } else {
+        input.type = 'password';
+        eyeIcon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
+      }
+    }
 
     async function handleProbeConnection() {
       const btn = document.getElementById('btnTest');
       const status = document.getElementById('probeStatus');
-      const formsSection = document.getElementById('formsSection');
-      const previewSection = document.getElementById('previewSection');
+      const formsSection = document.getElementById('stepForms');
+      const activateSection = document.getElementById('stepActivate');
 
-      const tenantId = document.getElementById('tenantId').value.trim();
       const baseUrl = document.getElementById('baseUrl').value.trim();
       const apiKey = document.getElementById('apiKey').value.trim();
       const headerName = document.getElementById('headerName').value.trim();
+      let tenantId = document.getElementById('tenantId').value.trim();
+      let brandName = document.getElementById('brandName').value.trim();
 
       if (!baseUrl || !apiKey) {
-        showStatus(status, 'error', 'Please provide both Base URL and API Key.');
+        showStatus(status, 'error', svgError() + 'Please provide CRM API URL and API key.');
         return;
       }
 
       btn.disabled = true;
       formsSection.classList.remove('show');
-      previewSection.classList.remove('show');
-      showStatus(status, 'loading', '<div class="spinner"></div> Probing CRM API and discovering forms...');
+      activateSection.classList.remove('show');
+      showStatus(status, 'loading', '<div class="spinner"></div> Connecting and discovering forms...');
 
       try {
         const res = await fetch('/api/v2/setup/probe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            tenant_id: tenantId,
+            tenant_id: tenantId || 'crm',
             base_url: baseUrl,
             api_key: apiKey,
             header_name: headerName
@@ -429,17 +413,22 @@
 
         const data = await res.json();
         if (data.connected) {
-          _discoveredForms = data.forms || [];
-          let msg = `✅ Connected successfully! (HTTP ${data.status_code || 200}). Found ${_discoveredForms.length} CRM forms.`;
-          showStatus(status, 'success', msg);
+          if (data.brand_name && !brandName) {
+            document.getElementById('brandName').value = data.brand_name;
+            if (!tenantId) {
+              document.getElementById('tenantId').value = data.brand_name.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            }
+          }
 
-          populateFormDropdowns(_discoveredForms);
+          const forms = data.forms || [];
+          showStatus(status, 'success', svgSuccess() + `Connected. Found ${forms.length} forms.`);
+          populateFormDropdowns(forms);
           formsSection.classList.add('show');
         } else {
-          showStatus(status, 'error', `❌ Connection failed: ${data.error || 'Server returned unreachable status'}`);
+          showStatus(status, 'error', svgError() + (data.error || 'Connection failed. Please check your URL and key.'));
         }
       } catch (err) {
-        showStatus(status, 'error', `❌ Request failed: ${err.message}`);
+        showStatus(status, 'error', svgError() + err.message);
       } finally {
         btn.disabled = false;
       }
@@ -452,7 +441,7 @@
 
       regSelect.innerHTML = '';
       profSelect.innerHTML = '';
-      fbSelect.innerHTML = '<option value="">-- None / Use Webview --</option>';
+      fbSelect.innerHTML = '<option value="">None</option>';
 
       if (forms.length === 0) {
         regSelect.innerHTML = '<option value="1">Form 1 (Default Registration)</option>';
@@ -461,8 +450,8 @@
       }
 
       forms.forEach(f => {
-        const optText = `[ID: ${f.id}] ${f.name}`;
-        
+        const optText = `${f.name} (ID: ${f.id})`;
+
         const opt1 = document.createElement('option');
         opt1.value = f.id;
         opt1.textContent = optText;
@@ -484,11 +473,20 @@
     }
 
     async function handleGenerateYaml() {
-      const tenantId = document.getElementById('tenantId').value.trim();
-      const brandName = document.getElementById('brandName').value.trim();
+      let tenantId = document.getElementById('tenantId').value.trim();
+      let brandName = document.getElementById('brandName').value.trim();
       const baseUrl = document.getElementById('baseUrl').value.trim();
       const apiKey = document.getElementById('apiKey').value.trim();
       const headerName = document.getElementById('headerName').value.trim();
+
+      if (!tenantId) {
+        tenantId = (brandName || 'crm').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        document.getElementById('tenantId').value = tenantId;
+      }
+      if (!brandName) {
+        brandName = tenantId.toUpperCase();
+        document.getElementById('brandName').value = brandName;
+      }
 
       const regFormId = parseInt(document.getElementById('selRegForm').value) || 1;
       const profileFormId = parseInt(document.getElementById('selProfileForm').value) || 2;
@@ -514,11 +512,12 @@
         if (data.success) {
           _generatedYaml = data.yaml;
           document.getElementById('yamlPreview').textContent = _generatedYaml;
-          document.getElementById('previewSection').classList.add('show');
-          document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+          const actSection = document.getElementById('stepActivate');
+          actSection.classList.add('show');
+          actSection.scrollIntoView({ behavior: 'smooth' });
         }
       } catch (err) {
-        alert('Failed to generate YAML: ' + err.message);
+        alert('Failed to generate configuration: ' + err.message);
       }
     }
 
@@ -530,7 +529,7 @@
       if (!_generatedYaml) return;
 
       btn.disabled = true;
-      showStatus(status, 'loading', '<div class="spinner"></div> Saving and deploying tenant adapter...');
+      showStatus(status, 'loading', '<div class="spinner"></div> Activating tenant...');
 
       try {
         const res = await fetch('/api/v2/setup/activate', {
@@ -544,20 +543,28 @@
 
         const data = await res.json();
         if (data.success) {
-          showStatus(status, 'success', `🎉 Tenant <b>${data.tenant_id}</b> successfully deployed and active! Config saved to <code>${data.config_path}</code>. Ready for AI Concierge & WhatsApp!`);
+          showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is ready.`);
         } else {
-          showStatus(status, 'error', `Deployment failed: ${data.error}`);
+          showStatus(status, 'error', svgError() + `Failed: ${data.error}`);
         }
       } catch (err) {
-        showStatus(status, 'error', `Activation error: ${err.message}`);
+        showStatus(status, 'error', svgError() + `Error: ${err.message}`);
       } finally {
         btn.disabled = false;
       }
     }
 
     function showStatus(el, type, html) {
-      el.className = `status-box show ${type}`;
+      el.className = `status-msg show ${type}`;
       el.innerHTML = html;
+    }
+
+    function svgSuccess() {
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
+    }
+
+    function svgError() {
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
     }
   </script>
 </body>
