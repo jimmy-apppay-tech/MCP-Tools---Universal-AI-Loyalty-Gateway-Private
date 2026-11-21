@@ -10,13 +10,15 @@
       --bg: #f2f5f1;
       --card-bg: #ffffff;
       --border: #e2e8f0;
+      --border-focus: #cbd5e1;
       --text: #1a202c;
       --text-muted: #718096;
+      --text-subtle: #a0aec0;
       --primary: #96f551;
       --primary-hover: #86e443;
       --primary-text: #111827;
-      --danger: #ef4444;
       --success: #10b981;
+      --danger: #ef4444;
     }
 
     * {
@@ -31,50 +33,182 @@
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
       display: flex;
-      flex-direction: column;
-      justify-content: center;
       align-items: center;
-      padding: 40px 20px;
+      justify-content: center;
+      padding: 40px 24px;
       -webkit-font-smoothing: antialiased;
     }
 
-    .setup-card {
-      background: var(--card-bg);
+    /* 2-Column Split Dashboard Container */
+    .app-layout {
       width: 100%;
-      max-width: 480px;
-      border-radius: 24px;
-      padding: 36px 32px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+      max-width: 960px;
+      background: var(--card-bg);
+      border-radius: 28px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.04);
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      overflow: hidden;
+      min-height: 560px;
     }
 
-    .card-header {
+    /* Left Sidebar: Progress Steps & Help Guide */
+    .sidebar {
+      background: #fafcf9;
+      border-right: 1px solid var(--border);
+      padding: 40px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
       margin-bottom: 28px;
     }
 
-    .card-header h1 {
-      font-size: 1.4rem;
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #111827;
+    }
+
+    /* Stepper / Progress Timeline */
+    .stepper {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      position: relative;
+    }
+
+    .step-item {
+      display: flex;
+      gap: 14px;
+      position: relative;
+    }
+
+    .step-item:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      left: 13px;
+      top: 30px;
+      bottom: -20px;
+      width: 2px;
+      background: #e2e8f0;
+      transition: background 0.3s;
+    }
+
+    .step-item.completed:not(:last-child)::after {
+      background: #111827;
+    }
+
+    .step-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      z-index: 2;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .step-item.active .step-circle {
+      border-color: #111827;
+      background: #111827;
+      color: #ffffff;
+    }
+
+    .step-item.completed .step-circle {
+      border-color: #111827;
+      background: var(--primary);
+      color: #111827;
+    }
+
+    .step-content {
+      padding-top: 3px;
+    }
+
+    .step-label {
+      font-size: 0.88rem;
       font-weight: 600;
       color: var(--text);
+      line-height: 1.2;
+    }
+
+    .step-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+
+    .sidebar-footer {
+      margin-top: 32px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Right Main Panel */
+    .main-panel {
+      padding: 44px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .panel-header {
+      margin-bottom: 24px;
+    }
+
+    .panel-header h1 {
+      font-size: 1.45rem;
+      font-weight: 600;
       letter-spacing: -0.02em;
+      color: var(--text);
       margin-bottom: 6px;
     }
 
-    .card-header p {
-      color: var(--text-muted);
+    .panel-header p {
       font-size: 0.9rem;
+      color: var(--text-muted);
       line-height: 1.4;
     }
 
     .form-group {
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     label {
       display: block;
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       font-weight: 600;
       color: var(--text);
-      margin-bottom: 8px;
+      margin-bottom: 6px;
+    }
+
+    .input-hint {
+      font-size: 0.76rem;
+      color: var(--text-subtle);
+      margin-top: 5px;
+      line-height: 1.3;
     }
 
     .input-wrapper {
@@ -88,8 +222,8 @@
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 13px 16px;
-      font-size: 0.95rem;
+      padding: 12px 14px;
+      font-size: 0.92rem;
       color: var(--text);
       outline: none;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -97,12 +231,12 @@
     }
 
     input::placeholder {
-      color: #a0aec0;
+      color: var(--text-subtle);
     }
 
     input:focus, select:focus {
-      border-color: #cbd5e1;
-      box-shadow: 0 0 0 3px rgba(150, 245, 81, 0.25);
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(150, 245, 81, 0.28);
     }
 
     .btn {
@@ -111,8 +245,8 @@
       color: var(--primary-text);
       border: none;
       border-radius: 12px;
-      padding: 14px 20px;
-      font-size: 0.95rem;
+      padding: 13px 20px;
+      font-size: 0.92rem;
       font-weight: 600;
       cursor: pointer;
       display: flex;
@@ -136,25 +270,60 @@
       cursor: not-allowed;
     }
 
-    .btn-outline {
-      background: #ffffff;
-      color: var(--text);
-      border: 1px solid #1a202c;
-      margin-top: 12px;
+    .toggle-password {
+      position: absolute;
+      right: 12px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-subtle);
+      display: flex;
+      align-items: center;
+      padding: 4px;
     }
 
-    .btn-outline:hover {
-      background: #f8fafc;
+    .toggle-password:hover {
+      color: var(--text);
+    }
+
+    /* Live Progress Bar Container */
+    .progress-bar-wrapper {
+      display: none;
+      margin-top: 16px;
+      background: #f1f5f9;
+      border-radius: 9999px;
+      height: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-bar-wrapper.show {
+      display: block;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 30%;
+      background: #111827;
+      border-radius: 9999px;
+      animation: progressPulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes progressPulse {
+      0% { transform: translateX(-100%); width: 40%; }
+      50% { width: 60%; }
+      100% { transform: translateX(250%); width: 40%; }
     }
 
     .status-msg {
       display: none;
-      margin-top: 16px;
+      margin-top: 14px;
       padding: 12px 16px;
       border-radius: 12px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       align-items: center;
       gap: 10px;
+      line-height: 1.35;
     }
 
     .status-msg.show {
@@ -179,13 +348,27 @@
       border: 1px solid #e2e8f0;
     }
 
+    .hidden-step {
+      display: none;
+    }
+
+    .hidden-step.show {
+      display: block;
+      animation: fadeIn 0.25s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     .section-divider {
       display: flex;
       align-items: center;
       text-align: center;
-      margin: 24px 0 20px 0;
+      margin: 24px 0 18px 0;
       color: var(--text-muted);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
 
     .section-divider::before,
@@ -199,171 +382,224 @@
       padding: 0 12px;
     }
 
-    .hidden-step {
-      display: none;
-    }
-
-    .hidden-step.show {
-      display: block;
-      animation: fadeIn 0.2s ease-in-out;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
     pre.yaml-preview {
       background: #f8fafc;
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: #334155;
-      max-height: 220px;
+      max-height: 200px;
       overflow-y: auto;
       line-height: 1.45;
       white-space: pre-wrap;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
-    .spinner {
-      width: 16px;
-      height: 16px;
-      border: 2px solid #cbd5e1;
-      border-top-color: #1a202c;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-    }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .toggle-password {
-      position: absolute;
-      right: 14px;
-      background: none;
-      border: none;
-      cursor: pointer;
-      color: #a0aec0;
-      display: flex;
-      align-items: center;
-      padding: 4px;
-    }
-
-    .toggle-password:hover {
-      color: var(--text);
+    @media (max-width: 768px) {
+      .app-layout {
+        grid-template-columns: 1fr;
+        border-radius: 20px;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 28px 24px;
+      }
+      .main-panel {
+        padding: 32px 24px;
+      }
     }
   </style>
 </head>
 <body>
 
-  <div class="setup-card">
-    <div class="card-header">
-      <h1>Connect CRM</h1>
-      <p>Enter your CRM endpoint and API key to connect your system.</p>
-    </div>
+  <div class="app-layout">
+    
+    <!-- Left Sidebar: Progress Steps & Context -->
+    <div class="sidebar">
+      <div>
+        <div class="brand-badge">
+          <div class="brand-dot"></div>
+          <span>Loyalty Gateway</span>
+        </div>
 
-    <!-- Step 1: Credentials -->
-    <div id="stepCredentials">
-      <div class="form-group">
-        <label for="brandName">Brand name</label>
-        <input type="text" id="brandName" placeholder="e.g. Oasis, Starbucks">
-      </div>
+        <div class="stepper">
+          <!-- Step 1 Indicator -->
+          <div class="step-item active" id="indicatorStep1">
+            <div class="step-circle" id="circleStep1">1</div>
+            <div class="step-content">
+              <div class="step-label">Credentials</div>
+              <div class="step-desc">Enter CRM API link & key</div>
+            </div>
+          </div>
 
-      <div class="form-group">
-        <label for="tenantId">Identifier</label>
-        <input type="text" id="tenantId" placeholder="e.g. oasis, starbucks">
-      </div>
+          <!-- Step 2 Indicator -->
+          <div class="step-item" id="indicatorStep2">
+            <div class="step-circle" id="circleStep2">2</div>
+            <div class="step-content">
+              <div class="step-label">Form Assignment</div>
+              <div class="step-desc">Pick registration & profile forms</div>
+            </div>
+          </div>
 
-      <div class="form-group">
-        <label for="baseUrl">CRM API URL</label>
-        <input type="url" id="baseUrl" placeholder="https://api.crm.com/client">
-      </div>
-
-      <div class="form-group">
-        <label for="apiKey">API Key</label>
-        <div class="input-wrapper">
-          <input type="password" id="apiKey" placeholder="Enter API key">
-          <button type="button" class="toggle-password" onclick="toggleApiKeyVisibility()" aria-label="Toggle password visibility">
-            <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </button>
+          <!-- Step 3 Indicator -->
+          <div class="step-item" id="indicatorStep3">
+            <div class="step-circle" id="circleStep3">3</div>
+            <div class="step-content">
+              <div class="step-label">Activation</div>
+              <div class="step-desc">Deploy & connect live</div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="form-group">
-        <label for="headerName">Auth header</label>
-        <input type="text" id="headerName" placeholder="apikey" value="apikey">
+      <div class="sidebar-footer">
+        Zero code changes required. The gateway auto-maps endpoints to your WhatsApp bot.
       </div>
-
-      <button type="button" class="btn" id="btnTest" onclick="handleProbeConnection()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <span>Discover & verify</span>
-      </button>
-
-      <div id="probeStatus" class="status-msg"></div>
     </div>
 
-    <!-- Step 2: Auto-Discovered Forms Picker -->
-    <div id="stepForms" class="hidden-step">
-      <div class="section-divider">
-        <span>Select forms</span>
+    <!-- Right Main Panel -->
+    <div class="main-panel">
+
+      <!-- Step 1 Form: Credentials -->
+      <div id="stepCredentials">
+        <div class="panel-header">
+          <h1>Connect CRM</h1>
+          <p>Enter your CRM endpoint and key to connect your loyalty program.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="brandName">Brand name</label>
+          <input type="text" id="brandName" placeholder="e.g. Oasis, My Brand" oninput="autoFillIdentifier()">
+          <div class="input-hint">Used in WhatsApp messages sent to your members.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="tenantId">Identifier</label>
+          <input type="text" id="tenantId" placeholder="e.g. oasis, my_brand">
+          <div class="input-hint">Internal system ID (lowercase letters and underscores only).</div>
+        </div>
+
+        <div class="form-group">
+          <label for="baseUrl">CRM API URL</label>
+          <input type="url" id="baseUrl" placeholder="https://api.crm.com/client">
+          <div class="input-hint">The base web address of your CRM API endpoint.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="apiKey">API Key</label>
+          <div class="input-wrapper">
+            <input type="password" id="apiKey" placeholder="Enter API key or token">
+            <button type="button" class="toggle-password" onclick="toggleApiKeyVisibility()" aria-label="Toggle password visibility">
+              <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+          <div class="input-hint">Provided by your CRM developer or admin portal.</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label for="headerName">Auth header</label>
+          <input type="text" id="headerName" placeholder="apikey" value="apikey">
+          <div class="input-hint">Usually <code>apikey</code>, <code>Authorization</code>, or <code>X-API-KEY</code>.</div>
+        </div>
+
+        <button type="button" class="btn" id="btnTest" onclick="handleProbeConnection()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Discover & verify</span>
+        </button>
+
+        <!-- Progress bar -->
+        <div class="progress-bar-wrapper" id="progressBar">
+          <div class="progress-bar-fill"></div>
+        </div>
+
+        <div id="probeStatus" class="status-msg"></div>
       </div>
 
-      <div class="form-group">
-        <label for="selRegForm">Registration form</label>
-        <select id="selRegForm"></select>
+      <!-- Step 2 Form: Auto-Discovered Forms Picker -->
+      <div id="stepForms" class="hidden-step">
+        <div class="panel-header">
+          <h1>Select forms</h1>
+          <p>We discovered your CRM forms. Select which form to use for each action.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="selRegForm">Registration form</label>
+          <select id="selRegForm"></select>
+          <div class="input-hint">Form sent to new guests when they tap 'Sign up' on WhatsApp.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="selProfileForm">Profile edit form</label>
+          <select id="selProfileForm"></select>
+          <div class="input-hint">Form used when members update their name, birthday or details.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="selFeedbackForm">Feedback form</label>
+          <select id="selFeedbackForm"></select>
+          <div class="input-hint">Form used when members submit customer support or store feedback.</div>
+        </div>
+
+        <button type="button" class="btn" onclick="handleGenerateYaml()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <span>Generate configuration</span>
+        </button>
       </div>
 
-      <div class="form-group">
-        <label for="selProfileForm">Profile edit form</label>
-        <select id="selProfileForm"></select>
+      <!-- Step 3: Preview & Save -->
+      <div id="stepActivate" class="hidden-step">
+        <div class="panel-header">
+          <h1>Activate CRM</h1>
+          <p>Review the generated adapter and deploy live to your WhatsApp agent.</p>
+        </div>
+
+        <pre class="yaml-preview" id="yamlPreview"></pre>
+
+        <button type="button" class="btn" id="btnActivate" onclick="handleActivateTenant()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span>Deploy & connect now</span>
+        </button>
+
+        <div class="progress-bar-wrapper" id="activateProgressBar">
+          <div class="progress-bar-fill"></div>
+        </div>
+
+        <div id="activateStatus" class="status-msg"></div>
       </div>
 
-      <div class="form-group">
-        <label for="selFeedbackForm">Feedback form</label>
-        <select id="selFeedbackForm"></select>
-      </div>
-
-      <button type="button" class="btn" onclick="handleGenerateYaml()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="16 18 22 12 16 6"></polyline>
-          <polyline points="8 6 2 12 8 18"></polyline>
-        </svg>
-        <span>Generate configuration</span>
-      </button>
-    </div>
-
-    <!-- Step 3: Preview & Save -->
-    <div id="stepActivate" class="hidden-step">
-      <div class="section-divider">
-        <span>Configuration</span>
-      </div>
-
-      <pre class="yaml-preview" id="yamlPreview"></pre>
-
-      <button type="button" class="btn" id="btnActivate" onclick="handleActivateTenant()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        <span>Activate CRM</span>
-      </button>
-
-      <div id="activateStatus" class="status-msg"></div>
     </div>
 
   </div>
 
   <script>
     let _generatedYaml = '';
+
+    function autoFillIdentifier() {
+      const brand = document.getElementById('brandName').value.trim();
+      const tenantInput = document.getElementById('tenantId');
+      if (brand && (!tenantInput.value || tenantInput.dataset.auto === 'true')) {
+        tenantInput.value = brand.toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/_+/g, '_');
+        tenantInput.dataset.auto = 'true';
+      }
+    }
+
+    document.getElementById('tenantId').addEventListener('input', function() {
+      this.dataset.auto = 'false';
+    });
 
     function toggleApiKeyVisibility() {
       const input = document.getElementById('apiKey');
@@ -380,6 +616,7 @@
     async function handleProbeConnection() {
       const btn = document.getElementById('btnTest');
       const status = document.getElementById('probeStatus');
+      const pBar = document.getElementById('progressBar');
       const formsSection = document.getElementById('stepForms');
       const activateSection = document.getElementById('stepActivate');
 
@@ -390,14 +627,15 @@
       let brandName = document.getElementById('brandName').value.trim();
 
       if (!baseUrl || !apiKey) {
-        showStatus(status, 'error', svgError() + 'Please provide CRM API URL and API key.');
+        showStatus(status, 'error', svgError() + 'Please provide both CRM API URL and API key.');
         return;
       }
 
       btn.disabled = true;
+      pBar.classList.add('show');
       formsSection.classList.remove('show');
       activateSection.classList.remove('show');
-      showStatus(status, 'loading', '<div class="spinner"></div> Connecting and discovering forms...');
+      showStatus(status, 'loading', 'Testing connection and discovering forms...');
 
       try {
         const res = await fetch('/api/v2/setup/probe', {
@@ -416,21 +654,30 @@
           if (data.brand_name && !brandName) {
             document.getElementById('brandName').value = data.brand_name;
             if (!tenantId) {
-              document.getElementById('tenantId').value = data.brand_name.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+              document.getElementById('tenantId').value = data.brand_name.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
             }
           }
 
           const forms = data.forms || [];
-          showStatus(status, 'success', svgSuccess() + `Connected. Found ${forms.length} forms.`);
+          showStatus(status, 'success', svgSuccess() + `Connected successfully. Discovered ${forms.length} CRM forms.`);
           populateFormDropdowns(forms);
+
+          // Update Stepper
+          document.getElementById('indicatorStep1').className = 'step-item completed';
+          document.getElementById('circleStep1').innerHTML = svgMiniCheck();
+          document.getElementById('indicatorStep2').className = 'step-item active';
+
+          // Transition to Step 2
+          document.getElementById('stepCredentials').style.display = 'none';
           formsSection.classList.add('show');
         } else {
-          showStatus(status, 'error', svgError() + (data.error || 'Connection failed. Please check your URL and key.'));
+          showStatus(status, 'error', svgError() + (data.error || 'Connection failed. Please verify your CRM API URL and key.'));
         }
       } catch (err) {
         showStatus(status, 'error', svgError() + err.message);
       } finally {
         btn.disabled = false;
+        pBar.classList.remove('show');
       }
     }
 
@@ -441,7 +688,7 @@
 
       regSelect.innerHTML = '';
       profSelect.innerHTML = '';
-      fbSelect.innerHTML = '<option value="">None</option>';
+      fbSelect.innerHTML = '<option value="">None (Use default)</option>';
 
       if (forms.length === 0) {
         regSelect.innerHTML = '<option value="1">Form 1 (Default Registration)</option>';
@@ -480,7 +727,7 @@
       const headerName = document.getElementById('headerName').value.trim();
 
       if (!tenantId) {
-        tenantId = (brandName || 'crm').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        tenantId = (brandName || 'crm').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
         document.getElementById('tenantId').value = tenantId;
       }
       if (!brandName) {
@@ -512,9 +759,16 @@
         if (data.success) {
           _generatedYaml = data.yaml;
           document.getElementById('yamlPreview').textContent = _generatedYaml;
+
+          // Update Stepper
+          document.getElementById('indicatorStep2').className = 'step-item completed';
+          document.getElementById('circleStep2').innerHTML = svgMiniCheck();
+          document.getElementById('indicatorStep3').className = 'step-item active';
+
+          // Transition to Step 3
+          document.getElementById('stepForms').style.display = 'none';
           const actSection = document.getElementById('stepActivate');
           actSection.classList.add('show');
-          actSection.scrollIntoView({ behavior: 'smooth' });
         }
       } catch (err) {
         alert('Failed to generate configuration: ' + err.message);
@@ -524,12 +778,14 @@
     async function handleActivateTenant() {
       const btn = document.getElementById('btnActivate');
       const status = document.getElementById('activateStatus');
+      const pBar = document.getElementById('activateProgressBar');
       const tenantId = document.getElementById('tenantId').value.trim();
 
       if (!_generatedYaml) return;
 
       btn.disabled = true;
-      showStatus(status, 'loading', '<div class="spinner"></div> Activating tenant...');
+      pBar.classList.add('show');
+      showStatus(status, 'loading', 'Deploying configuration to gateway...');
 
       try {
         const res = await fetch('/api/v2/setup/activate', {
@@ -543,14 +799,18 @@
 
         const data = await res.json();
         if (data.success) {
-          showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is ready.`);
+          document.getElementById('indicatorStep3').className = 'step-item completed';
+          document.getElementById('circleStep3').innerHTML = svgMiniCheck();
+          showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is live and connected.`);
+          btn.style.display = 'none';
         } else {
-          showStatus(status, 'error', svgError() + `Failed: ${data.error}`);
+          showStatus(status, 'error', svgError() + `Deployment error: ${data.error}`);
         }
       } catch (err) {
         showStatus(status, 'error', svgError() + `Error: ${err.message}`);
       } finally {
         btn.disabled = false;
+        pBar.classList.remove('show');
       }
     }
 
@@ -560,11 +820,15 @@
     }
 
     function svgSuccess() {
-      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
     }
 
     function svgError() {
-      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+    }
+
+    function svgMiniCheck() {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
     }
   </script>
 </body>
