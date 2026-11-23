@@ -85,46 +85,103 @@ async def probe_crm_connection(
 
         results["connected"] = connected
 
-        # 2. Probe for CRM Forms (e.g. /form/details/1..10, /forms, /form/list)
+        # 2. Comprehensive CRM Form Discovery Engine
+        # We probe multiple discovery vectors:
+        # A. Direct form list endpoints
+        # B. Content / Post pages that link forms (e.g. /post/info, /post/list, /posts)
+        # C. Parallel probing across likely form ID spaces (1..35, 80..130, 200..220)
         discovered_forms = []
-        
-        # Check explicit form list endpoints if any
-        for list_path in ["/forms", "/form/list", "/post/form"]:
+        seen_form_ids = set()
+
+        def add_form_if_new(fid, name=None, desc=""):
             try:
-                rf = await client.get(f"{clean_url}{list_path}", headers=headers)
+                fid_int = int(fid)
+            except Exception:
+                return
+            if fid_int in seen_form_ids:
+                return
+            seen_form_ids.add(fid_int)
+            clean_name = str(name).strip() if name else f"Form {fid_int}"
+            discovered_forms.append({
+                "id": fid_int,
+                "name": clean_name,
+                "description": desc or ""
+            })
+
+        # A. Check explicit form listing endpoints
+        list_endpoints = [
+            "/forms",
+            "/form/list",
+            "/forms/list",
+            "/post/form",
+            "/form/all",
+            "/custom_forms",
+            "/v1/forms"
+        ]
+        for list_path in list_endpoints:
+            try:
+                rf = await client.get(f"{clean_url}{list_path}", headers=headers, timeout=2.5)
                 if rf.status_code == 200:
                     data = rf.json()
-                    raw_list = data.get("forms") or data.get("data") or data.get("posts", {}).get("data") or []
+                    raw_list = (
+                        data.get("forms") 
+                        or data.get("data") 
+                        or data.get("items")
+                        or data.get("posts", {}).get("data") 
+                        or []
+                    )
                     if isinstance(raw_list, list) and len(raw_list) > 0:
                         for item in raw_list:
                             if isinstance(item, dict) and "id" in item:
-                                discovered_forms.append({
-                                    "id": item["id"],
-                                    "name": item.get("name") or item.get("title") or f"Form {item['id']}",
-                                    "description": item.get("description") or ""
-                                })
-                        break
+                                add_form_if_new(
+                                    item["id"],
+                                    item.get("name") or item.get("title") or item.get("form_name"),
+                                    item.get("description") or ""
+                                )
             except Exception:
                 pass
 
-        # If list endpoint not found, probe common IDs /form/details/1..10
-        if not discovered_forms:
-            probe_ids = [1, 2, 3, 4, 5, 110, 111, 112, 113, 114]
-            for fid in probe_ids:
-                try:
-                    rf = await client.get(f"{clean_url}/form/details/{fid}", headers=headers)
-                    if rf.status_code == 200:
-                        data = rf.json()
-                        form_obj = data.get("form") or (data.get("data") if isinstance(data.get("data"), dict) and "id" in data.get("data") else None)
-                        if form_obj and isinstance(form_obj, dict):
-                            discovered_forms.append({
-                                "id": form_obj.get("id", fid),
-                                "name": form_obj.get("name") or form_obj.get("title") or f"Form {fid}",
-                                "description": form_obj.get("description") or ""
-                            })
-                except Exception:
-                    continue
+        # B. Scrape /post/info and /posts for tabs/form links or dynamic forms
+        for post_path in ["/post/info", "/posts", "/post/list"]:
+            try:
+                rp = await client.get(f"{clean_url}{post_path}", headers=headers, timeout=3.0)
+                if rp.status_code == 200:
+                    text_content = rp.text
+                    # Extract any pattern like tabs/form/88, form/details/88, form_id: 88, "form_id": 88
+                    found_ids = set(re.findall(r"(?:tabs/form/|form/details/|/form/|[\"']form_id[\"']\s*:\s*)(\d+)", text_content))
+                    for fid_str in found_ids:
+                        add_form_if_new(fid_str)
+            except Exception:
+                pass
 
+        # C. Fast parallel probing for individual form details
+        # Check standard IDs and any scraped IDs that need names
+        candidate_ids = set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 25, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 108, 110, 111, 112, 113, 114, 115, 120, 201])
+        candidate_ids.update(seen_form_ids)
+
+        async def probe_single_form(fid: int):
+            try:
+                rf = await client.get(f"{clean_url}/form/details/{fid}", headers=headers, timeout=2.0)
+                if rf.status_code == 200:
+                    data = rf.json()
+                    form_obj = data.get("form") or (data.get("data") if isinstance(data.get("data"), dict) and "id" in data.get("data") else None)
+                    if form_obj and isinstance(form_obj, dict):
+                        fname = form_obj.get("name") or form_obj.get("title") or f"Form {fid}"
+                        return {"id": int(form_obj.get("id", fid)), "name": fname, "description": form_obj.get("description") or ""}
+                    elif "custom_field" in data or "fields" in data:
+                        return {"id": fid, "name": data.get("name") or data.get("title") or f"Form {fid}", "description": ""}
+            except Exception:
+                return None
+            return None
+
+        tasks = [probe_single_form(fid) for fid in candidate_ids]
+        probe_results = await asyncio.gather(*tasks, return_exceptions=True)
+        for res in probe_results:
+            if res and isinstance(res, dict) and "id" in res:
+                add_form_if_new(res["id"], res.get("name"), res.get("description"))
+
+        # Sort discovered forms by ID
+        discovered_forms.sort(key=lambda x: x["id"])
         results["forms"] = discovered_forms
         return results
 

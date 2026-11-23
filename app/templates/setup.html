@@ -528,24 +528,33 @@
       <div id="stepForms" class="hidden-step">
         <div class="panel-header">
           <h1>Select forms</h1>
-          <p>We discovered your CRM forms. Select which form to use for each action.</p>
+          <p>We discovered your CRM forms. Select which form to use for each action, or enter custom form IDs.</p>
         </div>
 
         <div class="form-group">
           <label for="selRegForm">Registration form</label>
-          <select id="selRegForm"></select>
+          <select id="selRegForm" onchange="toggleCustomFormInput('Reg')"></select>
+          <div id="customRegWrap" style="display: none; margin-top: 8px;">
+            <input type="number" id="customRegId" placeholder="Enter custom Registration Form ID (e.g. 108)" style="background: #f8fafc;">
+          </div>
           <div class="input-hint">Form sent to new guests when they tap 'Sign up' on WhatsApp.</div>
         </div>
 
         <div class="form-group">
           <label for="selProfileForm">Profile edit form</label>
-          <select id="selProfileForm"></select>
+          <select id="selProfileForm" onchange="toggleCustomFormInput('Profile')"></select>
+          <div id="customProfileWrap" style="display: none; margin-top: 8px;">
+            <input type="number" id="customProfileId" placeholder="Enter custom Profile Form ID (e.g. 110)" style="background: #f8fafc;">
+          </div>
           <div class="input-hint">Form used when members update their name, birthday or details.</div>
         </div>
 
         <div class="form-group">
           <label for="selFeedbackForm">Feedback form</label>
-          <select id="selFeedbackForm"></select>
+          <select id="selFeedbackForm" onchange="toggleCustomFormInput('Feedback')"></select>
+          <div id="customFeedbackWrap" style="display: none; margin-top: 8px;">
+            <input type="number" id="customFeedbackId" placeholder="Enter custom Feedback Form ID (e.g. 113)" style="background: #f8fafc;">
+          </div>
           <div class="input-hint">Form used when members submit customer support or store feedback.</div>
         </div>
 
@@ -681,6 +690,14 @@
       }
     }
 
+    function toggleCustomFormInput(type) {
+      const sel = document.getElementById(`sel${type}Form`);
+      const wrap = document.getElementById(`custom${type}Wrap`);
+      if (sel && wrap) {
+        wrap.style.display = sel.value === 'custom' ? 'block' : 'none';
+      }
+    }
+
     function populateFormDropdowns(forms) {
       const regSelect = document.getElementById('selRegForm');
       const profSelect = document.getElementById('selProfileForm');
@@ -693,30 +710,49 @@
       if (forms.length === 0) {
         regSelect.innerHTML = '<option value="1">Form 1 (Default Registration)</option>';
         profSelect.innerHTML = '<option value="2">Form 2 (Default Profile Edit)</option>';
-        return;
+      } else {
+        forms.forEach(f => {
+          const optText = `${f.name} (ID: ${f.id})`;
+
+          const opt1 = document.createElement('option');
+          opt1.value = f.id;
+          opt1.textContent = optText;
+          if (f.id === 1 || f.name.toLowerCase().includes('regist') || f.name.toLowerCase().includes('sign')) opt1.selected = true;
+          regSelect.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = f.id;
+          opt2.textContent = optText;
+          if (f.id === 2 || f.name.toLowerCase().includes('edit') || f.name.toLowerCase().includes('profile')) opt2.selected = true;
+          profSelect.appendChild(opt2);
+
+          const opt3 = document.createElement('option');
+          opt3.value = f.id;
+          opt3.textContent = optText;
+          if (f.id === 111 || f.id === 113 || f.name.toLowerCase().includes('feedback')) opt3.selected = true;
+          fbSelect.appendChild(opt3);
+        });
       }
 
-      forms.forEach(f => {
-        const optText = `${f.name} (ID: ${f.id})`;
+      // Append custom entry option to all dropdowns
+      const customOpt1 = document.createElement('option');
+      customOpt1.value = 'custom';
+      customOpt1.textContent = '+ Enter custom form ID...';
+      regSelect.appendChild(customOpt1);
 
-        const opt1 = document.createElement('option');
-        opt1.value = f.id;
-        opt1.textContent = optText;
-        if (f.id === 1 || f.name.toLowerCase().includes('regist') || f.name.toLowerCase().includes('sign')) opt1.selected = true;
-        regSelect.appendChild(opt1);
+      const customOpt2 = document.createElement('option');
+      customOpt2.value = 'custom';
+      customOpt2.textContent = '+ Enter custom form ID...';
+      profSelect.appendChild(customOpt2);
 
-        const opt2 = document.createElement('option');
-        opt2.value = f.id;
-        opt2.textContent = optText;
-        if (f.id === 2 || f.name.toLowerCase().includes('edit') || f.name.toLowerCase().includes('profile')) opt2.selected = true;
-        profSelect.appendChild(opt2);
+      const customOpt3 = document.createElement('option');
+      customOpt3.value = 'custom';
+      customOpt3.textContent = '+ Enter custom form ID...';
+      fbSelect.appendChild(customOpt3);
 
-        const opt3 = document.createElement('option');
-        opt3.value = f.id;
-        opt3.textContent = optText;
-        if (f.id === 111 || f.id === 113 || f.name.toLowerCase().includes('feedback')) opt3.selected = true;
-        fbSelect.appendChild(opt3);
-      });
+      toggleCustomFormInput('Reg');
+      toggleCustomFormInput('Profile');
+      toggleCustomFormInput('Feedback');
     }
 
     async function handleGenerateYaml() {
@@ -735,9 +771,27 @@
         document.getElementById('brandName').value = brandName;
       }
 
-      const regFormId = parseInt(document.getElementById('selRegForm').value) || 1;
-      const profileFormId = parseInt(document.getElementById('selProfileForm').value) || 2;
-      const fbFormId = parseInt(document.getElementById('selFeedbackForm').value) || null;
+      // Determine form IDs (handling custom input if chosen)
+      let regFormId = document.getElementById('selRegForm').value;
+      if (regFormId === 'custom') {
+        regFormId = parseInt(document.getElementById('customRegId').value) || 1;
+      } else {
+        regFormId = parseInt(regFormId) || 1;
+      }
+
+      let profileFormId = document.getElementById('selProfileForm').value;
+      if (profileFormId === 'custom') {
+        profileFormId = parseInt(document.getElementById('customProfileId').value) || 2;
+      } else {
+        profileFormId = parseInt(profileFormId) || 2;
+      }
+
+      let fbFormId = document.getElementById('selFeedbackForm').value;
+      if (fbFormId === 'custom') {
+        fbFormId = parseInt(document.getElementById('customFeedbackId').value) || null;
+      } else {
+        fbFormId = parseInt(fbFormId) || null;
+      }
 
       try {
         const res = await fetch('/api/v2/setup/generate_yaml', {
