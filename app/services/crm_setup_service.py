@@ -23,9 +23,11 @@ async def probe_crm_connection(
     header_name: str = "apikey"
 ) -> Dict[str, Any]:
     """Tests connectivity to the CRM API and scans for available forms and endpoints."""
-    clean_url = base_url.rstrip("/")
-    headers = {}
+    clean_url = base_url.strip().rstrip("/")
+    if not clean_url.startswith("http://") and not clean_url.startswith("https://"):
+        clean_url = f"https://{clean_url}"
 
+    headers = {}
     if auth_type == "bearer":
         headers["Authorization"] = f"Bearer {api_key}"
     elif auth_type == "header":
@@ -39,26 +41,34 @@ async def probe_crm_connection(
         "brand_name": "",
         "forms": [],
         "detected_endpoints": [],
+        "effective_url": clean_url,
         "error": None
     }
 
     async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-        # 1. Test basic connectivity (Try common health / info / categories / user search endpoints)
-        ping_paths = ["/post/info", "/post/category/promo", "/search/user?keyword=test", "/tiers", "/health", ""]
+        # Check if /client is needed (e.g. App360 domain https://api.app360.biz.my)
+        url_candidates = [clean_url]
+        if not clean_url.endswith("/client"):
+            url_candidates.append(f"{clean_url}/client")
+
+        working_url = clean_url
         connected = False
 
-        for path in ping_paths:
-            try:
-                r = await client.get(f"{clean_url}{path}", headers=headers)
-                if r.status_code in [200, 201, 400, 404]:
-                    results["status_code"] = r.status_code
+        # 1. Test basic connectivity (Try common health / info / categories / user search endpoints)
+        ping_paths = ["/post/info", "/form/details/1", "/tiers", "/search/user?keyword=test", "/post/category/promo", ""]
+
+        for cand_url in url_candidates:
+            for path in ping_paths:
+                try:
+                    r = await client.get(f"{cand_url}{path}", headers=headers, timeout=4.0)
                     if r.status_code in [200, 201]:
-                        connected = True
-                        results["detected_endpoints"].append(path)
                         try:
                             data = r.json()
                             if isinstance(data, dict):
-                                # Extract potential brand name
+                                connected = True
+                                working_url = cand_url
+                                results["status_code"] = r.status_code
+                                results["detected_endpoints"].append(path)
                                 b_name = (
                                     data.get("brand_name") or
                                     data.get("brand", {}).get("name") if isinstance(data.get("brand"), dict) else None or
@@ -66,24 +76,35 @@ async def probe_crm_connection(
                                 )
                                 if b_name:
                                     results["brand_name"] = str(b_name)
+                                break
                         except Exception:
-                            pass
-                        break
-            except Exception as e:
-                continue
+                            # Returned HTML or non-JSON
+                            continue
+                except Exception:
+                    continue
+            if connected:
+                break
 
         if not connected:
             # Try one fallback test with HEAD or GET root
-            try:
-                r = await client.get(clean_url, headers=headers)
-                results["status_code"] = r.status_code
-                if r.status_code < 500:
-                    connected = True
-            except Exception as e:
-                results["error"] = f"Could not reach CRM API at {clean_url}: {str(e)}"
-                return results
+            for cand_url in url_candidates:
+                try:
+                    r = await client.get(cand_url, headers=headers, timeout=4.0)
+                    results["status_code"] = r.status_code
+                    if r.status_code < 500:
+                        working_url = cand_url
+                        connected = True
+                        break
+                except Exception:
+                    pass
 
-        results["connected"] = connected
+        if not connected:
+            results["error"] = f"Could not reach CRM API at {clean_url}. Please verify your API Domain and API Key."
+            return results
+
+        clean_url = working_url
+        results["connected"] = True
+        results["effective_url"] = clean_url
 
         # 2. Comprehensive CRM Form Discovery Engine
         # We probe multiple discovery vectors:

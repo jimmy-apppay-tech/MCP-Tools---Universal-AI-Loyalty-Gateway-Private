@@ -483,9 +483,9 @@
         </div>
 
         <div class="form-group">
-          <label for="baseUrl">CRM API URL</label>
-          <input type="url" id="baseUrl" placeholder="https://api.crm.com/client">
-          <div class="input-hint">The base web address of your CRM API endpoint.</div>
+          <label for="baseUrl">CRM API Domain / URL</label>
+          <input type="text" id="baseUrl" placeholder="https://api.app360.biz.my">
+          <div class="input-hint">Copy 'API Domain' or API URL from your CRM developer portal.</div>
         </div>
 
         <div class="form-group">
@@ -660,6 +660,9 @@
 
         const data = await res.json();
         if (data.connected) {
+          if (data.effective_url) {
+            document.getElementById('baseUrl').value = data.effective_url;
+          }
           if (data.brand_name && !brandName) {
             document.getElementById('brandName').value = data.brand_name;
             if (!tenantId) {
