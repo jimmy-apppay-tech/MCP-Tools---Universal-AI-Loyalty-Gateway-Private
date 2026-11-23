@@ -40,7 +40,37 @@ class SecurityVault:
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             """)
+            # Schema migration: Add member_secret column for authentic POS scanner tokens
+            try:
+                conn.execute("ALTER TABLE user_security ADD COLUMN member_secret TEXT;")
+            except sqlite3.OperationalError:
+                pass
             conn.commit()
+
+    def store_member_secret(self, user_id: str, member_secret: str, phone: Optional[str] = None) -> None:
+        """Saves authentic App360 member secret obtained upon password login."""
+        if not member_secret:
+            return
+        now_str = datetime.utcnow().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                INSERT INTO user_security (user_id, phone, salt, pin_hash, member_secret, failed_attempts, locked_until, updated_at)
+                VALUES (?, ?, '', '', ?, 0, NULL, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    member_secret = excluded.member_secret,
+                    updated_at = excluded.updated_at;
+            """, (str(user_id), str(phone or ""), str(member_secret), now_str))
+            conn.commit()
+
+    def get_member_secret(self, user_id: str) -> Optional[str]:
+        """Retrieves stored App360 member signing secret."""
+        with self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT member_secret FROM user_security WHERE user_id = ?", (str(user_id),))
+            row = cur.fetchone()
+            if row and row["member_secret"]:
+                return str(row["member_secret"])
+        return None
 
     def _hash_pin(self, pin: str, salt: str) -> str:
         """Derives a secure PBKDF2 HMAC-SHA256 hash using 100,000 iterations."""

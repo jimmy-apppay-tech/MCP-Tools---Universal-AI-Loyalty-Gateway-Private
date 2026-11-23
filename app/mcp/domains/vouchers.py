@@ -146,8 +146,9 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
 SCHEMA_MANAGE_REDEMPTION = {
     "name": "voucher_claim_or_redeem",
     "description": (
-        "Handles voucher redemption lifecycle steps and security PIN enforcement.\n"
+        "Handles voucher redemption lifecycle steps, optical scanner pass generation, and password verification.\n"
         "- 'quote': Pre-check point cost, eligibility, and whether the user has set up their PIN.\n"
+        "- 'show_pass': Generate an authentic rolling counter QR pass for cashier scanning (requires account password).\n"
         "- 'set_pin': Create or reset the user's 6-digit Security PIN.\n"
         "- 'check_pin_status': Check if user has a PIN configured.\n"
         "- 'claim': Burn loyalty points to redeem a voucher (requires verified 6-digit PIN).\n"
@@ -162,12 +163,16 @@ SCHEMA_MANAGE_REDEMPTION = {
             },
             "action": {
                 "type": "string",
-                "description": "Redemption operation: 'quote', 'set_pin', 'check_pin_status', 'claim', 'barcode'",
-                "enum": ["quote", "set_pin", "check_pin_status", "claim", "barcode"]
+                "description": "Redemption operation: 'show_pass' (generate rolling QR pass with password), 'quote' (check cost), 'claim' (burn points), 'barcode' (optical barcode)",
+                "enum": ["show_pass", "quote", "set_pin", "check_pin_status", "claim", "barcode"]
             },
             "voucher_or_campaign_id": {
                 "type": "string",
-                "description": "Campaign ID (for quote/claim) or Voucher Name/ID (for barcode)"
+                "description": "Campaign ID (for quote/claim) or Voucher ID/Code (for show_pass/barcode)"
+            },
+            "password": {
+                "type": "string",
+                "description": "Account login password (required for 'show_pass' to issue authenticated POS scanner token)"
             },
             "pin": {
                 "type": "string",
@@ -191,6 +196,7 @@ async def execute_redemption(
     user_id: Optional[str] = None,
     action: str = "quote",
     voucher_or_campaign_id: Optional[str] = None,
+    password: Optional[str] = None,
     pin: Optional[str] = None,
     reward_amount: int = 1,
     idempotency_key: Optional[str] = None,
@@ -200,12 +206,89 @@ async def execute_redemption(
         return {"status": "error", "message": "user_id is required for redemption."}
 
     # For write/claim actions (Tier 3), force fresh resolution directly from CRM (never use cached mapping)
-    force_fresh_res = action in ("claim", "set_pin")
+    force_fresh_res = action in ("claim", "set_pin", "show_pass")
     actual_uid = await resolve_user_id(user_id, force_fresh=force_fresh_res)
     if not actual_uid:
         return {"status": "not_found", "message": f"Member '{user_id}' not found in CRM."}
 
     driver = tenant_manager.get_driver()
+    tid = tenant_manager.get_current_tenant_id()
+
+    # Action 0: Show Authenticated Counter QR Pass (Gated by Member Password)
+    if action == "show_pass":
+        clean_phone = str(user_id).replace("+", "").replace("-", "").replace(" ", "").strip()
+        pwd = str(password or kwargs.get("pwd") or "").strip()
+
+        # Check if password is provided
+        if not pwd:
+            return {
+                "status": "password_required",
+                "message": "Please enter your account password to generate your secure counter QR pass.",
+                "instruction": "Ask the user to enter their account password to unlock their voucher QR code."
+            }
+
+        # Check brute force lockout
+        if cache_manager.is_password_locked(tenant_id=tid, user_id=str(actual_uid), sender_phone=clean_phone):
+            return {
+                "status": "account_locked",
+                "message": "Account temporarily locked due to multiple failed password attempts. Please try again in 15 minutes."
+            }
+
+        # Authenticate against upstream CRM /user/login
+        try:
+            login_res = await driver.call_and_map("user_login", json_body={
+                "mobile": clean_phone,
+                "password": pwd
+            })
+        except Exception as e:
+            logger.error(f"CRM login failed during show_pass: {e}")
+            return {"status": "error", "message": "Authentication service temporarily unavailable. Please try again shortly."}
+
+        code = str(login_res.get("code") or "")
+        if code != "000":
+            attempts = cache_manager.record_failed_password_attempt(
+                tenant_id=tid, user_id=str(actual_uid), sender_phone=clean_phone, max_attempts=5, lock_seconds=900
+            )
+            attempts_left = max(0, 5 - attempts)
+            if attempts_left == 0:
+                return {
+                    "status": "account_locked",
+                    "message": "Account locked due to 5 consecutive failed attempts. Try again in 15 minutes."
+                }
+            return {
+                "status": "invalid_password",
+                "attempts_left": attempts_left,
+                "message": f"Incorrect password. You have {attempts_left} attempt(s) remaining."
+            }
+
+        # Password verified! Reset lockout counters
+        cache_manager.reset_failed_password_attempts(tenant_id=tid, user_id=str(actual_uid), sender_phone=clean_phone)
+        cache_manager.set_verified_session(tenant_id=tid, user_id=str(actual_uid), sender_phone=clean_phone, ttl_seconds=600)
+
+        # Store authenticated member secret
+        member_sec = login_res.get("secret")
+        if member_sec:
+            cache_manager.set(f"member_secret:{actual_uid}", str(member_sec), ttl_seconds=86400 * 30, tenant_id=tid)
+            try:
+                security_vault.store_member_secret(str(actual_uid), str(member_sec), phone=clean_phone)
+            except Exception:
+                pass
+
+        # Invalidate media cache so the counter pass re-renders immediately with the verified secret
+        cache_manager.delete_prefix(f"voucher:pass:{actual_uid}")
+        cache_manager.delete_prefix(f"voucher:pass:{clean_phone}")
+
+        ts = int(time.time())
+        pass_url = f"https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/voucher_pass/{clean_phone}_{ts}.png"
+
+        return {
+            "status": "success",
+            "action": "show_pass",
+            "user_id": str(actual_uid),
+            "media_url": pass_url,
+            "verified": True,
+            "message": "Password verified successfully! Here is your counter QR pass to show the cashier."
+        }
 
     # Action 1: Check PIN Status
     if action == "check_pin_status":

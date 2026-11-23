@@ -66,7 +66,7 @@ from urllib.parse import quote
 
 
 def _get_member_qr_secret(tenant_id: str, uid: str, profile_data: Optional[Dict[str, Any]] = None) -> str:
-    """Resolve per-member QR signing secret from CRM profile or cached login session."""
+    """Resolve per-member QR signing secret from CRM profile, cached login session, or security vault."""
     if isinstance(profile_data, dict):
         sec = profile_data.get("secret")
         if sec:
@@ -75,6 +75,14 @@ def _get_member_qr_secret(tenant_id: str, uid: str, profile_data: Optional[Dict[
         cached = cache_manager.get(f"member_secret:{uid}", tenant_id=tenant_id)
         if cached:
             return str(cached)
+        # Check security vault SQLite persistent storage
+        try:
+            from app.core.security_vault import security_vault
+            vault_sec = security_vault.get_member_secret(uid)
+            if vault_sec:
+                return str(vault_sec)
+        except Exception:
+            pass
     return ""
 
 
@@ -1845,6 +1853,11 @@ async def api_verify_password(request: Request, client_key: str = Depends(verify
             member_secret = res.get("secret")
             if member_secret:
                 cache_manager.set(f"member_secret:{uid_str}", str(member_secret), ttl_seconds=86400 * 30, tenant_id=tid)
+                try:
+                    from app.core.security_vault import security_vault
+                    security_vault.store_member_secret(uid_str, str(member_secret), phone=clean_phone)
+                except Exception as ex:
+                    logger.warning(f"Could not persist member_secret to security_vault: {ex}")
             cache_manager.reset_failed_password_attempts(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone)
             cache_manager.set_verified_session(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone, ttl_seconds=600)
             return {
