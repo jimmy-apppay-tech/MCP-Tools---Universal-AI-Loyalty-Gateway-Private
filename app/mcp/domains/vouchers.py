@@ -280,18 +280,11 @@ async def execute_redemption(
             if not verify_res.get("valid"):
                 return verify_res
 
-        # C: PIN Verified -> Proceed with Idempotent Points Burning
-        if idempotency_key:
-            prev = cache_manager.get(f"idemp:{idempotency_key}")
-            if prev:
-                return prev
-
+        # C: Proceed directly with CRM Points Burning
         data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
         claim_res = await driver.call_endpoint("voucher_claim", json_body=data)
 
         # Invalidate member snapshot and media caches immediately upon points burn / reward claim
-        cache_manager.delete(f"avail:{actual_uid}")
-        cache_manager.delete(f"avail:{user_id}")
         cache_manager.delete_prefix(f"qr:{actual_uid}:")
         cache_manager.delete_prefix(f"voucher:{actual_uid}:")
         cache_manager.delete_prefix(f"stamp:{actual_uid}:")
@@ -303,11 +296,9 @@ async def execute_redemption(
             "campaign_id": str(voucher_or_campaign_id),
             "claimed_count": reward_amount,
             "pin_verified": True,
-            "message": f"Security PIN verified! Successfully redeemed {reward_amount}x reward voucher into your wallet.",
+            "message": f"Successfully redeemed {reward_amount}x reward voucher into your wallet.",
             "crm_response": claim_res
         }
-        if idempotency_key:
-            cache_manager.set(f"idemp:{idempotency_key}", claimed, ttl_seconds=3600)
         return claimed
 
     # Action 5: Optical Barcode Generator for Cashier Scanner (15-min TTL)

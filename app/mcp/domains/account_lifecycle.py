@@ -415,15 +415,9 @@ async def _fetch_voucher_catalog_map(driver) -> Dict[int, Dict[str, Any]]:
 
 async def _fetch_tenant_guest_registration_schema(driver, form_id: int = 1) -> Dict[str, Any]:
     """
-    Fetch and cache dynamic registration form schema for new guest sign-ups.
-    Cached per-tenant for 10 minutes (600s).
+    Fetch dynamic registration form schema for new guest sign-ups 100% LIVE from CRM.
+    Zero-caching so form schema changes in App360 reflect immediately.
     """
-    tid = (getattr(driver, "tenant_id", None) or "default").lower()
-    cache_key = f"tenant_guest_reg_schema_v1:{form_id}"
-    cached = cache_manager.get(cache_key, tenant_id=tid)
-    if isinstance(cached, list) and cached:
-        return {"registration_fields": cached}
-
     form_schema = []
     try:
         form_res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
@@ -441,10 +435,8 @@ async def _fetch_tenant_guest_registration_schema(driver, form_id: int = 1) -> D
                         "is_editable": bool(f.get("editable", 1))
                     })
     except Exception as e:
-        logger.warning(f"Failed to fetch guest registration schema for {tid}: {e}")
+        logger.warning(f"Failed to fetch guest registration schema live from CRM: {e}")
 
-    # Cache per-tenant for 60 minutes (3600s).
-    cache_manager.set(cache_key, form_schema, ttl_seconds=3600, tenant_id=tid)
     return {"registration_fields": form_schema}
 
 
