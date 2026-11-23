@@ -262,17 +262,41 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
 
     camps_list = []
     promos_list = []
+    ads_list = []
     profile_fields = []
 
     try:
         camp_task = driver.call_and_map("campaign_search")
         promo_task = driver.call_and_map("promotions")
+        ads_task = driver.call_and_map("advertisements")
         pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
         
-        c_res, p_res, pf_res = await asyncio.wait_for(
-            asyncio.gather(camp_task, promo_task, pf_task, return_exceptions=True),
+        c_res, p_res, ads_res, pf_res = await asyncio.wait_for(
+            asyncio.gather(camp_task, promo_task, ads_task, pf_task, return_exceptions=True),
             timeout=3.5
         )
+
+        if isinstance(ads_res, dict) and "advertisements" in ads_res:
+            raw_ads = ads_res["advertisements"]
+            if isinstance(raw_ads, list):
+                for ad in raw_ads:
+                    if isinstance(ad, dict):
+                        img = ad.get("image")
+                        img_url = None
+                        if isinstance(img, dict):
+                            img_url = img.get("src") or img.get("url")
+                        elif isinstance(img, str) and img.startswith("http"):
+                            img_url = img
+                        elif ad.get("image_url"):
+                            img_url = ad.get("image_url")
+                        ads_list.append({
+                            "id": ad.get("id"),
+                            "title": ad.get("title") or ad.get("name") or "Featured Promotion",
+                            "image_url": img_url,
+                            "content": ad.get("content") or ad.get("description") or ""
+                        })
+                        if len(ads_list) >= 5:
+                            break
 
         if isinstance(c_res, dict) and "campaigns" in c_res:
             raw_c = c_res["campaigns"]
@@ -329,6 +353,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     result = {
         "campaigns": camps_list,
         "promotions": promos_list,
+        "advertisements": ads_list,
         "profile_fields": profile_fields
     }
     # Cache for 60 minutes (3600s) to protect quiet tenants from cold bursts
@@ -690,26 +715,14 @@ async def execute(
                     if isinstance(raw_s, list) and raw_s:
                         first_st = raw_s[0]
                         if isinstance(first_st, dict):
-                            c_name = first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign"
-                            # Resolve the real campaign image from CRM campaign search
-                            camp_img_url = None
-                            try:
-                                if c_name:
-                                    camp_lookup = await driver.call_and_map("campaign_search", query_params={"name": c_name})
-                                    c_list = camp_lookup.get("campaigns", []) if isinstance(camp_lookup, dict) else []
-                                    if isinstance(c_list, list) and c_list:
-                                        first_match = c_list[0]
-                                        if isinstance(first_match, dict) and first_match.get("image"):
-                                            camp_img_url = first_match.get("image")
-                            except Exception as ex:
-                                logger.debug(f"Could not resolve campaign image for '{c_name}': {ex}")
-
+                            fn = first_st.get("filename")
+                            img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
                             stamp_campaign_data = {
-                                "campaign_name": c_name,
+                                "campaign_name": first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign",
                                 "title": first_st.get("title") or "Collect Stamps",
                                 "subtitle": first_st.get("subtitle") or "",
                                 "description": first_st.get("description") or "",
-                                "image_url": camp_img_url,
+                                "image_url": img_src,
                                 "reward_id": first_st.get("reward_id"),
                                 "post_id": first_st.get("post_id"),
                                 "expires_at": first_st.get("expires_at")
@@ -760,6 +773,7 @@ async def execute(
             mktg_data = mktg_data if isinstance(mktg_data, dict) else {}
             camps_list = mktg_data.get("campaigns", [])
             promos_list = mktg_data.get("promotions", [])
+            ads_list = mktg_data.get("advertisements", [])
             profile_fields = mktg_data.get("profile_fields", [])
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
@@ -815,6 +829,7 @@ async def execute(
                 "promotions_page_url": brand_urls["promotions_page_url"],
                 "campaigns": camps_list,
                 "promotions": promos_list,
+                "advertisements": ads_list,
                 "profile_fields": profile_fields,
                 "profile_editable_fields": [f["key"] for f in profile_fields if f["is_editable"]],
                 "profile_locked_fields": [f["key"] for f in profile_fields if not f["is_editable"]],
@@ -872,6 +887,7 @@ async def execute(
                 "promotions_page_url": brand_urls["promotions_page_url"],
                 "campaigns": mktg_data.get("campaigns", []),
                 "promotions": mktg_data.get("promotions", []),
+                "advertisements": mktg_data.get("advertisements", []),
                 "registration_fields": reg_data.get("registration_fields", []),
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."

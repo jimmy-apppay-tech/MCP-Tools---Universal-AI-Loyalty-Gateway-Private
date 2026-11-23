@@ -334,6 +334,13 @@ def generate_crm_yaml_content(
                     "banners": "posts.data|data|[]"
                 }
             },
+            "advertisements": {
+                "method": "GET",
+                "path": "/post/ad",
+                "response_mapping": {
+                    "advertisements": "posts.data|data|[]"
+                }
+            },
             "categories": {
                 "method": "GET",
                 "path": "/post/category/promo",
