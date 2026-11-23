@@ -863,12 +863,7 @@ async def execute(
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
-            # 180s (3-Minute) Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
-            # Automatically invalidated immediately whenever profile is updated, registered, or session refreshed
-            if not is_degraded:
-                cache_manager.set(cache_key, result_obj, ttl_seconds=180)
-            else:
-                logger.warning(f"check_availability result is degraded for user #{user_uid}; skipping 3-minute snapshot cache.")
+            # Zero-caching so points, active vouchers, and tier changes reflect 100% live on every query
             return result_obj
         else:
             # Guest detected (Unregistered)
