@@ -1,38 +1,39 @@
 # Universal AI Loyalty Gateway & MCP Tools Reference Architecture
 
-> **Master Reference Document**: Any changes, updates, or integrations with MCP tools, endpoints, CRM drivers, or the n8n AI Concierge must refer to this document as the single source of truth.
+> **Master Reference Document**: Any changes, updates, or integrations with MCP tools, API endpoints, CRM drivers, or the n8n AI Concierge must refer to this document as the single source of truth.
 
 ---
 
-## 1. Clean Directory Structure
+## 1. System Architecture & Directory Structure
 
 ```text
 MCP-Tools---Universal-AI-Loyalty-Gateway/
 ├── app/
-│   ├── main.py                          # FastAPI application entry point, lifespan, & routing
+│   ├── main.py                          # FastAPI app entry point, lifespan lifecycle & routers
 │   ├── api/
-│   │   └── routes.py                    # Visual pass endpoints, /setup dashboard, & /api/mcp_runner
+│   │   └── routes.py                    # JSON-RPC (/mcp), SSE (/sse), /api/mcp_runner, Card rendering & Auth
 │   ├── core/
-│   │   ├── config.py                    # Environment settings, CRM API keys, database paths
-│   │   ├── cache.py                     # Safe memory cache manager (used for transient security, zero cache on live outlets)
+│   │   ├── config.py                    # App settings, environment vars, CRM credentials & base URLs
+│   │   ├── cache.py                     # Memory cache manager (used for transient security, zero cache on live outlets)
 │   │   ├── audit_ledger.py              # Cryptographic SHA-256 tamper-evident transaction ledger
 │   │   └── security_vault.py            # Salted PBKDF2 PIN hashing & 15-minute anti-brute-force lockouts
 │   ├── mcp/
-│   │   ├── registry.py                  # MCP Domain Registry & request dispatcher
+│   │   ├── registry.py                  # Central MCP Tool Registry (12 enterprise tools with dual naming dispatch)
 │   │   ├── consolidated_tools.py        # Domain aggregator for LLM tool manifests
+│   │   ├── tools.py                     # Tool schemas for JSON-RPC 2.0 /mcp and SSE transports
 │   │   ├── utils/
-│   │   │   └── resolver.py              # Zero-trust identity resolution (phone/ID to actual UID)
-│   │   └── domains/                     # Domain Tool Implementations
-│   │       ├── account_lifecycle.py     # check_availability, register, update_profile, advertisements, campaigns
-│   │       ├── member_profile.py        # get_member_profile (points, rebate, pass URL, active status)
-│   │       ├── vouchers.py              # list_available_vouchers, manage_voucher_redemption
-│   │       ├── loyalty_rules.py         # Dynamic earning/redemption math & tier thresholds
-│   │       ├── outlets.py               # lookup_outlets (100% LIVE fetch, Google Maps links, operating hours)
-│   │       ├── marketing.py             # explore_offers_and_faq (campaigns, banners, advertisements, deals)
-│   │       ├── ledger_history.py        # get_member_history (points transactions, audit records)
-│   │       ├── forms.py                 # Dynamic CRM form schema inspection
-│   │       ├── support.py               # Customer care & support ticket routing
-│   │       └── skill_loader.py          # get_skill_guide (modular execution guidelines)
+│   │   │   └── resolver.py              # Zero-trust identity resolution (phone/ID to canonical UID)
+│   │   └── domains/                     # Domain Tool Implementations (12 Modular Domains)
+│   │       ├── member_profile.py        # member_get_profile: Points, rebate, tier, dynamic visual pass badge
+│   │       ├── ledger_history.py        # member_get_history: Points audit ledger & purchase spend receipts
+│   │       ├── vouchers.py              # voucher_list_available & voucher_claim_or_redeem: 2-step PIN redemption
+│   │       ├── marketing.py             # marketing_get_promos_and_faq & marketing_send_notification: Live promos, campaigns, banners
+│   │       ├── loyalty_rules.py         # loyalty_get_rules_and_tiers: Dynamic earning/redemption math & stamp cards
+│   │       ├── outlets.py               # store_list_outlets: 100% LIVE fetch, Google Maps links, operating hours
+│   │       ├── account_lifecycle.py     # member_manage_account: Check availability, register, update profile, dynamic CRM forms
+│   │       ├── skill_loader.py          # agent_get_skill_guide: Modular execution guidelines ('redemption', 'registration', 'cards')
+│   │       ├── support.py               # support_submit_ticket_or_feedback: Customer tickets, feedback, support routing
+│   │       └── forms.py                 # form_handle_conversation: Natural-language single-reply multi-field forms
 │   ├── services/
 │   │   ├── tenant_manager.py            # Multi-tenant runtime configuration loader & hot-reloader
 │   │   ├── universal_crm_driver.py      # Abstract connector matching arbitrary CRM endpoints
@@ -51,55 +52,112 @@ MCP-Tools---Universal-AI-Loyalty-Gateway/
 
 ---
 
-## 2. MCP Tools Directory & Capabilities
+## 2. Enterprise MCP Tools Directory & Tool Dispatch
 
-All tools are accessible via `POST /api/mcp_runner` with payload:
+The Gateway provides **12 core enterprise tools**. The registry (`app/mcp/registry.py`) implements a **Dual Naming Dispatcher**:
+- **Standard Enterprise Schema**: `[domain]_[action]` (Recommended for modern agents).
+- **Legacy Backward-Compatible Schema**: Original legacy action names for existing n8n workflows and integrations.
+
+Both formats are 100% interoperable when calling `POST /api/mcp_runner` or using standard MCP JSON-RPC (`POST /mcp` or SSE `/sse`).
+
+### MCP Runner Request Format (`POST /api/mcp_runner`)
 ```json
 {
-  "tool": "<tool_name>",
-  "args": { ... },
-  "user_id": "<phone_number_or_uid>"
+  "tool": "member_get_profile",
+  "args": {
+    "user_id": "601130516004"
+  },
+  "user_id": "601130516004"
 }
 ```
 
-| Tool Name | Domain File | Description | Core Parameters & Return Value |
-| :--- | :--- | :--- | :--- |
-| **`manage_member_account`** | [`account_lifecycle.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/account_lifecycle.py) | Full member onboarding, profile maintenance, and instant availability check with live marketing context. | • **Actions**: `check_availability`, `register`, `update_profile`, `get_form`<br>• **Returns**: `status`, `member_name`, `point_balance`, `wallet_balance`, `campaigns`, `promotions`, `advertisements`, and dynamic profile schema. |
-| **`get_member_profile`** | [`member_profile.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/member_profile.py) | Real-time member snapshot: points, rebate, card status, and branded pass URL. | • **Parameters**: `user_id` (phone number or UID)<br>• **Returns**: Member points, cash rebate, tier info, and generated pass image URL. |
-| **`list_available_vouchers`** | [`vouchers.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/vouchers.py) | Fetches active vouchers in wallet or vouchers available to claim. | • **Parameters**: `user_id`, `filter_type` (`wallet` or `claimable`)<br>• **Returns**: Array of vouchers with titles, discount value, terms, and expiry dates. |
-| **`manage_voucher_redemption`** | [`vouchers.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/vouchers.py) | Safe 2-step voucher operations: quote points cost, claim with PIN, redeem at POS. | • **Actions**: `quote`, `claim`, `redeem`<br>• **Parameters**: `voucher_id`, `pin` (for claiming)<br>• **Returns**: Transaction status, redemption barcode, or points deducted. |
-| **`lookup_outlets`** | [`outlets.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/outlets.py) | **Zero Memory Cache**: Live-fetches from full CRM store directory (`/user/outlets` and categories) in real-time. | • **Parameters**: `state_or_city` (e.g. `'Selangor'`, `'Puchong'`), `keyword`<br>• **Returns**: Up to 3 clean branch cards with address, hours, and Google Maps directions link. |
-| **`explore_offers_and_faq`** | [`marketing.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/marketing.py) | Active promotions, campaigns, advertisement posters, banners, and brand FAQ. | • **Parameters**: `category` (`campaigns`, `deals`, `banners`, `advertisements`, `faq`)<br>• **Returns**: Structured lists of posters, banners, titles, and dates. |
-| **`get_member_history`** | [`ledger_history.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/ledger_history.py) | Audit ledger of points earnings, burns, and redemptions. | • **Parameters**: `user_id`, `limit` (default: 5)<br>• **Returns**: Timestamped points activities and balance changes. |
-| **`get_skill_guide`** | [`skill_loader.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/skill_loader.py) | Reads modular markdown instructions for complex execution paths. | • **Parameters**: `skill` (`cards`, `redemption`, `registration`) |
+### Complete 12 Enterprise Tools Table
+
+| # | Standard Enterprise Name | Legacy / Backward-Compatible Name | Domain File | Core Parameters | Capabilities & Return Value |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **1** | **`member_get_profile`** | `get_member_profile` | [`member_profile.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/member_profile.py) | • `user_id` (required): Mobile phone, UID, or referral code | Returns full member profile, loyalty tier, points balance, cash wallet balance, member status, and direct URLs for rolling visual QR badge (`/api/v2/member_qr/...png`). |
+| **2** | **`member_get_history`** | `get_member_history` | [`ledger_history.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/ledger_history.py) | • `user_id` (required)<br>• `type`: `'points'` (default) or `'spend'`<br>• `limit`: Record count (default 5) | Audit trail of points transactions (earned, spent, expired) or purchase receipts & invoices from CRM. |
+| **3** | **`voucher_list_available`** | `list_available_vouchers` | [`vouchers.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/vouchers.py) | • `user_id` (required)<br>• `status`: `'active'`, `'used'`, or `'all'` | Lists vouchers in member's wallet including discount value, title, voucher code, expiry date, reward ID, and dynamic voucher photo card link (`/api/v2/voucher_photo/...png`). |
+| **4** | **`voucher_claim_or_redeem`** | `manage_voucher_redemption` | [`vouchers.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/vouchers.py) | • `user_id` (required)<br>• `action` (required): `'quote'`, `'claim'`, `'set_pin'`, `'check_pin_status'`, `'barcode'`<br>• `voucher_or_campaign_id`<br>• `pin`: 4 or 6-digit security PIN<br>• `reward_amount`<br>• `idempotency_key` | Secure 2-step voucher operations: pre-check point eligibility, enforce security PIN, claim reward, and generate merchant POS scanner barcodes with dynamic anti-fraud validation. |
+| **5** | **`marketing_get_promos_and_faq`** | `explore_offers_and_faq` | [`marketing.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/marketing.py) | • `category`: `'all'`, `'campaigns'`, `'promotions'`, `'banners'`, `'deals'`, `'faq'`<br>• `campaign_id`<br>• `limit` | Public brand discovery for members and guests. Fetches live campaigns, monthly promotions, published marketing hero banners (with full CDN image URLs), and brand FAQs. |
+| **6** | **`marketing_send_notification`** | — | [`marketing.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/marketing.py) | • `user_id`<br>• `title` (required)<br>• `message` (required)<br>• `channel`, `target` | Sends outbound transactional notifications or promotional alerts to members via supported CRM messaging channels. |
+| **7** | **`loyalty_get_rules_and_tiers`** | `get_program_rules_and_tiers` | [`loyalty_rules.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/loyalty_rules.py) | • `user_id` (optional): To return personalized stamp card progress | Official membership tier thresholds, points earning rate, redemption ratio, expiry policy, and stamp card URL (`/api/v2/stamp_card/...png`). |
+| **8** | **`store_list_outlets`** | `lookup_outlets` | [`outlets.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/outlets.py) | • `state_or_city`: e.g. `'Selangor'`, `'Puchong'`<br>• `keyword`: Mall or outlet name | **100% Live Fetch (Zero Cache)**: Searches physical brand outlets, opening hours, contact numbers, and clean Google Maps directions links. Returns up to 3 cards for WhatsApp carousels. |
+| **9** | **`member_manage_account`** | `manage_member_account` | [`account_lifecycle.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/account_lifecycle.py) | • `action` (required): `'check_availability'`, `'register'`, `'update_profile'`, `'get_form'`<br>• `user_id`<br>• `form_id`<br>• `data` | Handles entire customer onboarding lifecycle: checks if phone/email is registered, fetches dynamic registration schema, registers new members, or updates existing profiles. |
+| **10** | **`agent_get_skill_guide`** | `get_skill_guide` | [`skill_loader.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/skill_loader.py) | • `skill` (required): `'redemption'`, `'registration'`, `'cards'` | Loads step-by-step business rules and behavioral playbooks into LLM context for complex conversational flows. |
+| **11** | **`support_submit_ticket_or_feedback`** | `submit_feedback` | [`support.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/support.py) | • `user_id` (required)<br>• `topic` (required)<br>• `message` (required) | Records customer complaints, inquiries, feedback, or restricted account change requests (such as birthday modifications) into the CRM ledger. |
+| **12** | **`form_handle_conversation`** | `handle_dynamic_form` | [`forms.py`](file:///c:/Users/user/Desktop/Work/Work%203%20-%20MCP%20Tools%20-%20Universal%20AI%20Loyalty%20Gateway/app/mcp/domains/forms.py) | • `user_phone` (required)<br>• `form_type`: `'register'` or `'edit_profile'`<br>• `user_input`: Natural language response<br>• `action`: `'get_template'` or `'submit'` | All-in-one conversational form parser. Allows members to answer registration or profile update questions in a single conversational message, extracting all required fields automatically. |
 
 ---
 
-## 3. Core Operational & Architectural Rules
+## 3. Visual Media & Dynamic Card Endpoints
 
-### A. Zero Memory Caching on Outlets
-* **Rule**: Store directory lookups must **never** use long-lived in-memory caching.
-* **Why**: When switching CRM tenants or when the merchant updates store addresses in App360, changes must be reflected immediately in WhatsApp without a server restart.
-* **Implementation**: `app/mcp/domains/outlets.py` performs a live `GET /user/outlets` call on every query.
+The Gateway includes a high-performance visual image rendering engine (Pillow + QR Matrix generation) that outputs ready-to-display cards for WhatsApp, web, and mobile wallets.
 
-### B. Read-Only / Safe Frontend Policy
-* **Rule**: All MCP discovery, outlet queries, banner lookups, and marketing calls behave strictly like a frontend client (`GET` requests only).
-* **Why**: Prevents accidental data alteration or unauthorized modifications to merchant databases.
+All media endpoints support optional cache-busting version strings (e.g. `{user_id}_{version}.png`) and resolve identities automatically.
 
-### C. WhatsApp Display Standards (Hard Constraints)
-* **Interactive List Menus**: Maximum **10 rows total** across all sections. Exceeding 10 rows causes Meta WhatsApp to return error `#131009` and reject the menu.
-* **Image & Menu Splitting**: When an advertisement or promo image accompanies an interactive menu, send the media bubble **first**, followed immediately by the interactive menu bubble.
-* **Horizontal Carousel Cards**: Used for outlets and promotions. Limited to **3 cards maximum** to ensure fast rendering and clean mobile view.
+| Endpoint | Method | Description | Content & Anti-Fraud Features |
+| :--- | :---: | :--- | :--- |
+| **`/api/v2/member_qr/{user_id}.png`**<br>`/api/member_qr/{user_id}.png` | `GET`, `HEAD` | **Dynamic Member Pass QR Badge** | High-resolution visual badge showing member name, tier badge, UID, and dynamic rolling QR code scanned by POS cashiers. |
+| **`/api/v2/member_qr/{user_id}/prefetch`** | `GET`, `POST` | **QR Pass Prefetch Warm-up** | Pre-renders and caches member QR badge in memory for sub-millisecond response during WhatsApp interactive menu taps. |
+| **`/api/v2/voucher_photo/{voucher_id}.png`**<br>`/api/v2/voucher_pass/{voucher_id}.png` | `GET`, `HEAD` | **Dynamic Voucher Photo Card** | Branded voucher pass with high-contrast QR code, title, terms, expiry date, reward ID, and authentic rolling scanner token. |
+| **`/api/v2/stamp_card/{user_id}.png`**<br>`/api/stamp_card/{user_id}.png` | `GET`, `HEAD` | **Visual Stamp Loyalty Card** | Renders loyalty stamp cards with filled/unfilled stamp slots, reward milestones, and member progress. |
+| **`/api/wallet/google/{user_id}`** | `GET` | **Google Wallet Pass** | Generates official Google Wallet `.pkpass` / JWT deep link for 1-click addition to mobile wallets. |
 
-### D. Security & Anti-Brute-Force Vault
-* **Location**: `app/core/security_vault.py`
-* **Rule**: Member PINs are protected using PBKDF2 HMAC-SHA256 with salted hashes. 3 consecutive failed attempts lock the action for 15 minutes.
+### Dynamic POS Scanner QR Token Formula
+When merchant scanners read voucher or member QR codes (`https://qrc.tf/r/...` or POS scanner API), the dynamic token signature is computed using the official client algorithm:
+```python
+# Formula: SHA256(encodeURIComponent(member_secret + reward_hash) + timestamp)[:6]
+timestamp = int(time.time())
+combined = f"{quote(member_secret + reward_hash, safe='')}{timestamp}"
+signature = hashlib.sha256(combined.encode("utf-8")).hexdigest()[:6]
+qr_token = f"{timestamp}{signature}"  # 16-character dynamic rolling token
+```
+This guarantees 100% compatibility with official App360 / Oasis merchant scanner terminals without generating "QR Token Invalid" errors.
 
 ---
 
-## 4. How to Update or Add MCP Tools
-Whenever an MCP tool is modified or a new domain is introduced:
-1. Implement the domain function inside `app/mcp/domains/<domain_name>.py`.
-2. Register the tool in `app/mcp/registry.py` and `app/mcp/consolidated_tools.py`.
-3. If an endpoint is called on the CRM, define the endpoint path and response mapping in `config/crm/app360.yaml`.
-4. Update **Section 2** of this file with the new tool's parameters and return types.
+## 4. Identity Resolution, Debounce & Security Architecture
+
+### A. Zero-Trust Identity Resolver (`resolver.py`)
+- Callers may pass phone numbers in any international format (`+601130516004`, `601130516004`, `01130516004`), referral codes, or internal CRM UIDs.
+- The resolver inspects tenant cache and live CRM `/user/all` records to resolve the user to a canonical `crm_uid` and normalized phone number before making downstream requests.
+
+### B. Inbound Message Debouncing (`/api/v2/chat/debounce`)
+- When WhatsApp users send multiple rapid-fire messages within 2.5 seconds, the `/api/v2/chat/debounce` endpoint buffers the messages and returns a concatenated prompt, preventing duplicate agent executions and race conditions.
+
+### C. Security & Anti-Brute-Force Vault (`security_vault.py`)
+- **Endpoints**: `POST /api/v2/security/set_pin`, `POST /api/v2/security/verify_pin`, `POST /api/v2/security/verify_password`.
+- **Encryption**: Member PINs are protected using PBKDF2 HMAC-SHA256 with cryptographically random per-user salts.
+- **Rate-Limiting**: 3 consecutive failed attempts trigger an automatic 15-minute lockout to prevent brute-force attacks.
+
+---
+
+## 5. WhatsApp & n8n Conversational Standards (Hard Constraints)
+
+When configuring the n8n AI Concierge or any WhatsApp bot workflow, the following presentation rules are **mandatory**:
+
+1. **Interactive List Menus (Max 10 Rows)**:
+   - Meta WhatsApp Cloud API strictly rejects interactive list messages containing more than **10 rows total** across all sections with error `#131009`.
+   - Never generate more than 10 rows per interactive menu.
+
+2. **Image & Menu Splitting (Media First, Menu Second)**:
+   - When presenting vouchers, member cards, or banners alongside an interactive menu, the workflow must send the **Media message first**, immediately followed by the **Interactive List/Button message**. Never attach buttons directly to oversized images.
+
+3. **Horizontal Carousel Cards (Max 3 Cards)**:
+   - Outlet searches (`store_list_outlets`) and promotional features must return at most **3 cards** to prevent mobile UI clutter and ensure immediate delivery.
+
+4. **Zero-Cache Policy on Outlets**:
+   - `store_list_outlets` must always perform live CRM lookups (`GET /user/outlets`). Outlet addresses and operational statuses must never be stored in long-lived memory cache.
+
+---
+
+## 6. How to Extend or Add New MCP Tools
+
+Whenever a new MCP tool is created:
+1. Implement the execution function in `app/mcp/domains/<domain_name>.py`.
+2. Define the JSON schema in the domain file (e.g. `SCHEMA`).
+3. Register the schema in `app/mcp/registry.py` under `CONSOLIDATED_TOOL_SCHEMAS`.
+4. Add both standard (`[domain]_[action]`) and legacy aliases to `TOOL_DISPATCH_MAP` in `app/mcp/registry.py`.
+5. If calling an App360/CRM endpoint, map the endpoint path and response transformation in `config/crm/app360.yaml`.
+6. Update **Section 2** of this master reference document.

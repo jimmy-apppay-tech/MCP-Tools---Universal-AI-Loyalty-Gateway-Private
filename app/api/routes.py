@@ -62,9 +62,36 @@ from app.mcp.utils.resolver import resolve_user_id
 logger = logging.getLogger("mcp_server")
 
 
-def _generate_oasis_qr_token() -> str:
-    """Generates authentic dynamic Oasis POS scanner token (10-digit unix timestamp + 6 hex chars)."""
-    return f"{int(time.time())}{secrets.token_hex(3)}"
+from urllib.parse import quote
+
+
+def _get_member_qr_secret(tenant_id: str, uid: str, profile_data: Optional[Dict[str, Any]] = None) -> str:
+    """Resolve per-member QR signing secret from CRM profile or cached login session."""
+    if isinstance(profile_data, dict):
+        sec = profile_data.get("secret")
+        if sec:
+            return str(sec)
+    if uid:
+        cached = cache_manager.get(f"member_secret:{uid}", tenant_id=tenant_id)
+        if cached:
+            return str(cached)
+    return ""
+
+
+def _generate_oasis_qr_token(reward_hash: str = "", member_secret: str = "") -> str:
+    """Generates authentic dynamic Oasis POS scanner token using official App360 SHA-256 formula:
+    I = encodeURIComponent(member_secret + reward_hash)
+    O = int(time.time())
+    token = f"{O}{SHA256(I + str(O))[:6]}"
+    """
+    ts = int(time.time())
+    secret_str = str(member_secret or "")
+    hash_str = str(reward_hash or "")
+    if secret_str or hash_str:
+        encoded = quote(f"{secret_str}{hash_str}", safe="-_.!~*'()")
+        sig = hashlib.sha256(f"{encoded}{ts}".encode("utf-8")).hexdigest()[:6]
+        return f"{ts}{sig}"
+    return f"{ts}{secrets.token_hex(3)}"
 
 router = APIRouter()
 
@@ -443,7 +470,8 @@ async def _render_and_cache_qr_badge(
             except Exception:
                 crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
         elif tid in ("oasis", "app360"):
-            crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token()}"
+            m_secret = _get_member_qr_secret(tid, str(actual_uid), profile_data)
+            crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token(member_secret=m_secret)}"
         else:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
 
@@ -650,6 +678,7 @@ async def get_dynamic_voucher_photo(
     voucher_img_data = None
     has_qr_code = False
     reward_id_val = ""
+    reward_hash_val = ""
 
     if isinstance(v_res, Exception):
         logger.warning(f"Error resolving active voucher for {user_id}: {v_res}")
@@ -693,6 +722,7 @@ async def get_dynamic_voucher_photo(
             if not top_v:
                 top_v = active_v[0]
             reward_id_val = str(top_v.get("id") or top_v.get("reward_id") or "")
+            reward_hash_val = str(top_v.get("hash") or "")
             voucher_title = top_v.get("title") or top_v.get("name") or "CASH VOUCHER"
             code_candidate = str(top_v.get("code") or top_v.get("voucher_code") or "").strip()
             if code_candidate and code_candidate.upper() not in ["NONE", "NULL"]:
@@ -757,14 +787,16 @@ async def get_dynamic_voucher_photo(
     # Otherwise render the visual voucher card
     if is_pass:
         ref_code = profile_data.get("referral_code") or "MEMBER"
+        m_secret = _get_member_qr_secret(tid, str(actual_uid), profile_data)
+        qr_token = _generate_oasis_qr_token(reward_hash=reward_hash_val, member_secret=m_secret)
         target_voucher_qr = ""
         # Full dynamic Oasis QR URL format for scanner app compatibility
         if ref_code and reward_id_val and str(actual_uid).isdigit():
-            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/{_generate_oasis_qr_token()}"
+            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{reward_id_val}/{qr_token}"
         elif voucher_code and voucher_code.upper() not in ["NONE", "NULL", "VOUCHER"]:
-            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{voucher_code}/{_generate_oasis_qr_token()}"
+            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}-{voucher_code}/{qr_token}"
         else:
-            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token()}"
+            target_voucher_qr = f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{qr_token}"
 
         output = await asyncio.to_thread(
             render_oasis_counter_voucher_pass,
@@ -852,7 +884,8 @@ async def get_google_wallet_pass(
         except Exception:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
     elif tid in ("oasis", "app360"):
-        crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token()}"
+        m_secret = _get_member_qr_secret(tid, str(actual_uid), profile_data)
+        crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token(member_secret=m_secret)}"
     else:
         crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
 
@@ -1809,6 +1842,9 @@ async def api_verify_password(request: Request, client_key: str = Depends(verify
         if code == "000":
             # Successful authentication! Reset failure counters and grant verified session
             uid_str = str(res.get("user_id") or actual_uid)
+            member_secret = res.get("secret")
+            if member_secret:
+                cache_manager.set(f"member_secret:{uid_str}", str(member_secret), ttl_seconds=86400 * 30, tenant_id=tid)
             cache_manager.reset_failed_password_attempts(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone)
             cache_manager.set_verified_session(tenant_id=tid, user_id=uid_str, sender_phone=sender_phone, ttl_seconds=600)
             return {
