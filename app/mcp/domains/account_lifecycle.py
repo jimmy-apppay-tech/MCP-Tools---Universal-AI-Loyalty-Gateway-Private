@@ -657,6 +657,9 @@ async def execute(
             wallet_balance = float(matched_user.get("balance") or 0.0) if matched_user else 0.0
 
             try:
+                outlets_data = []
+                mktg_data = {}
+                vcat_map = {}
                 # Parallel execution: member tasks + await tenant static tasks concurrently!
                 pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
                 vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
@@ -671,7 +674,7 @@ async def execute(
                         tenant_outlets_task, tenant_marketing_task, tenant_voucher_catalog_task,
                         return_exceptions=True
                     ),
-                    timeout=4.0
+                    timeout=8.0
                 )
                 if not isinstance(vcat_map, dict):
                     vcat_map = {}
@@ -792,6 +795,9 @@ async def execute(
                             })
             except Exception as e:
                 logger.warning(f"Error in member enrichment gather: {e}")
+                outlets_data = []
+                mktg_data = {}
+                vcat_map = {}
 
             if not isinstance(outlets_data, list):
                 outlets_data = []
