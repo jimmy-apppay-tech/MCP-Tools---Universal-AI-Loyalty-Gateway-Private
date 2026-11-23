@@ -255,7 +255,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     Cached per-tenant for 10 minutes (600s) to avoid repeated upstream calls on every member message.
     """
     tid = (getattr(driver, "tenant_id", None) or "default").lower()
-    cache_key = f"tenant_marketing_profile_v1:{profile_form_id}"
+    cache_key = f"tenant_marketing_profile_v2:{profile_form_id}"
     cached = cache_manager.get(cache_key, tenant_id=tid)
     if isinstance(cached, dict) and cached:
         return cached
