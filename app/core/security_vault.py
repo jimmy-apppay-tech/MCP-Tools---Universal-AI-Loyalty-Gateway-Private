@@ -63,10 +63,16 @@ class SecurityVault:
             conn.commit()
 
     def get_member_secret(self, user_id: str) -> Optional[str]:
-        """Retrieves stored App360 member signing secret."""
+        """Retrieves stored App360 member signing secret (by user_id or phone)."""
+        uid_str = str(user_id or "").strip()
+        clean_p = uid_str.replace("+", "").replace("-", "").replace(" ", "")
         with self._get_connection() as conn:
             cur = conn.cursor()
-            cur.execute("SELECT member_secret FROM user_security WHERE user_id = ?", (str(user_id),))
+            cur.execute("""
+                SELECT member_secret FROM user_security 
+                WHERE (user_id = ? OR phone = ? OR phone = ?) AND member_secret IS NOT NULL AND member_secret != ''
+                ORDER BY updated_at DESC LIMIT 1
+            """, (uid_str, uid_str, clean_p))
             row = cur.fetchone()
             if row and row["member_secret"]:
                 return str(row["member_secret"])
