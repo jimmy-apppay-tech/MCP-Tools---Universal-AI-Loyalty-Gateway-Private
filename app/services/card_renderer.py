@@ -428,11 +428,11 @@ def render_oasis_counter_voucher_pass(
         iw = len(id_text) * 15
     draw.text(((W - iw) // 2, b_y + b_h + int(8 * scale)), id_text, fill=(15, 23, 42), font=font_id)
 
-    # 4. 2D QR Code
+    # 4. 2D QR Code (Level M error correction to produce identical 33x33 matrix as official app)
     target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
     qr = qrcode.QRCode(
         version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
         box_size=1,
         border=2,
     )
@@ -446,8 +446,8 @@ def render_oasis_counter_voucher_pass(
     qr_y = int(510 * scale)
     img.paste(qr_matrix, (qr_x, qr_y))
 
-    # 5. SCAN AT COUNTER TO REDEEM label
-    footer_text = "SCAN AT COUNTER TO REDEEM"
+    # 5. Voucher Title label (matches official app modal popup)
+    footer_text = str(voucher_title or "SAMPLE CASH VOUCHER").upper()
     try:
         fb = font_footer.getbbox(footer_text)
         fw = fb[2] - fb[0]
