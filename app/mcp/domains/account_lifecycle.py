@@ -251,15 +251,9 @@ def _extract_brand_urls(driver) -> Dict[str, str]:
 
 async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: int = 2) -> Dict[str, Any]:
     """
-    Fetch and cache tenant-level marketing campaigns, promotions, and dynamic profile fields.
-    Cached per-tenant for 10 minutes (600s) to avoid repeated upstream calls on every member message.
+    Fetch tenant-level marketing campaigns, promotions, and dynamic profile fields live from CRM.
+    Zero-caching so newly published or edited campaigns and promos appear instantly without waiting.
     """
-    tid = (getattr(driver, "tenant_id", None) or "default").lower()
-    cache_key = f"tenant_marketing_profile_v3:{profile_form_id}"
-    cached = cache_manager.get(cache_key, tenant_id=tid)
-    if isinstance(cached, dict) and cached:
-        return cached
-
     camps_list = []
     promos_list = []
     ads_list = []
@@ -381,8 +375,6 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
         "banners": banners_list,
         "profile_fields": profile_fields
     }
-    # Cache for 60 minutes (3600s) to protect quiet tenants from cold bursts
-    cache_manager.set(cache_key, result, ttl_seconds=3600, tenant_id=tid)
     return result
 
 
