@@ -89,19 +89,71 @@ def is_valid_malaysian_coord(lat: Any, lng: Any) -> bool:
 async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     """
     Fetch all brand outlets dynamically for the active tenant driver.
-    Cached per tenant for 2 hours (7200s) for optimal performance and minimal server load.
+    Cached per tenant driver configuration for fast lookups.
     """
-    cache_key = "dynamic_crm_all_outlets_v3"
+    tid = (getattr(driver, "tenant_id", None) or "default").lower()
+    base_url = (getattr(driver, "base_url", None) or "").rstrip("/")
+    cache_key = f"dynamic_crm_outlets_{tid}_{hashlib.md5(base_url.encode()).hexdigest()[:8]}"
     cached = cache_manager.get(cache_key)
     if isinstance(cached, list) and cached:
         return cached
 
     outlets_list: List[Dict[str, Any]] = []
-    tid = (getattr(driver, "tenant_id", None) or "").lower()
-    use_app360_hmac = tid in ("", "oasis", "app360") or bool(driver.get_setting("app360_hmac_outlets"))
 
     try:
-        if use_app360_hmac:
+        # 1. Primary standard method: Query outlet_categories -> outlet_category/{id} from active CRM
+        if "outlet_categories" in (getattr(driver, "endpoints", {}) or {}) and "outlet_category_details" in (getattr(driver, "endpoints", {}) or {}):
+            try:
+                cats_res = await driver.call_and_map("outlet_categories")
+                raw_cats = cats_res.get("categories", []) if isinstance(cats_res, dict) else []
+                if isinstance(raw_cats, list) and raw_cats:
+                    for cat in raw_cats:
+                        if isinstance(cat, dict) and "id" in cat:
+                            cat_id = cat["id"]
+                            det_res = await driver.call_and_map("outlet_category_details", path_params={"category_id": cat_id})
+                            raw_cat_outlets = det_res.get("outlets", []) if isinstance(det_res, dict) else []
+                            if isinstance(raw_cat_outlets, list):
+                                for o in raw_cat_outlets:
+                                    if not isinstance(o, dict):
+                                        continue
+                                    name = o.get("name") or "Store"
+                                    raw_addr = o.get("address") or o.get("address1") or ""
+                                    clean_address = re.sub(r'[\r\n]+', ' ', raw_addr)
+                                    clean_address = re.sub(r'\s*,\s*', ', ', clean_address).strip(', ')
+                                    city = o.get("city") or ""
+                                    state_obj = o.get("state")
+                                    state = state_obj.get("name") if isinstance(state_obj, dict) else (o.get("state_code") or "")
+                                    phone = o.get("phone") or o.get("contact") or None
+                                    hours = format_crm_hours(o.get("hours")) or o.get("operating_hours") or None
+                                    lat = o.get("latitude")
+                                    lng = o.get("longitude")
+                                    img_obj = o.get("image")
+                                    img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
+                                    if not img_url:
+                                        img_url = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/assets/default_outlet.png"
+
+                                    maps_url = None
+                                    if is_valid_malaysian_coord(lat, lng):
+                                        maps_url = f"https://maps.google.com/?q={lat},{lng}"
+
+                                    outlets_list.append({
+                                        "outlet_id": o.get("id"),
+                                        "outlet_name": name,
+                                        "address": clean_address or "Location details upon request",
+                                        "city": city,
+                                        "state": state,
+                                        "contact_number": phone,
+                                        "operating_hours": hours,
+                                        "latitude": lat if is_valid_malaysian_coord(lat, lng) else None,
+                                        "longitude": lng if is_valid_malaysian_coord(lat, lng) else None,
+                                        "image_url": img_url,
+                                        "google_maps_url": maps_url
+                                    })
+            except Exception as e_cats:
+                logger.debug(f"Could not load outlets via categories: {e_cats}")
+
+        # 2. Legacy fallback for old App360 user/outlets HMAC if no outlets found
+        if not outlets_list and (tid in ("", "oasis", "app360") or bool(driver.get_setting("app360_hmac_outlets"))):
             api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
             license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
             endpoint_path = "user/outlets"
@@ -116,9 +168,9 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                 "platform": "web"
             }
 
-            base_url = "https://oasis.api.app360.my"
+            app360_base = base_url.replace("/client", "") if base_url else "https://oasis.api.app360.my"
             async with httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.get(f"{base_url}/{endpoint_path}?limit=100&page=1", headers=headers)
+                res = await client.get(f"{app360_base}/{endpoint_path}?limit=100&page=1", headers=headers)
                 if res.status_code == 200:
                     data = res.json()
                     raw_outlets = data.get("outlets", [])
@@ -142,8 +194,6 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                             if not img_url:
                                 img_url = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/assets/default_outlet.png"
 
-                            # Strict CRM map check: Only set google_maps_url if CRM provides valid geographic coordinates
-                            # Never auto-generate a map link with outlet name or placeholder coords like 999.9999999
                             maps_url = None
                             if is_valid_malaysian_coord(lat, lng):
                                 maps_url = f"https://maps.google.com/?q={lat},{lng}"
