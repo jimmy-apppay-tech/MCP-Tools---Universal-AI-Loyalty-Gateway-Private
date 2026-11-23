@@ -303,6 +303,9 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
         kw = keyword.lower()
         filtered = [o for o in filtered if kw in str(o.get("outlet_name", "")).lower() or kw in str(o.get("address", "")).lower()]
 
+    # Limit results to maximum 3 outlets to keep WhatsApp view clean and focused
+    limited_outlets = filtered[:3]
+
     return {
         "status": "success",
         "brand_name": brand_name,
@@ -312,6 +315,6 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
             "state_or_city": state_or_city,
             "keyword": keyword
         },
-        "outlets": filtered,
+        "outlets": limited_outlets,
         "message": None
     }
