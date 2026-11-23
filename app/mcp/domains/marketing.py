@@ -137,18 +137,26 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
         if not isinstance(b_data, list):
             b_data = []
         trimmed_b = []
-        for b in b_data[:limit]:
+        for b in b_data:
             if not isinstance(b, dict):
                 continue
+            # Filter for published or active banners if status is specified
+            status_val = str(b.get("status") or "").lower()
+            if status_val and status_val not in ("published", "active"):
+                continue
             img_obj = b.get("image", {})
-            img_url = img_obj.get("src") if isinstance(img_obj, dict) else None
+            img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
             trimmed_b.append({
                 "id": b.get("id"),
-                "title": b.get("title"),
+                "title": b.get("title") or "Featured Banner",
                 "subtitle": b.get("subtitle") or "",
                 "image_url": img_url
             })
+            if len(trimmed_b) >= limit:
+                break
         result["hero_banners"] = trimmed_b
+        result["banners"] = trimmed_b
+        result["total_banners"] = len(trimmed_b)
 
     # 5. Policy FAQs & Information (/post/info)
     if category in ("all", "faq"):

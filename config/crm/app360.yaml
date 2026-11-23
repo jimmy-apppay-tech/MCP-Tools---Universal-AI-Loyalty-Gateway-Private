@@ -99,6 +99,11 @@ endpoints:
     path: /campaign/search
     response_mapping:
       campaigns: campaigns.data|data|[]
+  promotions:
+    method: GET
+    path: /post/promo
+    response_mapping:
+      promotions: posts.data|data|[]
   banners:
     method: GET
     path: /post/banner
