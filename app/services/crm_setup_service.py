@@ -434,7 +434,20 @@ def save_and_activate_crm(tenant_id: str, yaml_text: str) -> Dict[str, Any]:
         with open(target_path, "w", encoding="utf-8") as f:
             f.write(yaml_text)
 
-        # Trigger tenant manager refresh
+        # Invalidate in-memory cached driver and tenant cache
+        with tenant_manager._lock:
+            tenant_manager._drivers.pop(clean_tenant, None)
+            tenant_manager._api_key_cache = None
+
+        from app.core.cache import cache_manager
+        # Wipe cached outlets, marketing, and member sessions for this tenant
+        cache_manager.delete_prefix("dynamic_crm_outlets", tenant_id=clean_tenant)
+        cache_manager.delete_prefix("dynamic_crm_all_outlets", tenant_id=clean_tenant)
+        cache_manager.delete_prefix("mktg_schema", tenant_id=clean_tenant)
+        cache_manager.delete_prefix("avail", tenant_id=clean_tenant)
+        cache_manager.delete_prefix("identity_map", tenant_id=clean_tenant)
+
+        # Trigger tenant manager fresh reload
         driver = tenant_manager.get_driver(clean_tenant)
         brand = driver.settings.get("brand_name", clean_tenant)
 
