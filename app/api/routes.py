@@ -66,23 +66,25 @@ from urllib.parse import quote
 
 
 def _get_member_qr_secret(tenant_id: str, uid: str, profile_data: Optional[Dict[str, Any]] = None) -> str:
-    """Resolve per-member QR signing secret from CRM profile, cached login session, or security vault."""
-    if isinstance(profile_data, dict):
-        sec = profile_data.get("secret")
-        if sec:
-            return str(sec)
+    """Resolve per-member QR signing secret from cached login session, security vault, or authentic CRM profile."""
+    # 1. First priority: Check cached login session (obtained via password verification)
     if uid:
         cached = cache_manager.get(f"member_secret:{uid}", tenant_id=tenant_id)
-        if cached:
+        if cached and str(cached).strip() not in ("secret", "None", ""):
             return str(cached)
-        # Check security vault SQLite persistent storage
+        # 2. Check security vault SQLite persistent storage
         try:
             from app.core.security_vault import security_vault
             vault_sec = security_vault.get_member_secret(uid)
-            if vault_sec:
+            if vault_sec and str(vault_sec).strip() not in ("secret", "None", ""):
                 return str(vault_sec)
         except Exception:
             pass
+    # 3. Fallback to profile_data if it contains a real cryptographic secret (not the fallback literal 'secret')
+    if isinstance(profile_data, dict):
+        sec = profile_data.get("secret")
+        if sec and str(sec).strip() not in ("secret", "None", ""):
+            return str(sec)
     return ""
 
 
