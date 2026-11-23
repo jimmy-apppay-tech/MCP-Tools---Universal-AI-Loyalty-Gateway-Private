@@ -263,18 +263,42 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     camps_list = []
     promos_list = []
     ads_list = []
+    banners_list = []
     profile_fields = []
 
     try:
         camp_task = driver.call_and_map("campaign_search")
         promo_task = driver.call_and_map("promotions")
         ads_task = driver.call_and_map("advertisements")
+        banner_task = driver.call_and_map("banners")
         pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
         
-        c_res, p_res, ads_res, pf_res = await asyncio.wait_for(
-            asyncio.gather(camp_task, promo_task, ads_task, pf_task, return_exceptions=True),
+        c_res, p_res, ads_res, b_res, pf_res = await asyncio.wait_for(
+            asyncio.gather(camp_task, promo_task, ads_task, banner_task, pf_task, return_exceptions=True),
             timeout=3.5
         )
+
+        if isinstance(b_res, dict) and "banners" in b_res:
+            raw_b = b_res["banners"]
+            if isinstance(raw_b, list):
+                for b in raw_b:
+                    if isinstance(b, dict):
+                        img = b.get("image")
+                        img_url = None
+                        if isinstance(img, dict):
+                            img_url = img.get("src") or img.get("url")
+                        elif isinstance(img, str) and img.startswith("http"):
+                            img_url = img
+                        elif b.get("image_url"):
+                            img_url = b.get("image_url")
+                        banners_list.append({
+                            "id": b.get("id"),
+                            "title": b.get("title") or b.get("name") or "Featured Banner",
+                            "subtitle": b.get("subtitle") or "",
+                            "image_url": img_url
+                        })
+                        if len(banners_list) >= 5:
+                            break
 
         if isinstance(ads_res, dict) and "advertisements" in ads_res:
             raw_ads = ads_res["advertisements"]
@@ -354,6 +378,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
         "campaigns": camps_list,
         "promotions": promos_list,
         "advertisements": ads_list,
+        "banners": banners_list,
         "profile_fields": profile_fields
     }
     # Cache for 60 minutes (3600s) to protect quiet tenants from cold bursts
@@ -774,6 +799,7 @@ async def execute(
             camps_list = mktg_data.get("campaigns", [])
             promos_list = mktg_data.get("promotions", [])
             ads_list = mktg_data.get("advertisements", [])
+            banners_list = mktg_data.get("banners", [])
             profile_fields = mktg_data.get("profile_fields", [])
 
             brand_name = driver.get_setting("brand_name", "Loyalty")
@@ -830,6 +856,7 @@ async def execute(
                 "campaigns": camps_list,
                 "promotions": promos_list,
                 "advertisements": ads_list,
+                "banners": banners_list,
                 "profile_fields": profile_fields,
                 "profile_editable_fields": [f["key"] for f in profile_fields if f["is_editable"]],
                 "profile_locked_fields": [f["key"] for f in profile_fields if not f["is_editable"]],
@@ -888,6 +915,7 @@ async def execute(
                 "campaigns": mktg_data.get("campaigns", []),
                 "promotions": mktg_data.get("promotions", []),
                 "advertisements": mktg_data.get("advertisements", []),
+                "banners": mktg_data.get("banners", []),
                 "registration_fields": reg_data.get("registration_fields", []),
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
