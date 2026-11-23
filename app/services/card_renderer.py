@@ -428,22 +428,33 @@ def render_oasis_counter_voucher_pass(
         iw = len(id_text) * 15
     draw.text(((W - iw) // 2, b_y + b_h + int(8 * scale)), id_text, fill=(15, 23, 42), font=font_id)
 
-    # 4. 2D QR Code (Level M error correction to produce identical 33x33 matrix as official app)
+    # 4. 2D QR Code (Version 5, 37x37 matrix, Error Correction Q, matching official app format)
     target_qr_data = qr_data or voucher_code or f"REWARD:{reward_id}"
     qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        version=5,
+        error_correction=qrcode.constants.ERROR_CORRECT_Q,
         box_size=1,
         border=2,
     )
     qr.add_data(target_qr_data)
-    qr.make(fit=True)
+    try:
+        qr.make(fit=False)
+    except Exception:
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_Q,
+            box_size=1,
+            border=2,
+        )
+        qr.add_data(target_qr_data)
+        qr.make(fit=True)
     qr_matrix = qr.make_image(fill_color=(15, 23, 42), back_color="white").convert("RGB")
 
-    qr_size = int(220 * scale)
+    # Enlarged physical display size (from 300px to 380px for superior scanner gun read speed)
+    qr_size = int(280 * scale) # ~381px
     qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
     qr_x = (W - qr_size) // 2
-    qr_y = int(510 * scale)
+    qr_y = int(485 * scale)
     img.paste(qr_matrix, (qr_x, qr_y))
 
     # 5. Voucher Title label (matches official app modal popup)
@@ -453,7 +464,7 @@ def render_oasis_counter_voucher_pass(
         fw = fb[2] - fb[0]
     except Exception:
         fw = len(footer_text) * 12
-    footer_y = int(770 * scale)
+    footer_y = qr_y + qr_size + int(14 * scale)
     draw.text(((W - fw) // 2, footer_y), footer_text, fill=(15, 23, 42), font=font_footer)
 
     output = io.BytesIO()
