@@ -379,6 +379,31 @@ def generate_crm_yaml_content(
                 "response_mapping": {
                     "outlets": "outlet_category.outlets|outlets|[]"
                 }
+            },
+            "dynamic_form": {
+                "method": "GET",
+                "path": "/form/details/{form_id}",
+                "response_mapping": {
+                    "form": "form",
+                    "columns": "form.columns|form.form_field|[]"
+                }
+            },
+            "register_member": {
+                "method": "POST",
+                "path": "/register",
+                "response_mapping": {
+                    "user_id": "user_id",
+                    "code": "code",
+                    "message": "message"
+                }
+            },
+            "update_member": {
+                "method": "POST",
+                "path": "/profile/update",
+                "response_mapping": {
+                    "code": "code",
+                    "message": "message"
+                }
             }
         }
     }
