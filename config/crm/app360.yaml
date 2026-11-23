@@ -137,3 +137,11 @@ endpoints:
     path: /outlet_category/{category_id}
     response_mapping:
       outlets: outlet_category.outlets|outlets|[]
+
+  register_member:
+    method: POST
+    path: /register
+    response_mapping:
+      user_id: user_id
+      code: code
+      message: message
