@@ -587,7 +587,6 @@ async def execute(
             pass
         else:
             # Cold identity lookup: Resolve user_id dynamically using resolver (supporting all 10,800+ legacy and new members via POST /search/user)
-            from app.mcp.utils.resolver import resolve_user_id
             user_uid = await resolve_user_id(phone_or_keyword, force_fresh=True)
             if user_uid:
                 cache_manager.set(f"identity_map:{phone_or_keyword}", user_uid, ttl_seconds=identity_ttl)
@@ -1350,7 +1349,6 @@ async def execute(
         if not contact or not password:
             return {"status": "error", "verified": False, "message": "Both contact and password are required to verify."}
         
-        from app.mcp.utils.resolver import resolve_user_id
         clean_contact = contact.replace("+", "").replace("-", "").replace(" ", "").strip()
         uid = await resolve_user_id(clean_contact, force_fresh=True)
         if not uid:
