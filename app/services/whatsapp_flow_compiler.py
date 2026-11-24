@@ -118,13 +118,14 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
         }
     })
 
-    # 4. Wrap inside Meta Flow v3.1 SingleColumnLayout structure
+    # 4. Wrap inside Meta Flow v6.0 SingleColumnLayout structure
     flow_schema = {
-        "version": "3.1",
+        "version": "6.0",
         "screens": [
             {
                 "id": "REGISTER_SCREEN",
                 "title": f"{brand_name} Registration",
+                "terminal": True,
                 "data": {},
                 "layout": {
                     "type": "SingleColumnLayout",
