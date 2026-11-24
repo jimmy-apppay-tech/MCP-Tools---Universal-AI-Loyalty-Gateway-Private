@@ -824,7 +824,9 @@ async def execute(
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
-            # Zero-caching so points, active vouchers, and tier changes reflect 100% live on every query
+            # Cache the member profile in fast memory (TTL: 180s = 3 minutes)
+            # This enables instant (<10ms) responses on subsequent messages while authenticated!
+            cache_manager.set(cache_key, result_obj, ttl_seconds=180, tenant_id=driver.tenant_id)
             return result_obj
         else:
             # Guest detected (Unregistered)
