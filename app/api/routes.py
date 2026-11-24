@@ -398,6 +398,15 @@ async def get_visual_stamp_card(
                             reward_text = cd_info["title"]
                         if cd_info.get("subtitle"):
                             reward_subtitle = cd_info["subtitle"]
+                        # Use official campaign image on the right side of the stamp card
+                        if cd_info.get("image"):
+                            try:
+                                async with httpx.AsyncClient(timeout=6.0) as client:
+                                    resp_camp = await client.get(cd_info["image"])
+                                    if resp_camp.status_code == 200:
+                                        stamp_img_data = resp_camp.content
+                            except Exception as ex_img:
+                                logger.warning(f"Could not download campaign image for stamp card: {ex_img}")
 
                         # 1. Primary: Direct numerical trigger_value from CRM
                         trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
