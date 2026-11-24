@@ -705,9 +705,16 @@ async def execute(
 
                             # Dynamically resolve campaign details from CRM for true poster and target count
                             try:
-                                c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": camp_nm})
+                                clean_kw = re.sub(r'\bstamps?\b', '', camp_nm, flags=re.I).strip()
+                                c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": clean_kw or camp_nm})
                                 c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
-                                matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
+                                # Priority: Find paired 'claim' campaign with trigger_value, or matching campaign
+                                matched_c = next((c for c in c_list if c.get("type") == "claim" and c.get("trigger_value")), None)
+                                if not matched_c:
+                                    matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
+                                if not matched_c and c_list:
+                                    matched_c = c_list[0]
+
                                 if matched_c and matched_c.get("id"):
                                     cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
                                     cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
@@ -717,17 +724,29 @@ async def execute(
                                         st_title = cd_info["title"]
                                     if cd_info.get("subtitle"):
                                         st_subtitle = cd_info["subtitle"]
-                                    # Extract dynamic stamp target from subtitle / title / content
-                                    for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
-                                        if target_cand:
-                                            m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
-                                            if m_t:
-                                                stamps_target = int(m_t.group(1))
-                                                break
-                                            m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
-                                            if m_t2:
-                                                stamps_target = int(m_t2.group(1))
-                                                break
+
+                                    # 1. Primary: Direct numerical trigger_value from CRM (e.g. 12.00)
+                                    trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                                    if trig_val is not None:
+                                        try:
+                                            tv_float = float(trig_val)
+                                            if tv_float > 0:
+                                                stamps_target = int(tv_float)
+                                        except (ValueError, TypeError):
+                                            pass
+
+                                    # 2. Secondary fallback: Regex scan on subtitle / title / content
+                                    if not stamps_target or stamps_target == 10:
+                                        for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
+                                            if target_cand:
+                                                m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
+                                                if m_t:
+                                                    stamps_target = int(m_t.group(1))
+                                                    break
+                                                m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                                                if m_t2:
+                                                    stamps_target = int(m_t2.group(1))
+                                                    break
                             except Exception as ex_camp:
                                 logger.warning(f"Could not resolve dynamic campaign details for stamp card: {ex_camp}")
 
