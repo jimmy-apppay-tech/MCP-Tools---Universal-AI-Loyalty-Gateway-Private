@@ -584,45 +584,14 @@ async def execute(
 
         if user_uid:
             # We already have the user ID from the identity cache!
-            # Kick off member tasks directly in parallel
             pass
         else:
-            # Cold identity lookup: Run search_user concurrently with tenant static tasks
-            res = await driver.call_and_map("search_user", query_params={"keyword": phone_or_keyword})
-            users = res.get("users", []) if isinstance(res, dict) else []
-            if not isinstance(users, list):
-                users = []
-
-            for u in users:
-                if not isinstance(u, dict):
-                    continue
-                uid_str = str(u.get("id") or u.get("user_id") or "").strip()
-                if uid_str and uid_str == phone_or_keyword:
-                    matched_user = u
-                    break
-                contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
-                if contact and (contact.endswith(phone_or_keyword) or phone_or_keyword.endswith(contact)):
-                    matched_user = u
-                    break
-                email = str(u.get("email") or "")
-                if email and email.lower() == phone_or_keyword.lower():
-                    matched_user = u
-                    break
-
-            if matched_user:
-                user_uid = str(matched_user.get("id") or matched_user.get("user_id"))
-                # Store identity cache (60s without Redis, 14400s with Redis)
+            # Cold identity lookup: Resolve user_id dynamically using resolver (supporting all 10,800+ legacy and new members via POST /search/user)
+            from app.mcp.utils.resolver import resolve_user_id
+            user_uid = await resolve_user_id(phone_or_keyword, force_fresh=True)
+            if user_uid:
                 cache_manager.set(f"identity_map:{phone_or_keyword}", user_uid, ttl_seconds=identity_ttl)
-                matched_contact = str(matched_user.get("contact") or matched_user.get("phone") or matched_user.get("mobile") or "").strip()
-                if matched_contact:
-                    cache_manager.set(f"identity_map:{matched_contact}", user_uid, ttl_seconds=identity_ttl)
-                    cache_manager.set(f"uid_map:{matched_contact}", user_uid, ttl_seconds=300)
-                matched_ref = str(matched_user.get("referral_code") or "").strip().upper()
-                if matched_ref:
-                    cache_manager.set(f"identity_map:{matched_ref}", user_uid, ttl_seconds=identity_ttl)
-                    cache_manager.set(f"uid_map:{matched_ref}", user_uid, ttl_seconds=300)
                 cache_manager.set(f"uid_map:{phone_or_keyword}", user_uid, ttl_seconds=300)
-
         if user_uid:
             # Member detected!
             is_degraded = False

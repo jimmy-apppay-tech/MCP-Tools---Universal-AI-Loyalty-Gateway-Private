@@ -31,26 +31,48 @@ async def resolve_user_id(identifier: Optional[str], force_fresh: bool = False) 
 
     driver = tenant_manager.get_driver()
     try:
-        mapped = await driver.call_and_map("search_user", query_params={"keyword": cleaned})
-        users_list = mapped.get("users", [])
-        if not isinstance(users_list, list):
-            users_list = []
+        # App360 POST /search/user queries across all 10,800+ legacy and new members
+        # Try contact search first if identifier contains digits
+        clean_digits = re.sub(r"\D", "", cleaned)
+        search_payloads = []
+        if clean_digits:
+            search_payloads.append({"contact": cleaned})
+            if clean_digits != cleaned:
+                search_payloads.append({"contact": clean_digits})
+            # Also try local format without leading country code (e.g. 012...) or with 60...
+            if clean_digits.startswith("60") and len(clean_digits) >= 11:
+                search_payloads.append({"contact": "0" + clean_digits[2:]})
+            elif clean_digits.startswith("0") and len(clean_digits) >= 10:
+                search_payloads.append({"contact": "60" + clean_digits[1:]})
+        # Also try referral_code and keyword payloads
+        search_payloads.append({"referral_code": cleaned})
+        search_payloads.append({"keyword": cleaned})
 
-        for u in users_list:
-            if not isinstance(u, dict):
-                continue
-            uid = str(u.get("id") or u.get("user_id") or "").strip()
-            if not uid:
-                continue
-            if uid == cleaned:
-                return uid
-            contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
-            if contact and (contact.endswith(cleaned) or cleaned.endswith(contact)):
-                return uid
+        for payload in search_payloads:
+            try:
+                mapped = await driver.call_and_map("search_user", json_body=payload)
+                users_list = mapped.get("users", [])
+                if not isinstance(users_list, list):
+                    users_list = []
 
-            ref = str(u.get("referral_code") or u.get("referral") or "").upper()
-            if ref and ref == cleaned.upper():
-                return uid
+                for u in users_list:
+                    if not isinstance(u, dict):
+                        continue
+                    uid = str(u.get("id") or u.get("user_id") or "").strip()
+                    if not uid:
+                        continue
+                    if uid == cleaned:
+                        return uid
+                    contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
+                    clean_c = re.sub(r"\D", "", contact)
+                    if clean_digits and clean_c and (clean_c.endswith(clean_digits) or clean_digits.endswith(clean_c)):
+                        return uid
+
+                    ref = str(u.get("referral_code") or u.get("referral") or "").upper()
+                    if ref and ref == cleaned.upper():
+                        return uid
+            except Exception:
+                continue
 
     except Exception:
         pass

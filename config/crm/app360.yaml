@@ -40,9 +40,8 @@ endpoints:
       message: message
       code: code
   search_user:
-    method: GET
+    method: POST
     path: /search/user
-    query_param_key: keyword
     response_mapping:
       users: users.data|data|[]
   member_profile:
