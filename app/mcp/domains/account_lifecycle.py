@@ -48,6 +48,7 @@ Dynamic CRM Form inspection, customer registration, member availability check, p
 
 import asyncio
 import json
+import re
 import logging
 from typing import Dict, Any, Optional
 import httpx
@@ -697,15 +698,49 @@ async def execute(
                         if isinstance(first_st, dict):
                             fn = first_st.get("filename")
                             img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
+                            camp_nm = first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign"
+                            st_title = first_st.get("title") or "Collect Stamps"
+                            st_subtitle = first_st.get("subtitle") or ""
+                            st_desc = first_st.get("description") or ""
+
+                            # Dynamically resolve campaign details from CRM for true poster and target count
+                            try:
+                                c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": camp_nm})
+                                c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
+                                matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
+                                if matched_c and matched_c.get("id"):
+                                    cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
+                                    cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
+                                    if cd_info.get("image"):
+                                        img_src = cd_info["image"]
+                                    if cd_info.get("title"):
+                                        st_title = cd_info["title"]
+                                    if cd_info.get("subtitle"):
+                                        st_subtitle = cd_info["subtitle"]
+                                    # Extract dynamic stamp target from subtitle / title / content
+                                    for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
+                                        if target_cand:
+                                            m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
+                                            if m_t:
+                                                stamps_target = int(m_t.group(1))
+                                                break
+                                            m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                                            if m_t2:
+                                                stamps_target = int(m_t2.group(1))
+                                                break
+                            except Exception as ex_camp:
+                                logger.warning(f"Could not resolve dynamic campaign details for stamp card: {ex_camp}")
+
                             stamp_campaign_data = {
-                                "campaign_name": first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign",
-                                "title": first_st.get("title") or "Collect Stamps",
-                                "subtitle": first_st.get("subtitle") or "",
-                                "description": first_st.get("description") or "",
+                                "campaign_name": camp_nm,
+                                "title": st_title,
+                                "subtitle": st_subtitle,
+                                "description": st_desc,
                                 "image_url": img_src,
                                 "reward_id": first_st.get("reward_id"),
                                 "post_id": first_st.get("post_id"),
-                                "expires_at": first_st.get("expires_at")
+                                "expires_at": first_st.get("expires_at"),
+                                "target_stamps": stamps_target
                             }
                 else:
                     stamps_count = None

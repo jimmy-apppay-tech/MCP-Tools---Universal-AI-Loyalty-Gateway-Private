@@ -377,6 +377,33 @@ async def get_visual_stamp_card(
             elif first_s.get("description"):
                 reward_subtitle = first_s["description"]
 
+            # Dynamically resolve campaign details for target_stamps and reward subtitle
+            camp_nm = first_s.get("campaign_name") or first_s.get("title")
+            if camp_nm:
+                try:
+                    c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": camp_nm})
+                    c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
+                    matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
+                    if matched_c and matched_c.get("id"):
+                        cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
+                        cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
+                        if cd_info.get("title"):
+                            reward_text = cd_info["title"]
+                        if cd_info.get("subtitle"):
+                            reward_subtitle = cd_info["subtitle"]
+                        for target_cand in [reward_subtitle, reward_text, cd_info.get("content", "")]:
+                            if target_cand:
+                                m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
+                                if m_t:
+                                    target_stamps = int(m_t.group(1))
+                                    break
+                                m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                                if m_t2:
+                                    target_stamps = int(m_t2.group(1))
+                                    break
+                except Exception as ex_camp:
+                    logger.warning(f"Could not resolve dynamic campaign target for visual stamp card: {ex_camp}")
+
     img_buffer = await asyncio.to_thread(
         render_stamp_card,
         brand_name=brand_name,
