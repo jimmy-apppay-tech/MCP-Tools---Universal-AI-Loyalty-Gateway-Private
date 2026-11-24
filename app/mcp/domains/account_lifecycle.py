@@ -1341,5 +1341,34 @@ async def execute(
 
 
 
-    return {"status": "error", "message": f"Unknown action: '{action}'."}
+        # Action 5: Verify Member Password
+    elif action == "verify_password":
+        contact = str(user_id or data.get("contact") or data.get("phone") or kwargs.get("contact") or "").strip()
+        password = str(data.get("password") or kwargs.get("password") or "").strip()
+        if not contact or not password:
+            return {"status": "error", "verified": False, "message": "Both contact and password are required to verify."}
+        
+        from app.mcp.utils.resolver import resolve_user_id
+        clean_contact = contact.replace("+", "").replace("-", "").replace(" ", "").strip()
+        uid = await resolve_user_id(clean_contact, force_fresh=True)
+        if not uid:
+            return {"status": "wrong", "verified": False, "message": "Member account not found."}
+        
+        try:
+            res = await driver.call_and_map("user_login", json_body={"mobile": clean_contact, "password": password})
+            if isinstance(res, dict) and str(res.get("code")) == "000":
+                return {
+                    "status": "success",
+                    "verified": True,
+                    "user_id": str(res.get("user_id") or uid),
+                    "member_name": res.get("name") or res.get("fullname") or "Member",
+                    "message": "Login successful!"
+                }
+            else:
+                return {"status": "wrong", "verified": False, "message": "Incorrect password."}
+        except Exception as e:
+            logger.error(f"verify_password error: {e}")
+            return {"status": "error", "verified": False, "message": str(e)}
+
+return {"status": "error", "message": f"Unknown action: '{action}'."}
 
