@@ -33,24 +33,14 @@ GENDER_OPTIONS = [
 ]
 
 
-def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name: str = "Oasis") -> Dict[str, Any]:
+def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name: str = "Member") -> Dict[str, Any]:
     """
-    Translates raw App360 CRM columns into a validated Meta WhatsApp Flow v3.1 JSON schema.
+    Translates raw App360 CRM columns into a validated Meta WhatsApp Flow JSON schema.
     """
     children = []
     payload_map = {}
 
-    # 1. Header Information
-    children.append({
-        "type": "TextHeading",
-        "text": f"Join {brand_name}"
-    })
-    children.append({
-        "type": "TextSubheading",
-        "text": "Complete the form below to activate your membership instantly."
-    })
-
-    # 2. Iterate CRM columns in exact order defined by admin
+    # Iterate CRM columns in exact order defined by admin
     for col in columns:
         col_type = str(col.get("type") or "text").lower().strip()
         col_prefill = str(col.get("prefill") or col.get("name") or "").strip()
@@ -118,13 +108,13 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
         }
     })
 
-    # 4. Wrap inside Meta Flow v7.3 SingleColumnLayout structure (Recommended)
+    # Wrap inside Meta Flow v7.3 SingleColumnLayout structure
     flow_schema = {
         "version": "7.3",
         "screens": [
             {
                 "id": "REGISTER_SCREEN",
-                "title": f"{brand_name} Registration",
+                "title": "Registration",
                 "terminal": True,
                 "data": {},
                 "layout": {
