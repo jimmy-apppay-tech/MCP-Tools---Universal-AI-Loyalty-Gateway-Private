@@ -258,8 +258,8 @@ async def execute(state_or_city: Optional[str] = None, keyword: Optional[str] = 
         kw = keyword.lower()
         filtered = [o for o in filtered if kw in str(o.get("outlet_name", "")).lower() or kw in str(o.get("address", "")).lower()]
 
-    # Limit results to maximum 3 outlets to keep WhatsApp view clean and focused
-    limited_outlets = filtered[:3]
+    # Return full list so AI agent can evaluate all locations and coordinates
+    limited_outlets = filtered[:30]
 
     return {
         "status": "success",
