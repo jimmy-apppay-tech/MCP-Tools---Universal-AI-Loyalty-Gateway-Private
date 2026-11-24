@@ -1372,5 +1372,5 @@ async def execute(
             logger.error(f"verify_password error: {e}")
             return {"status": "error", "verified": False, "message": str(e)}
 
-return {"status": "error", "message": f"Unknown action: '{action}'."}
+    return {"status": "error", "message": f"Unknown action: '{action}'."}
 
