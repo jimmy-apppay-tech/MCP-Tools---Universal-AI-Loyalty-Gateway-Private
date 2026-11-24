@@ -2394,3 +2394,24 @@ async def activate_crm_endpoint(request: Request):
 
     res = save_and_activate_crm(tenant_id=tenant_id, yaml_text=yaml_content)
     return res
+
+
+@router.get("/api/v2/flow/compiled_json")
+async def get_compiled_whatsapp_flow(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
+    """
+    Dynamically compiles App360 CRM registration form (Form 1) into official Meta WhatsApp Flow v3.1 schema.
+    Used by n8n or automated sync pipelines to update WhatsApp Flows directly via Meta Graph API.
+    """
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    with tenant_manager.tenant_context(tid):
+        driver = tenant_manager.get_driver(tid)
+        brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()
+        try:
+            res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+            cols = res.get("columns", [])
+            from app.services.whatsapp_flow_compiler import compile_crm_form_to_whatsapp_flow
+            flow_json = compile_crm_form_to_whatsapp_flow(cols, brand_name=brand_name)
+            return flow_json
+        except Exception as e:
+            logger.error(f"Error compiling WhatsApp Flow from CRM form {form_id}: {e}")
+            return {"error": str(e), "status": "failed"}
