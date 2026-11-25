@@ -559,12 +559,7 @@ async def execute(
 
 
 
-        # 180s (3-Minute) Fast-Cache: Answers repeat inquiries in < 5ms without hammering CRM API
-        cache_key = f"avail:{phone_or_keyword}"
-        cached_result = cache_manager.get(cache_key)
-        if cached_result:
-            return cached_result
-
+        # Always fetch fresh member data from CRM (no 3-minute stale cache)
         epoch = cache_manager.get_session_epoch(phone_or_keyword)
 
         # G1: Identity cache (phone -> user_uid) per tenant (TTL: 60s without Redis, or 14400s with Redis)
