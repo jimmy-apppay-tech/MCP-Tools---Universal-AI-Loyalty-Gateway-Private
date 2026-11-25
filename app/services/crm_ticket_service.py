@@ -1,7 +1,7 @@
 import hashlib
 import time
 import random
-import requests
+import httpx
 import json
 
 def generate_crm_token(path, api_key):
@@ -49,11 +49,11 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
     ]
 
     url = f"https://oasis.crm.app360.my/{path}"
-    r = requests.get(url, headers=headers, params=params, timeout=15)
-    return r.json()
+    with httpx.Client(timeout=15.0) as client:
+        r = client.get(url, headers=headers, params=params)
+        return r.json()
 
-print(submit_support_ticket("01130516004", "4", "Test change birthday from python test runner"))
-
+# Test call removed to prevent import side effects
 
 def verify_member_password(mobile: str, password: str) -> bool:
     api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
@@ -72,7 +72,6 @@ def verify_member_password(mobile: str, password: str) -> bool:
     }
 
     url = f"https://oasis.crm.app360.my/{path}"
-    # Ensure calling code format e.g. 601130516004
     clean_m = str(mobile).replace("+", "").replace("-", "").replace(" ", "").strip()
     if clean_m.startswith("0"):
         clean_m = "60" + clean_m[1:]
@@ -83,8 +82,9 @@ def verify_member_password(mobile: str, password: str) -> bool:
     }
 
     try:
-        r = requests.post(url, headers=headers, json=payload, timeout=10)
-        data = r.json()
-        return (data.get("code") == "000" and "user" in data)
+        with httpx.Client(timeout=10.0) as client:
+            r = client.post(url, headers=headers, json=payload)
+            data = r.json()
+            return (data.get("code") == "000" and "user" in data)
     except Exception as e:
         return False
