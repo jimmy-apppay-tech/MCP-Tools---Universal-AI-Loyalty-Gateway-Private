@@ -25,26 +25,22 @@ async def resolve_user_id(identifier: Optional[str], force_fresh: bool = False) 
     if not cleaned or ".." in cleaned or not _VALID_IDENTIFIER_RE.match(cleaned):
         return None
 
-    # If already a numeric CRM internal user ID and NOT forcing fresh verification, return as-is
-    if cleaned.isdigit() and len(cleaned) <= 6 and not force_fresh:
+    # If already a numeric CRM internal user ID (1 to 8 digits), it IS the canonical User ID!
+    if cleaned.isdigit() and len(cleaned) <= 8:
         return cleaned
 
     driver = tenant_manager.get_driver()
     try:
-        # App360 POST /search/user queries across all 10,800+ legacy and new members
-        # Try contact search first if identifier contains digits
         clean_digits = re.sub(r"\D", "", cleaned)
         search_payloads = []
         if clean_digits:
             search_payloads.append({"contact": cleaned})
             if clean_digits != cleaned:
                 search_payloads.append({"contact": clean_digits})
-            # Also try local format without leading country code (e.g. 012...) or with 60...
             if clean_digits.startswith("60") and len(clean_digits) >= 11:
                 search_payloads.append({"contact": "0" + clean_digits[2:]})
             elif clean_digits.startswith("0") and len(clean_digits) >= 10:
                 search_payloads.append({"contact": "60" + clean_digits[1:]})
-        # Also try referral_code and keyword payloads
         search_payloads.append({"referral_code": cleaned})
         search_payloads.append({"keyword": cleaned})
 
@@ -63,10 +59,16 @@ async def resolve_user_id(identifier: Optional[str], force_fresh: bool = False) 
                         continue
                     if uid == cleaned:
                         return uid
+
                     contact = str(u.get("contact") or u.get("phone") or u.get("mobile") or "")
                     clean_c = re.sub(r"\D", "", contact)
-                    if clean_digits and clean_c and (clean_c.endswith(clean_digits) or clean_digits.endswith(clean_c)):
-                        return uid
+
+                    # Exact phone match only (handling country code 60 vs 0)
+                    if clean_digits and clean_c and len(clean_digits) >= 8 and len(clean_c) >= 8:
+                        cd_tail = clean_digits[2:] if clean_digits.startswith("60") else (clean_digits[1:] if clean_digits.startswith("0") else clean_digits)
+                        cc_tail = clean_c[2:] if clean_c.startswith("60") else (clean_c[1:] if clean_c.startswith("0") else clean_c)
+                        if cd_tail == cc_tail:
+                            return uid
 
                     ref = str(u.get("referral_code") or u.get("referral") or "").upper()
                     if ref and ref == cleaned.upper():
