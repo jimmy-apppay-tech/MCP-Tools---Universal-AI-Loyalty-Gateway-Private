@@ -20,8 +20,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 @lru_cache(maxsize=32)
 def get_font(size: int, bold: bool = False):
+    j_fname = "PlusJakartaSans-Bold.ttf" if bold else "PlusJakartaSans-Regular.ttf"
     fname = "arialbd.ttf" if bold else "arial.ttf"
     candidates = [
+        os.path.join("app", "assets", "fonts", j_fname),
         os.path.join("app", "assets", "fonts", fname),
         os.path.join(r"C:\Windows\Fonts", fname),
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
