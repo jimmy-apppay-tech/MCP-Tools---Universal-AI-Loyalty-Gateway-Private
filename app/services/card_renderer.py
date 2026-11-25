@@ -52,17 +52,14 @@ def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.I
             logo = Image.open(resolved_logo).convert("RGBA")
         else:
             return None
-        logo = logo.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
-
-        emblem_diam = l_diam + 2
-        emblem = Image.new("RGBA", (emblem_diam, emblem_diam), (0, 0, 0, 0))
-        e_draw = ImageDraw.Draw(emblem)
-        e_draw.ellipse([0, 0, emblem_diam - 1, emblem_diam - 1], fill=(255, 255, 255))
-
-        mask = Image.new("L", (l_diam, l_diam), 0)
-        ImageDraw.Draw(mask).ellipse([0, 0, l_diam, l_diam], fill=255)
-        emblem.paste(logo, (1, 1), mask)
-        return emblem
+        # 4x supersampled circular crop for razor-sharp anti-aliased edges
+        ss = l_diam * 4
+        logo_ss = logo.resize((ss, ss), Image.Resampling.LANCZOS)
+        mask_ss = Image.new("L", (ss, ss), 0)
+        ImageDraw.Draw(mask_ss).ellipse([0, 0, ss - 1, ss - 1], fill=255)
+        emblem_ss = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+        emblem_ss.paste(logo_ss, (0, 0), mask_ss)
+        return emblem_ss.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
     except Exception:
         return None
 
