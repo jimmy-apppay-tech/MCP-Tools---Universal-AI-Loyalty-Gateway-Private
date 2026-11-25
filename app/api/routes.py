@@ -2496,6 +2496,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         )
 
         u = prof_res.get("_raw", {}).get("user", {}) if isinstance(prof_res, dict) else {}
+        brand_name = str(driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()).strip()
         member_name = u.get("fullname") or u.get("name") or "Member"
         contact = u.get("contact") or clean_uid
         balance = u.get("balance") or "0.00"
@@ -2556,7 +2557,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
             if logo_img:
                 img.paste(logo_img, (70, 68), logo_img)
             else:
-                draw.text((70, 75), "OASIS", fill=(18, 18, 18), font=font_brand)
+                draw.text((70, 75), brand_name.upper(), fill=(18, 18, 18), font=font_brand)
             right_text(W - 70, 70, "Wallet Account Statement", font_title, (18, 18, 18))
             right_text(W - 70, 110, f"{member_name}  |  {contact}", font_sm, (110, 110, 110))
 
@@ -2597,7 +2598,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
 
             # Minimal footer
             draw.line([(70, H - 100), (W - 70, H - 100)], fill=(230, 230, 230), width=1)
-            draw.text((70, H - 75), f"Oasis Rewards  |  Member ID #{uid}", fill=(140, 140, 140), font=font_sm)
+            draw.text((70, H - 75), f"{brand_name}  |  Member ID #{uid}", fill=(140, 140, 140), font=font_sm)
             right_text(W - 70, H - 75, f"Page {p_idx + 1} of {total_pages}", font_sm, (140, 140, 140))
 
             pages.append(img)
@@ -2607,7 +2608,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         return Response(
             content=buf.getvalue(),
             media_type="application/pdf",
-            headers={"Content-Disposition": f'inline; filename="Oasis_Statement_{uid}.pdf"'}
+            headers={"Content-Disposition": f'inline; filename="{brand_name.replace(" ", "_")}_Statement_{uid}.pdf"'}
         )
 
 
@@ -2634,6 +2635,7 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         )
 
         u = prof_res.get("_raw", {}).get("user", {}) if isinstance(prof_res, dict) else {}
+        brand_name = str(driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()).strip()
         member_name = u.get("fullname") or u.get("name") or "Member"
         balance = u.get("balance") or "0.00"
         points = u.get("point") or 0
@@ -2687,7 +2689,7 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         if logo_png:
             img.paste(logo_png, (40, 30), logo_png)
         else:
-            draw.text((40, 36), "OASIS", fill=(18, 18, 18), font=font_brand)
+            draw.text((40, 36), brand_name.upper(), fill=(18, 18, 18), font=font_brand)
         right_text_png(W - 40, 34, "Recent Transactions", font_md_b, (18, 18, 18))
         right_text_png(W - 40, 64, member_name, font_sm, (120, 120, 120))
 
