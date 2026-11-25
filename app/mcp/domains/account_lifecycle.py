@@ -1403,7 +1403,6 @@ async def execute(
             # Authenticate via mobile login endpoint which returns authentic dynamic member.secret
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
-            from app.core.security_vault import security_vault
 
             api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
             license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
