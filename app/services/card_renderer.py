@@ -39,10 +39,19 @@ def get_font(size: int, bold: bool = False):
 
 @lru_cache(maxsize=16)
 def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.Image]:
-    if not resolved_logo or not os.path.exists(resolved_logo):
+    if not resolved_logo:
         return None
     try:
-        logo = Image.open(resolved_logo).convert("RGBA")
+        if resolved_logo.startswith(("http://", "https://")):
+            import httpx
+            resp = httpx.get(resolved_logo, timeout=5.0)
+            if resp.status_code != 200:
+                return None
+            logo = Image.open(io.BytesIO(resp.content)).convert("RGBA")
+        elif os.path.exists(resolved_logo):
+            logo = Image.open(resolved_logo).convert("RGBA")
+        else:
+            return None
         logo = logo.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
 
         emblem_diam = l_diam + 8
