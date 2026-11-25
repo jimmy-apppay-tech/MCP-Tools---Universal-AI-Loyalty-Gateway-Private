@@ -2477,13 +2477,15 @@ async def get_compiled_whatsapp_flow(tenant_id: Optional[str] = Query(None), for
 
 @router.api_route("/api/v2/statement/{user_id}_{version}.pdf", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/statement/{user_id}.pdf", methods=["GET", "HEAD"])
-async def get_member_statement_pdf(user_id: str, request: Request, version: Optional[str] = None):
-    """Generates a multi-page PDF E-Statement of all member wallet transactions."""
+async def get_member_statement_pdf(user_id: str, request: Request, version: Optional[str] = None, period: str = Query("all")):
+    """Generates a multi-page PDF E-Statement of member wallet transactions (period=all|this_month|last_month)."""
     from fastapi.responses import Response
     import io
+    from datetime import datetime
     from PIL import Image, ImageDraw, ImageFont
 
     clean_uid = user_id.split("_")[0].strip()
+    stmt_period = str(period or "all").strip().lower()
     tid = tenant_manager.get_current_tenant_id() or "oasis"
     with tenant_manager.tenant_context(tid):
         driver = tenant_manager.get_driver(tid)
@@ -2501,9 +2503,23 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         brand_name = str(driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()).strip()
         member_name = u.get("fullname") or u.get("name") or "Member"
         contact = u.get("contact") or clean_uid
-        balance = u.get("balance") or "0.00"
-        points = u.get("point") or 0
-        txs = tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else []
+        all_txs = tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else []
+
+        now_dt = datetime.now()
+        period_label = "All Time"
+        if stmt_period == "this_month":
+            ym = now_dt.strftime("%Y-%m")
+            txs = [t for t in all_txs if isinstance(t, dict) and str(t.get("created_at") or "").startswith(ym)]
+            period_label = now_dt.strftime("%b %Y")
+        elif stmt_period == "last_month":
+            yr, mo = now_dt.year, now_dt.month - 1
+            if mo == 0:
+                yr, mo = yr - 1, 12
+            ym = f"{yr:04d}-{mo:02d}"
+            txs = [t for t in all_txs if isinstance(t, dict) and str(t.get("created_at") or "").startswith(ym)]
+            period_label = datetime(yr, mo, 1).strftime("%b %Y")
+        else:
+            txs = all_txs
 
         # Render A4-proportioned minimalist pages (1240 x 1754) at 150 DPI
         W, H = 1240, 1754
@@ -2560,7 +2576,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
                 img.paste(logo_img, (70, 68), logo_img)
             else:
                 draw.text((70, 75), brand_name.upper(), fill=(18, 18, 18), font=font_brand)
-            right_text(W - 70, 70, "Wallet Account Statement", font_title, (18, 18, 18))
+            right_text(W - 70, 70, f"Wallet Account Statement ({period_label})", font_title, (18, 18, 18))
             right_text(W - 70, 110, f"{member_name}  |  {contact}", font_sm, (110, 110, 110))
 
             # Table top rule
