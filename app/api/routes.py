@@ -2584,7 +2584,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
                     continue
                 dt = str(t.get("created_at") or "")[:10]
                 tm = str(t.get("created_at") or "")[11:16]
-                desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:46]
+                desc = str(t.get("description") or t.get("message") or t.get("type") or "Transaction")[:46]
                 tx_type = str(t.get("type") or "Transaction").title()
                 sub = f"{tx_type}  •  {tm}" if tm else tx_type
                 amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
@@ -2616,13 +2616,14 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
 
 @router.api_route("/api/v2/transactions/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/transactions/{user_id}.png", methods=["GET", "HEAD"])
-async def get_member_transactions_png(user_id: str, request: Request, version: Optional[str] = None):
-    """Generates a branded PNG card of the latest 6 member transactions."""
+async def get_member_transactions_png(user_id: str, request: Request, version: Optional[str] = None, filter: str = Query("all")):
+    """Generates a branded minimalist PNG card of the latest 6 member transactions (supports filter=all|topup|spend|points)."""
     from fastapi.responses import Response
     import io
     from PIL import Image, ImageDraw, ImageFont
 
     clean_uid = user_id.split("_")[0].strip()
+    tx_filter = str(filter or "all").strip().lower()
     tid = tenant_manager.get_current_tenant_id() or "oasis"
     with tenant_manager.tenant_context(tid):
         driver = tenant_manager.get_driver(tid)
@@ -2630,18 +2631,34 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         if not uid:
             return Response(content=b"Member not found", status_code=404, media_type="text/plain")
 
+        hist_ep = "point_history" if tx_filter == "points" else "spend_history"
         prof_res, tx_res = await asyncio.gather(
             driver.call_and_map("member_profile", path_params={"user_id": uid}),
-            driver.call_and_map("spend_history", path_params={"user_id": uid}),
+            driver.call_and_map(hist_ep, path_params={"user_id": uid}),
             return_exceptions=True
         )
 
         u = prof_res.get("_raw", {}).get("user", {}) if isinstance(prof_res, dict) else {}
         brand_name = str(driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()).strip()
         member_name = u.get("fullname") or u.get("name") or "Member"
-        balance = u.get("balance") or "0.00"
-        points = u.get("point") or 0
-        txs = (tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else [])[:6]
+        all_txs = tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else []
+
+        if tx_filter == "topup":
+            txs = [t for t in all_txs if isinstance(t, dict) and "topup" in str(t.get("type") or "").lower()][:6]
+            header_title = "Recent Top-ups"
+            col_hdr = "(MYR)"
+        elif tx_filter == "spend":
+            txs = [t for t in all_txs if isinstance(t, dict) and any(x in str(t.get("type") or "").lower() for x in ("spend", "pay"))][:6]
+            header_title = "Recent Spending"
+            col_hdr = "(MYR)"
+        elif tx_filter == "points":
+            txs = [t for t in all_txs if isinstance(t, dict)][:6]
+            header_title = "Recent Points"
+            col_hdr = "(PTS)"
+        else:
+            txs = [t for t in all_txs if isinstance(t, dict)][:6]
+            header_title = "Recent Transactions"
+            col_hdr = "(MYR)"
 
         W = 900
         row_h = 84
@@ -2692,7 +2709,7 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
             img.paste(logo_png, (40, 30), logo_png)
         else:
             draw.text((40, 36), brand_name.upper(), fill=(18, 18, 18), font=font_brand)
-        right_text_png(W - 40, 34, "Recent Transactions", font_md_b, (18, 18, 18))
+        right_text_png(W - 40, 34, header_title, font_md_b, (18, 18, 18))
         right_text_png(W - 40, 64, member_name, font_sm, (120, 120, 120))
 
         # Table top rule
@@ -2701,7 +2718,7 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         y += 14
         draw.text((40, y), "Date", fill=(30, 30, 30), font=font_md_b)
         draw.text((200, y), "Description", fill=(30, 30, 30), font=font_md_b)
-        right_text_png(W - 40, y, "(MYR)", font_md_b, (30, 30, 30))
+        right_text_png(W - 40, y, col_hdr, font_md_b, (30, 30, 30))
         y += 34
         draw.line([(40, y), (W - 40, y)], fill=(220, 220, 220), width=1)
         y += 18
@@ -2711,18 +2728,27 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         for t in txs:
             if not isinstance(t, dict):
                 continue
-            dt = str(t.get("created_at") or "")[:10]
+            dt = str(t.get("created_at") or t.get("date") or "")[:10]
             tm = str(t.get("created_at") or "")[11:16]
-            desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:38]
-            tx_type = str(t.get("type") or "Transaction").title()
-            sub = f"{tx_type}  •  {tm}" if tm else tx_type
-            amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
-            sign = "+" if "topup" in tx_type.lower() or "credit" in tx_type.lower() else ("-" if "spend" in tx_type.lower() or "pay" in tx_type.lower() else "")
+            if tx_filter == "points":
+                desc = str(t.get("remark") or t.get("campaign_id") or "Points Activity")[:38]
+                tx_type = str(t.get("type") or "gain").title()
+                sub = f"{tx_type}  •  {tm}" if tm else tx_type
+                pts_val = str(t.get("points") or t.get("amount") or "0")
+                sign = "-" if "redeem" in tx_type.lower() or "deduct" in tx_type.lower() else "+"
+                amt_display = f"{sign}{pts_val}"
+            else:
+                desc = str(t.get("description") or t.get("message") or t.get("type") or "Transaction")[:38]
+                tx_type = str(t.get("type") or "Transaction").title()
+                sub = f"{tx_type}  •  {tm}" if tm else tx_type
+                amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
+                sign = "+" if "topup" in tx_type.lower() or "credit" in tx_type.lower() else ("-" if "spend" in tx_type.lower() or "pay" in tx_type.lower() else "")
+                amt_display = f"{sign}{amt_raw}"
 
             draw.text((40, y), dt, fill=(60, 60, 60), font=font_md)
             draw.text((200, y), desc, fill=(20, 20, 20), font=font_md_b)
             draw.text((200, y + 28), sub, fill=(130, 130, 130), font=font_sm)
-            right_text_png(W - 40, y, f"{sign}{amt_raw}", font_md, (20, 20, 20))
+            right_text_png(W - 40, y, amt_display, font_md, (20, 20, 20))
             y += 64
             draw.line([(40, y), (W - 40, y)], fill=(235, 235, 235), width=1)
             y += 18
