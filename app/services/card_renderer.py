@@ -686,14 +686,17 @@ def render_member_qr_badge(
     mb = font_meta.getbbox(m_lbl)
     draw.text((W - 48 - (mb[2] - mb[0]), 60), m_lbl, fill=(175, 175, 182), font=font_meta)
 
-    # 2. Tier Name as primary heading
-    draw.text((48, 126), "TIER", fill=(150, 150, 158), font=font_lbl_sm)
+    # 2. Member Name & Tier/Member Type
+    draw.text((48, 122), "MEMBER NAME", fill=(150, 150, 158), font=font_lbl_sm)
+    m_name = (member_name or "Member").strip().title()
+    draw.text((48, 144), m_name, fill=(255, 255, 255), font=font_tier_lg)
+
     t_clean = (tier_name or "").strip()
     if not t_clean or t_clean.upper() == "DEFAULT":
         t_clean = "Member"
     else:
         t_clean = t_clean.title()
-    draw.text((48, 150), t_clean, fill=(255, 255, 255), font=font_tier_lg)
+    draw.text((48, 190), t_clean, fill=(175, 175, 182), font=get_font(18, bold=False))
 
     # 3. Unified Stats Pill (Balance, Points, Vouchers)
     pill_x1, pill_y1, pill_x2, pill_y2 = 48, 218, W - 48, 320
