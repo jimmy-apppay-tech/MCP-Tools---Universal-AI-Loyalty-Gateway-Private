@@ -54,14 +54,14 @@ def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.I
             return None
         logo = logo.resize((l_diam, l_diam), Image.Resampling.LANCZOS)
 
-        emblem_diam = l_diam + 8
+        emblem_diam = l_diam + 2
         emblem = Image.new("RGBA", (emblem_diam, emblem_diam), (0, 0, 0, 0))
         e_draw = ImageDraw.Draw(emblem)
         e_draw.ellipse([0, 0, emblem_diam - 1, emblem_diam - 1], fill=(255, 255, 255))
 
         mask = Image.new("L", (l_diam, l_diam), 0)
         ImageDraw.Draw(mask).ellipse([0, 0, l_diam, l_diam], fill=255)
-        emblem.paste(logo, (4, 4), mask)
+        emblem.paste(logo, (1, 1), mask)
         return emblem
     except Exception:
         return None
@@ -689,7 +689,7 @@ def render_member_qr_badge(
         draw.text((65, 53), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((114, 53), brand_clean, fill=(255, 255, 255), font=font_brand)
+    draw.text((122, 53), brand_clean, fill=(255, 255, 255), font=font_brand)
 
     m_lbl = "MEMBERSHIP"
     mb = font_meta.getbbox(m_lbl)
@@ -700,11 +700,7 @@ def render_member_qr_badge(
     m_name = (member_name or "Member").strip().title()
     draw.text((48, 144), m_name, fill=(255, 255, 255), font=font_tier_lg)
 
-    t_clean = (tier_name or "").strip()
-    if not t_clean or t_clean.upper() == "DEFAULT":
-        t_clean = "Member"
-    else:
-        t_clean = t_clean.title()
+    t_clean = (tier_name or "Default").strip().title()
     draw.text((48, 190), t_clean, fill=(175, 175, 182), font=get_font(18, bold=False))
 
     # 3. Unified Stats Pill (Balance, Points, Vouchers)
