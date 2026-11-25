@@ -2580,3 +2580,90 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
             media_type="application/pdf",
             headers={"Content-Disposition": f'inline; filename="Oasis_Statement_{uid}.pdf"'}
         )
+
+
+@router.api_route("/api/v2/transactions/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/transactions/{user_id}.png", methods=["GET", "HEAD"])
+async def get_member_transactions_png(user_id: str, request: Request, version: Optional[str] = None):
+    """Generates a branded PNG card of the latest 6 member transactions."""
+    from fastapi.responses import Response
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+
+    clean_uid = user_id.split("_")[0].strip()
+    tid = tenant_manager.get_current_tenant_id() or "oasis"
+    with tenant_manager.tenant_context(tid):
+        driver = tenant_manager.get_driver(tid)
+        uid = await resolve_user_id(clean_uid, force_fresh=True)
+        if not uid:
+            return Response(content=b"Member not found", status_code=404, media_type="text/plain")
+
+        prof_res, tx_res = await asyncio.gather(
+            driver.call_and_map("member_profile", path_params={"user_id": uid}),
+            driver.call_and_map("spend_history", path_params={"user_id": uid}),
+            return_exceptions=True
+        )
+
+        u = prof_res.get("_raw", {}).get("user", {}) if isinstance(prof_res, dict) else {}
+        member_name = u.get("fullname") or u.get("name") or "Member"
+        balance = u.get("balance") or "0.00"
+        points = u.get("point") or 0
+        txs = (tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else [])[:6]
+
+        W = 900
+        row_h = 84
+        H = 290 + max(1, len(txs)) * row_h + 60
+        img = Image.new("RGB", (W, H), (245, 248, 252))
+        draw = ImageDraw.Draw(img)
+
+        font_lg = ImageFont.load_default()
+        font_md = ImageFont.load_default()
+        font_sm = ImageFont.load_default()
+        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
+            try:
+                font_lg = ImageFont.truetype(fpath, 30)
+                font_md = ImageFont.truetype(fpath, 22)
+                break
+            except Exception:
+                pass
+        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
+            try:
+                font_sm = ImageFont.truetype(fpath, 18)
+                break
+            except Exception:
+                pass
+
+        # Header
+        draw.rectangle([(0, 0), (W, 130)], fill=(18, 52, 86))
+        draw.text((40, 32), "OASIS REWARDS", fill=(255, 255, 255), font=font_lg)
+        draw.text((40, 76), f"Recent Transactions  |  {member_name}", fill=(200, 220, 240), font=font_sm)
+
+        # Balance & Points summary card
+        draw.rounded_rectangle([(30, 150), (W - 30, 235)], radius=14, fill=(255, 255, 255), outline=(220, 230, 240), width=2)
+        draw.text((60, 178), f"Wallet Balance: RM {balance}", fill=(18, 52, 86), font=font_md)
+        draw.text((540, 178), f"Total Points: {points} pts", fill=(18, 52, 86), font=font_md)
+
+        # Transaction rows
+        y = 260
+        if not txs:
+            draw.rounded_rectangle([(30, y), (W - 30, y + 70)], radius=12, fill=(255, 255, 255))
+            draw.text((60, y + 24), "No recent transactions found.", fill=(120, 130, 140), font=font_sm)
+        for t in txs:
+            if not isinstance(t, dict):
+                continue
+            draw.rounded_rectangle([(30, y), (W - 30, y + 72)], radius=12, fill=(255, 255, 255), outline=(230, 236, 242), width=1)
+            dt = str(t.get("created_at") or "")[:16]
+            desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:40]
+            tx_type = str(t.get("type") or "").lower()
+            amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
+            sign = "+" if "topup" in tx_type or "credit" in tx_type else ("-" if "spend" in tx_type or "pay" in tx_type else "")
+            amt_color = (22, 130, 60) if sign == "+" else ((190, 40, 40) if sign == "-" else (30, 40, 50))
+
+            draw.text((55, y + 14), desc, fill=(25, 35, 45), font=font_md)
+            draw.text((55, y + 44), dt, fill=(120, 130, 145), font=font_sm)
+            draw.text((W - 220, y + 24), f"{sign}RM {amt_raw}", fill=amt_color, font=font_md)
+            y += row_h
+
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return Response(content=buf.getvalue(), media_type="image/png")
