@@ -252,15 +252,9 @@ def _extract_brand_urls(driver) -> Dict[str, str]:
 
 async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: int = 2) -> Dict[str, Any]:
     """
-    Fetch tenant-level marketing campaigns, promotions, and dynamic profile fields from CRM.
-    Cached for 300s (5 minutes) so member checks don't re-fetch static marketing on every message.
+    Fetch tenant-level marketing campaigns, promotions, and dynamic profile fields live from CRM.
+    Zero-caching so newly published or edited campaigns and promos appear instantly without waiting.
     """
-    tid = getattr(driver, "tenant_id", "oasis")
-    m_cache_key = f"tenant_mktg_schema_v1:{profile_form_id}"
-    cached_mktg = cache_manager.get(m_cache_key, tenant_id=tid)
-    if isinstance(cached_mktg, dict):
-        return cached_mktg
-
     camps_list = []
     promos_list = []
     ads_list = []
@@ -382,7 +376,6 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
         "banners": banners_list,
         "profile_fields": profile_fields
     }
-    cache_manager.set(m_cache_key, result, ttl_seconds=300, tenant_id=tid)
     return result
 
 
