@@ -466,6 +466,7 @@ async def get_visual_stamp_card(
 async def _render_and_cache_qr_badge(
     user_id: str,
     version: Optional[str] = None,
+    secret: Optional[str] = None,
 ) -> Tuple[bytes, bool]:
     """Resolve/render/cache branded member QR PNG with singleflight coalescing."""
     clean_uid, clean_ver = _split_user_and_version(user_id, version)
@@ -536,7 +537,7 @@ async def _render_and_cache_qr_badge(
             except Exception:
                 crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
         elif tid in ("oasis", "app360"):
-            m_secret = _get_member_qr_secret(tid, str(actual_uid), profile_data)
+            m_secret = secret or _get_member_qr_secret(tid, str(actual_uid), profile_data)
             crm_qr = profile_data.get("qr_code") or f"https://qrc.tf/r/oasis/{ref_code}/{actual_uid}/{_generate_oasis_qr_token(member_secret=m_secret)}"
         else:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
@@ -616,7 +617,7 @@ async def prefetch_member_qr_badge(
     tenant_id: Optional[str] = Query(None),
 ):
     """Pre-warm L1/L2 cache for member QR badge PNG so WhatsApp fetches hit instantly."""
-    raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version)
+    raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version, secret=request.query_params.get("secret"))
     tid = tenant_manager.get_current_tenant_id()
     suffix = f"_{version}" if version else ""
     return {
@@ -638,7 +639,7 @@ async def get_visual_member_qr_badge(
     version: Optional[str] = None,
     tenant_id: Optional[str] = Query(None),
 ):
-    raw_bytes, _ = await _render_and_cache_qr_badge(user_id, version)
+    raw_bytes, _ = await _render_and_cache_qr_badge(user_id, version, secret=request.query_params.get("secret"))
     return _png_response(raw_bytes, max_age=_QR_CACHE_MAX_AGE_SECONDS)
 
 

@@ -1441,6 +1441,7 @@ async def execute(
                     "verified": True,
                     "user_id": actual_uid,
                     "member_name": member_name,
+                    "member_secret": str(member_secret or ""),
                     "message": "Login successful!"
                 }
             else:
