@@ -1296,21 +1296,6 @@ async def execute(
 
 
 
-    # Action 7: Verify Member Account Password against CRM
-    elif action in ("verify_password", "check_password"):
-        phone = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
-        pwd = str(data.get("password") or kwargs.get("password") or "").strip()
-        if not phone or not pwd:
-            return {"status": "error", "valid": False, "message": "Phone and password required."}
-        
-        from app.services.crm_ticket_service import verify_member_password
-        is_valid = verify_member_password(phone, pwd)
-        return {
-            "status": "success" if is_valid else "error",
-            "valid": is_valid,
-            "message": "Password verified successfully." if is_valid else "Incorrect password."
-        }
-
     # Action 6: Submit Customer Support Ticket / Feedback (Form #113)
     elif action in ("submit_ticket", "submit_feedback", "support_ticket"):
         phone = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
@@ -1399,22 +1384,84 @@ async def execute(
             return {"status": "error", "verified": False, "message": "Both contact and password are required to verify."}
         
         clean_contact = contact.replace("+", "").replace("-", "").replace(" ", "").strip()
+        if clean_contact.startswith("0"):
+            clean_contact = "60" + clean_contact[1:]
+
         uid = await resolve_user_id(clean_contact, force_fresh=True)
         if not uid:
             return {"status": "wrong", "verified": False, "message": "Member account not found."}
+
+        # Check brute-force lockout
+        if cache_manager.is_password_locked(tenant_id=driver.tenant_id, user_id=uid, sender_phone=clean_contact):
+            return {
+                "status": "locked",
+                "verified": False,
+                "message": "Account temporarily locked due to multiple failed password attempts. Please try again in 15 minutes."
+            }
         
         try:
-            res = await driver.call_and_map("user_login", json_body={"mobile": clean_contact, "password": password})
+            # Authenticate via mobile login endpoint which returns authentic dynamic member.secret
+            import requests as req_sync
+            from app.services.crm_ticket_service import generate_crm_token
+            from app.core.security_vault import security_vault
+
+            api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+            license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+            path = "user/login/mobile"
+            token = generate_crm_token(path, api_key)
+            headers = {
+                "Content-Type": "application/json",
+                "license_key": license_key,
+                "apikey": token,
+                "token": token,
+                "platform": "web",
+                "App-Version": "4.4.23",
+                "User-Agent": "Mozilla/5.0"
+            }
+
+            loop = asyncio.get_event_loop()
+            resp = await loop.run_in_executor(
+                None,
+                lambda: req_sync.post(
+                    f"https://oasis.crm.app360.my/{path}",
+                    headers=headers,
+                    json={"mobile": clean_contact, "password": password},
+                    timeout=12
+                )
+            )
+            res = resp.json() if resp.status_code == 200 else {}
+
             if isinstance(res, dict) and str(res.get("code")) == "000":
+                actual_uid = str(res.get("user", {}).get("id") or uid)
+                member_secret = res.get("secret")
+                if member_secret:
+                    cache_manager.set(f"member_secret:{actual_uid}", str(member_secret), ttl_seconds=86400 * 30, tenant_id=driver.tenant_id)
+                    try:
+                        security_vault.store_member_secret(actual_uid, str(member_secret), phone=clean_contact)
+                        logger.info(f"Successfully stored authentic member_secret in vault for UID {actual_uid}")
+                    except Exception as ex:
+                        logger.warning(f"Could not persist member_secret to security_vault: {ex}")
+
+                cache_manager.reset_failed_password_attempts(tenant_id=driver.tenant_id, user_id=actual_uid, sender_phone=clean_contact)
+                cache_manager.set_verified_session(tenant_id=driver.tenant_id, user_id=actual_uid, sender_phone=clean_contact, ttl_seconds=600)
+
+                u_obj = res.get("user") or {}
+                member_name = u_obj.get("fullname") or u_obj.get("name") or "Member"
                 return {
                     "status": "success",
                     "verified": True,
-                    "user_id": str(res.get("user_id") or uid),
-                    "member_name": res.get("name") or res.get("fullname") or "Member",
+                    "user_id": actual_uid,
+                    "member_name": member_name,
                     "message": "Login successful!"
                 }
             else:
-                return {"status": "wrong", "verified": False, "message": "Incorrect password."}
+                attempts = cache_manager.record_failed_password_attempt(tenant_id=driver.tenant_id, user_id=uid, sender_phone=clean_contact)
+                return {
+                    "status": "wrong",
+                    "verified": False,
+                    "message": "Incorrect password. Please try again.",
+                    "attempts_left": max(0, 5 - attempts)
+                }
         except Exception as e:
             logger.error(f"verify_password error: {e}")
             return {"status": "error", "verified": False, "message": str(e)}
