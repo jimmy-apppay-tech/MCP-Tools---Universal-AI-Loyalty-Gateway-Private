@@ -2502,25 +2502,29 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         points = u.get("point") or 0
         txs = tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else []
 
-        # Render A4-proportioned pages (1240 x 1754) at 150 DPI
+        # Render A4-proportioned minimalist pages (1240 x 1754) at 150 DPI
         W, H = 1240, 1754
-        rows_per_page = 18
+        rows_per_page = 14
         total_pages = max(1, (len(txs) + rows_per_page - 1) // rows_per_page)
         pages = []
 
-        font_lg = ImageFont.load_default()
+        font_brand = ImageFont.load_default()
+        font_title = ImageFont.load_default()
+        font_md_b = ImageFont.load_default()
         font_md = ImageFont.load_default()
         font_sm = ImageFont.load_default()
         for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
             try:
-                font_lg = ImageFont.truetype(fpath, 34)
-                font_md = ImageFont.truetype(fpath, 22)
+                font_brand = ImageFont.truetype(fpath, 44)
+                font_title = ImageFont.truetype(fpath, 28)
+                font_md_b = ImageFont.truetype(fpath, 21)
                 break
             except Exception:
                 pass
         for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
             try:
-                font_sm = ImageFont.truetype(fpath, 20)
+                font_md = ImageFont.truetype(fpath, 21)
+                font_sm = ImageFont.truetype(fpath, 17)
                 break
             except Exception:
                 pass
@@ -2529,47 +2533,55 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
             img = Image.new("RGB", (W, H), (255, 255, 255))
             draw = ImageDraw.Draw(img)
 
-            # Header bar (monochrome)
-            draw.rectangle([(0, 0), (W, 150)], fill=(20, 20, 20))
-            draw.text((60, 42), "OASIS REWARDS - E-STATEMENT", fill=(255, 255, 255), font=font_lg)
-            draw.text((60, 95), f"Member: {member_name} ({contact})   |   ID: #{uid}", fill=(200, 200, 200), font=font_sm)
-            draw.text((W - 280, 95), f"Page {p_idx + 1} of {total_pages}", fill=(200, 200, 200), font=font_sm)
+            def right_text(x_right, y_pos, text, fnt, fill_col):
+                bbox = draw.textbbox((0, 0), text, font=fnt)
+                tw = bbox[2] - bbox[0]
+                draw.text((x_right - tw, y_pos), text, fill=fill_col, font=fnt)
 
-            # Summary box on page 1
-            y = 190
-            if p_idx == 0:
-                draw.rectangle([(60, y), (W - 60, y + 90)], fill=(246, 246, 246), outline=(220, 220, 220), width=2)
-                draw.text((90, y + 28), f"Current Wallet Balance: RM {balance}", fill=(20, 20, 20), font=font_md)
-                draw.text((650, y + 28), f"Total Points: {points} pts", fill=(20, 20, 20), font=font_md)
-                y += 125
+            # Minimalist header
+            draw.text((70, 75), "OASIS", fill=(18, 18, 18), font=font_brand)
+            right_text(W - 70, 70, "Wallet Account Statement", font_title, (18, 18, 18))
+            right_text(W - 70, 110, f"{member_name}  |  {contact}", font_sm, (110, 110, 110))
 
-            # Table header
-            draw.rectangle([(60, y), (W - 60, y + 48)], fill=(235, 235, 235))
-            draw.text((75, y + 12), "Date / Time", fill=(30, 40, 50), font=font_md)
-            draw.text((340, y + 12), "Description", fill=(30, 40, 50), font=font_md)
-            draw.text((980, y + 12), "Amount", fill=(30, 40, 50), font=font_md)
-            y += 58
+            # Table top rule
+            y = 195
+            draw.line([(70, y), (W - 70, y)], fill=(30, 30, 30), width=2)
+            y += 18
+
+            # Table headers
+            draw.text((70, y), "Date", fill=(30, 30, 30), font=font_md_b)
+            draw.text((280, y), "Description", fill=(30, 30, 30), font=font_md_b)
+            right_text(W - 70, y, "(MYR) Amount", font_md_b, (30, 30, 30))
+            y += 42
+            draw.line([(70, y), (W - 70, y)], fill=(215, 215, 215), width=1)
+            y += 24
 
             chunk = txs[p_idx * rows_per_page : (p_idx + 1) * rows_per_page]
             if not chunk and p_idx == 0:
-                draw.text((75, y + 20), "No transactions recorded.", fill=(120, 120, 120), font=font_sm)
-            for idx_row, t in enumerate(chunk):
+                draw.text((70, y + 10), "No transactions recorded.", fill=(130, 130, 130), font=font_md)
+            for t in chunk:
                 if not isinstance(t, dict):
                     continue
-                if idx_row % 2 == 1:
-                    draw.rectangle([(60, y), (W - 60, y + 60)], fill=(249, 251, 253))
-                dt = str(t.get("created_at") or "")[:16]
-                desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:52]
-                tx_type = str(t.get("type") or "").lower()
+                dt = str(t.get("created_at") or "")[:10]
+                tm = str(t.get("created_at") or "")[11:16]
+                desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:46]
+                tx_type = str(t.get("type") or "Transaction").title()
+                sub = f"{tx_type}  •  {tm}" if tm else tx_type
                 amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
-                sign = "+" if "topup" in tx_type or "credit" in tx_type else ("-" if "spend" in tx_type or "pay" in tx_type else "")
-                amt_color = (22, 130, 60) if sign == "+" else ((190, 40, 40) if sign == "-" else (30, 40, 50))
+                sign = "+" if "topup" in tx_type.lower() or "credit" in tx_type.lower() else ("-" if "spend" in tx_type.lower() or "pay" in tx_type.lower() else "")
 
-                draw.text((75, y + 18), dt, fill=(60, 70, 80), font=font_sm)
-                draw.text((340, y + 18), desc, fill=(30, 40, 50), font=font_sm)
-                draw.text((980, y + 18), f"{sign}RM {amt_raw}", fill=amt_color, font=font_md)
-                draw.line([(60, y + 60), (W - 60, y + 60)], fill=(235, 240, 245), width=1)
-                y += 62
+                draw.text((70, y), dt, fill=(50, 50, 50), font=font_md)
+                draw.text((280, y), desc, fill=(20, 20, 20), font=font_md_b)
+                draw.text((280, y + 32), sub, fill=(130, 130, 130), font=font_sm)
+                right_text(W - 70, y, f"{sign}{amt_raw}", font_md, (20, 20, 20))
+                y += 78
+                draw.line([(70, y), (W - 70, y)], fill=(235, 235, 235), width=1)
+                y += 22
+
+            # Minimal footer
+            draw.line([(70, H - 100), (W - 70, H - 100)], fill=(230, 230, 230), width=1)
+            draw.text((70, H - 75), f"Oasis Rewards  |  Member ID #{uid}", fill=(140, 140, 140), font=font_sm)
+            right_text(W - 70, H - 75, f"Page {p_idx + 1} of {total_pages}", font_sm, (140, 140, 140))
 
             pages.append(img)
 
@@ -2612,57 +2624,70 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
 
         W = 900
         row_h = 84
-        H = 290 + max(1, len(txs)) * row_h + 60
-        img = Image.new("RGB", (W, H), (245, 248, 252))
+        H = 210 + max(1, len(txs)) * row_h + 60
+        img = Image.new("RGB", (W, H), (255, 255, 255))
         draw = ImageDraw.Draw(img)
 
-        font_lg = ImageFont.load_default()
+        def right_text_png(x_right, y_pos, text, fnt, fill_col):
+            bbox = draw.textbbox((0, 0), text, font=fnt)
+            tw = bbox[2] - bbox[0]
+            draw.text((x_right - tw, y_pos), text, fill=fill_col, font=fnt)
+
+        font_brand = ImageFont.load_default()
+        font_md_b = ImageFont.load_default()
         font_md = ImageFont.load_default()
         font_sm = ImageFont.load_default()
         for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
             try:
-                font_lg = ImageFont.truetype(fpath, 30)
-                font_md = ImageFont.truetype(fpath, 22)
+                font_brand = ImageFont.truetype(fpath, 34)
+                font_md_b = ImageFont.truetype(fpath, 20)
                 break
             except Exception:
                 pass
         for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
             try:
-                font_sm = ImageFont.truetype(fpath, 18)
+                font_md = ImageFont.truetype(fpath, 20)
+                font_sm = ImageFont.truetype(fpath, 16)
                 break
             except Exception:
                 pass
 
-        # Header (monochrome)
-        draw.rectangle([(0, 0), (W, 130)], fill=(20, 20, 20))
-        draw.text((40, 32), "OASIS REWARDS", fill=(255, 255, 255), font=font_lg)
-        draw.text((40, 76), f"Recent Transactions  |  {member_name}", fill=(200, 200, 200), font=font_sm)
+        # Minimalist header
+        draw.text((40, 36), "OASIS", fill=(18, 18, 18), font=font_brand)
+        right_text_png(W - 40, 34, "Recent Transactions", font_md_b, (18, 18, 18))
+        right_text_png(W - 40, 64, member_name, font_sm, (120, 120, 120))
 
-        # Balance & Points summary card
-        draw.rounded_rectangle([(30, 150), (W - 30, 235)], radius=14, fill=(255, 255, 255), outline=(220, 220, 220), width=2)
-        draw.text((60, 178), f"Wallet Balance: RM {balance}", fill=(20, 20, 20), font=font_md)
-        draw.text((540, 178), f"Total Points: {points} pts", fill=(20, 20, 20), font=font_md)
+        # Table top rule
+        y = 115
+        draw.line([(40, y), (W - 40, y)], fill=(30, 30, 30), width=2)
+        y += 14
+        draw.text((40, y), "Date", fill=(30, 30, 30), font=font_md_b)
+        draw.text((200, y), "Description", fill=(30, 30, 30), font=font_md_b)
+        right_text_png(W - 40, y, "(MYR)", font_md_b, (30, 30, 30))
+        y += 34
+        draw.line([(40, y), (W - 40, y)], fill=(220, 220, 220), width=1)
+        y += 18
 
-        # Transaction rows
-        y = 260
         if not txs:
-            draw.rounded_rectangle([(30, y), (W - 30, y + 70)], radius=12, fill=(255, 255, 255))
-            draw.text((60, y + 24), "No recent transactions found.", fill=(120, 130, 140), font=font_sm)
+            draw.text((40, y + 10), "No recent transactions found.", fill=(130, 130, 130), font=font_md)
         for t in txs:
             if not isinstance(t, dict):
                 continue
-            draw.rounded_rectangle([(30, y), (W - 30, y + 72)], radius=12, fill=(255, 255, 255), outline=(230, 236, 242), width=1)
-            dt = str(t.get("created_at") or "")[:16]
-            desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:40]
-            tx_type = str(t.get("type") or "").lower()
+            dt = str(t.get("created_at") or "")[:10]
+            tm = str(t.get("created_at") or "")[11:16]
+            desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:38]
+            tx_type = str(t.get("type") or "Transaction").title()
+            sub = f"{tx_type}  •  {tm}" if tm else tx_type
             amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
-            sign = "+" if "topup" in tx_type or "credit" in tx_type else ("-" if "spend" in tx_type or "pay" in tx_type else "")
-            amt_color = (22, 130, 60) if sign == "+" else ((190, 40, 40) if sign == "-" else (30, 40, 50))
+            sign = "+" if "topup" in tx_type.lower() or "credit" in tx_type.lower() else ("-" if "spend" in tx_type.lower() or "pay" in tx_type.lower() else "")
 
-            draw.text((55, y + 14), desc, fill=(25, 35, 45), font=font_md)
-            draw.text((55, y + 44), dt, fill=(120, 130, 145), font=font_sm)
-            draw.text((W - 220, y + 24), f"{sign}RM {amt_raw}", fill=amt_color, font=font_md)
-            y += row_h
+            draw.text((40, y), dt, fill=(60, 60, 60), font=font_md)
+            draw.text((200, y), desc, fill=(20, 20, 20), font=font_md_b)
+            draw.text((200, y + 28), sub, fill=(130, 130, 130), font=font_sm)
+            right_text_png(W - 40, y, f"{sign}{amt_raw}", font_md, (20, 20, 20))
+            y += 64
+            draw.line([(40, y), (W - 40, y)], fill=(235, 235, 235), width=1)
+            y += 18
 
         buf = io.BytesIO()
         img.save(buf, format="PNG")
