@@ -610,227 +610,83 @@ def render_member_qr_badge(
     currency: str = "RM",
 ) -> io.BytesIO:
     """
-    Renders the modern Counter Pass with both 1D Barcode and 2D QR Code:
-    - 1D Code 128 Barcode on top for handheld laser scanner guns
-    - High-contrast 2D QR Code in center for cameras / smartphones
-    - Cashier metrics shelf for Points, Balance, and Active Vouchers
+    Renders a clean, minimalist dark digital membership pass:
+    - Circular brand logo + Brand Name
+    - Normal title-case Member Name & Tier ('Member' instead of 'DEFAULT')
+    - Balance, Points, and Vouchers above the QR code
+    - Primary QR code in a crisp white rounded container with generous margins
     """
-    W, H = 720, 1020
-    bg_color = (241, 244, 248)
-    img = Image.new("RGB", (W, H), bg_color)
+    W, H = 760, 860
+    img = Image.new("RGB", (W, H), (245, 245, 245))
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_bebas_font(20)
-    font_name = get_bebas_font(44)
-    font_tier = get_bebas_font(18)
-    font_id = get_bebas_font(18)
-    font_barcode = get_bebas_font(24)
-    font_stat_val = get_bebas_font(30)
-    font_stat_lbl = get_bebas_font(15)
-    font_footer = get_bebas_font(15)
+    pad = 20
+    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=32, fill=(28, 28, 30))
 
-    # 1. Header: Dynamic Brand Text
-    brand_clean = (brand_name or "").strip().upper()
-    if brand_clean:
-        try:
-            b_box = font_brand.getbbox(brand_clean)
-            b_w = b_box[2] - b_box[0]
-        except Exception:
-            b_w = len(brand_clean) * 10
-        draw.text(((W - b_w) // 2, 34), brand_clean, fill=(100, 116, 139), font=font_brand)
+    font_brand = get_font(24, bold=True)
+    font_name = get_font(34, bold=True)
+    font_tier = get_font(18, bold=False)
+    font_lbl = get_font(18, bold=False)
+    font_val = get_font(26, bold=True)
+    font_num = get_font(22, bold=False)
 
-    # Member Name
-    m_name = (member_name or "MEMBER").strip().upper()
-    try:
-        n_box = font_name.getbbox(m_name)
-        n_w = n_box[2] - n_box[0]
-    except Exception:
-        n_w = len(m_name) * 22
-    draw.text(((W - n_w) // 2, 60), m_name, fill=(15, 23, 42), font=font_name)
-
-    # Dynamic Tier / Member ID Badge Pill
-    has_tier = bool(tier_name and tier_name.strip() and tier_name.strip().lower() not in ["none", "null"])
-    t_text = f"★ {tier_name.strip().upper()}" if has_tier else ""
-    id_str = str(member_id)
-    id_text = f"#{id_str.zfill(8) if id_str.isdigit() else id_str}" if member_id else ""
-
-    badge_pad_x = 16
-    badge_pad_y = 4
-    pill_h = 28
-    gap = 12
-
-    if has_tier:
-        try:
-            t_box = font_tier.getbbox(t_text)
-            t_w = t_box[2] - t_box[0]
-            id_box = font_id.getbbox(id_text)
-            id_w = id_box[2] - id_box[0]
-        except Exception:
-            t_w = len(t_text) * 9
-            id_w = len(id_text) * 9
-
-        pill_w = t_w + (badge_pad_x * 2)
-        total_w = pill_w + gap + id_w
-        start_x = (W - total_w) // 2
-        pill_y = 112
-
-        draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(254, 243, 199), outline=(245, 158, 11), width=1)
-        draw.text((start_x + badge_pad_x, pill_y + badge_pad_y), t_text, fill=(180, 83, 9), font=font_tier)
-        draw.text((start_x + pill_w + gap, pill_y + badge_pad_y + 1), id_text, fill=(148, 163, 184), font=font_id)
+    # 1. Header: Circular Brand Logo + Brand Name
+    emblem = _get_cached_emblem(logo_path, l_diam=48) if logo_path else None
+    if emblem:
+        img.paste(emblem, (48, 46), emblem)
     else:
-        try:
-            id_box = font_id.getbbox(id_text)
-            id_w = id_box[2] - id_box[0]
-        except Exception:
-            id_w = len(id_text) * 9
-        pill_w = id_w + (badge_pad_x * 2)
-        start_x = (W - pill_w) // 2
-        pill_y = 112
-        draw.rounded_rectangle([start_x, pill_y, start_x + pill_w, pill_y + pill_h], radius=14, fill=(241, 245, 249))
-        draw.text((start_x + badge_pad_x, pill_y + badge_pad_y + 1), id_text, fill=(100, 116, 139), font=font_id)
+        draw.ellipse([(48, 46), (96, 94)], fill=(255, 255, 255))
+        draw.text((64, 56), (brand_name or "O")[0].upper(), fill=(28, 28, 30), font=font_brand)
 
-    # 2. White Card Container (Houses Barcode + QR)
-    card_w, card_h = 560, 640
-    card_x = (W - card_w) // 2
-    card_y = 155
-    draw.rounded_rectangle([card_x, card_y + 8, card_x + card_w, card_y + card_h + 8], radius=36, fill=(216, 221, 229))
-    draw.rounded_rectangle([card_x, card_y, card_x + card_w, card_y + card_h], radius=36, fill=(255, 255, 255))
+    brand_clean = (brand_name or "Oasis").strip()
+    draw.text((112, 56), brand_clean, fill=(255, 255, 255), font=font_brand)
+    draw.line([(pad, 114), (W - pad, 114)], fill=(54, 54, 56), width=2)
 
-    # 3. 1D Barcode on top
-    raw_code = str(barcode_data or member_id or "").strip()
-    if raw_code:
-        modules = _generate_code128_auto(raw_code)
-        max_barcode_w = 460
-        mod_w = min(2.4, max_barcode_w / len(modules))
-        total_bar_w = int(len(modules) * mod_w)
-        bar_x = card_x + (card_w - total_bar_w) // 2
-        bar_y = card_y + 36
-        bar_h = 72
+    # 2. Member Name (normal title case) & Tier ('Member' instead of 'DEFAULT')
+    m_name = (member_name or "Member").strip().title()
+    draw.text((48, 138), m_name, fill=(255, 255, 255), font=font_name)
 
-        curr_x = float(bar_x)
-        for m in modules:
-            next_x = curr_x + mod_w
-            if m == 1:
-                draw.rectangle([int(curr_x), bar_y, int(next_x), bar_y + bar_h], fill=(15, 23, 42))
-            curr_x = next_x
-
-        # Text below barcode
-        try:
-            pb = font_barcode.getbbox(raw_code)
-            pw = pb[2] - pb[0]
-        except Exception:
-            pw = len(raw_code) * 12
-        draw.text((card_x + (card_w - pw) // 2, bar_y + bar_h + 8), raw_code, fill=(15, 23, 42), font=font_barcode)
-        qr_top_y = bar_y + bar_h + 44
+    t_clean = (tier_name or "").strip()
+    if not t_clean or t_clean.upper() == "DEFAULT":
+        t_clean = "Member"
     else:
-        qr_top_y = card_y + 30
+        t_clean = t_clean.title()
+    draw.text((48, 184), t_clean, fill=(165, 165, 170), font=font_tier)
 
-    # 4. QR Code
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
-        box_size=1,
-        border=2,
-    )
-    qr.add_data(qr_data or "https://qrc.tf")
-    qr.make(fit=True)
-    qr_matrix = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    # 3. Balance, Points, Vouchers above the QR code
+    stats_y = 236
+    col_x = [48, 290, 520]
+    stats = [
+        ("Balance", f"{currency} {float(wallet_balance or 0):.2f}"),
+        ("Points", f"{int(points or 0)}"),
+        ("Vouchers", f"{int(vouchers_count or 0)}"),
+    ]
+    for idx_s, (lbl, val) in enumerate(stats):
+        draw.text((col_x[idx_s], stats_y), lbl, fill=(165, 165, 170), font=font_lbl)
+        draw.text((col_x[idx_s], stats_y + 26), val, fill=(255, 255, 255), font=font_val)
 
-    qr_size = 350
-    qr_matrix = qr_matrix.resize((qr_size, qr_size), Image.Resampling.NEAREST)
-    qr_x = card_x + (card_w - qr_size) // 2
-    img.paste(qr_matrix, (qr_x, qr_top_y))
+    # 4. Primary QR Code in white rounded container with sufficient white margins
+    qr_box_size = 360
+    qx1 = (W - qr_box_size) // 2
+    qy1 = 338
+    draw.rounded_rectangle([(qx1, qy1), (qx1 + qr_box_size, qy1 + qr_box_size)], radius=26, fill=(255, 255, 255))
 
-    # Center Brand Emblem in QR (Disabled when logo_path is None, empty, or False for clean scanning)
-    if logo_path and str(logo_path).strip().lower() not in ["none", "null", "false", ""]:
-        resolved_logo = str(logo_path).strip()
-    else:
-        resolved_logo = None
+    qr_payload = str(qr_data or barcode_data or member_id or "").strip()
+    if qr_payload:
+        qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
+        qr.add_data(qr_payload)
+        qr.make(fit=True)
+        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+        qr_inner = 304
+        qr_img = qr_img.resize((qr_inner, qr_inner), Image.NEAREST)
+        img.paste(qr_img, (qx1 + (qr_box_size - qr_inner) // 2, qy1 + (qr_box_size - qr_inner) // 2))
 
-    if resolved_logo and os.path.exists(resolved_logo):
-        emblem = _get_cached_emblem(resolved_logo, l_diam=70)
-        if emblem is not None:
-            e_x = qr_x + (qr_size - emblem.width) // 2
-            e_y = qr_top_y + (qr_size - emblem.height) // 2
-            img.paste(emblem, (e_x, e_y), emblem)
-
-    # 5. Metrics Shelf (Points, Balance, Vouchers)
-    shelf_x = card_x
-    shelf_y = card_y + card_h + 24
-    shelf_w = card_w
-    shelf_h = 96
-
-    draw.rounded_rectangle([shelf_x, shelf_y + 4, shelf_x + shelf_w, shelf_y + shelf_h + 4], radius=24, fill=(226, 232, 240))
-    draw.rounded_rectangle([shelf_x, shelf_y, shelf_x + shelf_w, shelf_y + shelf_h], radius=24, fill=(255, 255, 255), outline=(226, 232, 240), width=1)
-
-    col_w = shelf_w // 3
-    div1_x = shelf_x + col_w
-    div2_x = shelf_x + (col_w * 2)
-    draw.line([div1_x, shelf_y + 18, div1_x, shelf_y + shelf_h - 18], fill=(226, 232, 240), width=1)
-    draw.line([div2_x, shelf_y + 18, div2_x, shelf_y + shelf_h - 18], fill=(226, 232, 240), width=1)
-
-    # Metric 1: Points
-    p_val_str = f"{points:,}"
-    try:
-        pv_box = font_stat_val.getbbox(p_val_str)
-        pv_w = pv_box[2] - pv_box[0]
-    except Exception:
-        pv_w = len(p_val_str) * 15
-    col1_cx = shelf_x + col_w // 2
-    draw.text((col1_cx - pv_w // 2, shelf_y + 20), p_val_str, fill=(15, 23, 42), font=font_stat_val)
-
-    p_lbl_str = "POINTS"
-    try:
-        pl_box = font_stat_lbl.getbbox(p_lbl_str)
-        pl_w = pl_box[2] - pl_box[0]
-    except Exception:
-        pl_w = len(p_lbl_str) * 8
-    draw.text((col1_cx - pl_w // 2, shelf_y + 54), p_lbl_str, fill=(100, 116, 139), font=font_stat_lbl)
-
-    # Metric 2: Wallet Balance
-    bal_str = f"{currency} {wallet_balance:.2f}"
-    try:
-        rv_box = font_stat_val.getbbox(bal_str)
-        rv_w = rv_box[2] - rv_box[0]
-    except Exception:
-        rv_w = len(bal_str) * 15
-    col2_cx = shelf_x + col_w + col_w // 2
-    draw.text((col2_cx - rv_w // 2, shelf_y + 20), bal_str, fill=(16, 185, 129), font=font_stat_val)
-
-    r_lbl_str = "BALANCE"
-    try:
-        rl_box = font_stat_lbl.getbbox(r_lbl_str)
-        rl_w = rl_box[2] - rl_box[0]
-    except Exception:
-        rl_w = len(r_lbl_str) * 8
-    draw.text((col2_cx - rl_w // 2, shelf_y + 54), r_lbl_str, fill=(100, 116, 139), font=font_stat_lbl)
-
-    # Metric 3: Active Vouchers
-    v_val_str = str(vouchers_count)
-    try:
-        vv_box = font_stat_val.getbbox(v_val_str)
-        vv_w = vv_box[2] - vv_box[0]
-    except Exception:
-        vv_w = len(v_val_str) * 15
-    col3_cx = shelf_x + (col_w * 2) + col_w // 2
-    draw.text((col3_cx - vv_w // 2, shelf_y + 20), v_val_str, fill=(15, 23, 42), font=font_stat_val)
-
-    v_lbl_str = "VOUCHERS"
-    try:
-        vl_box = font_stat_lbl.getbbox(v_lbl_str)
-        vl_w = vl_box[2] - vl_box[0]
-    except Exception:
-        vl_w = len(v_lbl_str) * 8
-    draw.text((col3_cx - vl_w // 2, shelf_y + 54), v_lbl_str, fill=(100, 116, 139), font=font_stat_lbl)
-
-    # 6. Footer instruction
-    footer_text = "SCAN AT COUNTER TO EARN & REDEEM POINTS"
-    try:
-        f_box = font_footer.getbbox(footer_text)
-        f_w = f_box[2] - f_box[0]
-    except Exception:
-        f_w = len(footer_text) * 8
-    draw.text(((W - f_w) // 2, shelf_y + shelf_h + 20), footer_text, fill=(148, 163, 184), font=font_footer)
+    # 5. Phone / Member number centered below QR
+    num_text = str(barcode_data or member_id or "").strip()
+    if num_text:
+        bbox = font_num.getbbox(num_text)
+        nw = bbox[2] - bbox[0]
+        draw.text(((W - nw) // 2, qy1 + qr_box_size + 32), num_text, fill=(225, 225, 230), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
