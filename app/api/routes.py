@@ -638,8 +638,9 @@ async def get_visual_member_qr_badge(
     user_id: str,
     version: Optional[str] = None,
     tenant_id: Optional[str] = Query(None),
+    secret: Optional[str] = Query(None),
 ):
-    raw_bytes, _ = await _render_and_cache_qr_badge(user_id, version, secret=request.query_params.get("secret"))
+    raw_bytes, _ = await _render_and_cache_qr_badge(user_id, version, secret=secret)
     return _png_response(raw_bytes, max_age=_QR_CACHE_MAX_AGE_SECONDS)
 
 
