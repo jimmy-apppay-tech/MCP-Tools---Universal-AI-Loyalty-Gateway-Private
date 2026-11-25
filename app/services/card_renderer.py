@@ -611,12 +611,45 @@ def render_member_qr_badge(
 ) -> io.BytesIO:
     """
     Renders a clean, minimalist dark digital membership pass:
-    - Circular brand logo + Brand Name
+    - Circular brand logo + dynamic Merchant Name
     - Normal title-case Member Name & Tier ('Member' instead of 'DEFAULT')
-    - Balance, Points, and Vouchers above the QR code
-    - Primary QR code in a crisp white rounded container with generous margins
+    - Balance, Points, and Vouchers with crisp monochrome vector icons above the QR
+    - Primary QR code + 1D Code 128 barcode & phone number
     """
-    W, H = 760, 860
+    import math
+
+    def _draw_wallet_icon(size=22, color=(165, 165, 170)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(8, 16), (s - 8, s - 14)], radius=10, outline=color, width=6)
+        d.rounded_rectangle([(s - 34, s // 2 - 8), (s - 6, s // 2 + 12)], radius=6, fill=(28, 28, 30), outline=color, width=5)
+        d.ellipse([(s - 24, s // 2 - 2), (s - 14, s // 2 + 8)], fill=color)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_points_icon(size=22, color=(165, 165, 170)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        cx, cy = s / 2, s / 2
+        r_out, r_in = s * 0.42, s * 0.18
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        d.polygon(pts, outline=color, width=6)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_voucher_icon(size=22, color=(165, 165, 170)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(8, 18), (s - 8, s - 18)], radius=8, outline=color, width=6)
+        d.line([(s * 0.36, 20), (s * 0.36, s - 20)], fill=color, width=5)
+        return im.resize((size, size), Image.LANCZOS)
+
+    W, H = 760, 960
     img = Image.new("RGB", (W, H), (245, 245, 245))
     draw = ImageDraw.Draw(img)
 
@@ -628,10 +661,11 @@ def render_member_qr_badge(
     font_tier = get_font(18, bold=False)
     font_lbl = get_font(18, bold=False)
     font_val = get_font(26, bold=True)
-    font_num = get_font(22, bold=False)
+    font_num = get_font(20, bold=False)
 
-    # 1. Header: Circular Brand Logo + Brand Name
-    emblem = _get_cached_emblem(logo_path, l_diam=48) if logo_path else None
+    # 1. Header: Circular Brand Logo + Dynamic Merchant Name
+    resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
+    emblem = _get_cached_emblem(resolved_logo, l_diam=48)
     if emblem:
         img.paste(emblem, (48, 46), emblem)
     else:
@@ -653,40 +687,51 @@ def render_member_qr_badge(
         t_clean = t_clean.title()
     draw.text((48, 184), t_clean, fill=(165, 165, 170), font=font_tier)
 
-    # 3. Balance, Points, Vouchers above the QR code
+    # 3. Balance, Points, Vouchers with crisp vector icons
     stats_y = 236
     col_x = [48, 290, 520]
     stats = [
-        ("Balance", f"{currency} {float(wallet_balance or 0):.2f}"),
-        ("Points", f"{int(points or 0)}"),
-        ("Vouchers", f"{int(vouchers_count or 0)}"),
+        ("Balance", f"{currency} {float(wallet_balance or 0):.2f}", _draw_wallet_icon()),
+        ("Points", f"{int(points or 0)}", _draw_points_icon()),
+        ("Vouchers", f"{int(vouchers_count or 0)}", _draw_voucher_icon()),
     ]
-    for idx_s, (lbl, val) in enumerate(stats):
-        draw.text((col_x[idx_s], stats_y), lbl, fill=(165, 165, 170), font=font_lbl)
-        draw.text((col_x[idx_s], stats_y + 26), val, fill=(255, 255, 255), font=font_val)
+    for idx_s, (lbl, val, ic) in enumerate(stats):
+        img.paste(ic, (col_x[idx_s], stats_y - 1), ic)
+        draw.text((col_x[idx_s] + 28, stats_y), lbl, fill=(165, 165, 170), font=font_lbl)
+        draw.text((col_x[idx_s], stats_y + 28), val, fill=(255, 255, 255), font=font_val)
 
-    # 4. Primary QR Code in white rounded container with sufficient white margins
-    qr_box_size = 360
+    # 4. Primary QR Code in white rounded container
+    qr_box_size = 340
     qx1 = (W - qr_box_size) // 2
-    qy1 = 338
-    draw.rounded_rectangle([(qx1, qy1), (qx1 + qr_box_size, qy1 + qr_box_size)], radius=26, fill=(255, 255, 255))
+    qy1 = 334
+    draw.rounded_rectangle([(qx1, qy1), (qx1 + qr_box_size, qy1 + qr_box_size)], radius=24, fill=(255, 255, 255))
 
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
         qr.add_data(qr_payload)
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-        qr_inner = 304
-        qr_img = qr_img.resize((qr_inner, qr_inner), Image.NEAREST)
-        img.paste(qr_img, (qx1 + (qr_box_size - qr_inner) // 2, qy1 + (qr_box_size - qr_inner) // 2))
+        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((290, 290), Image.NEAREST)
+        img.paste(qr_img, (qx1 + 25, qy1 + 25))
 
-    # 5. Phone / Member number centered below QR
+    # 5. 1D Code 128 Barcode + Phone Number
     num_text = str(barcode_data or member_id or "").strip()
+    bc_box_w, bc_box_h = 420, 120
+    bx1 = (W - bc_box_w) // 2
+    by1 = qy1 + qr_box_size + 28
+    draw.rounded_rectangle([(bx1, by1), (bx1 + bc_box_w, by1 + bc_box_h)], radius=18, fill=(255, 255, 255))
+
     if num_text:
+        bc_bars = _generate_code128_auto(num_text)
+        if bc_bars:
+            bar_w = 360 / len(bc_bars)
+            for bi, bit in enumerate(bc_bars):
+                if bit == 1:
+                    x0 = bx1 + 30 + bi * bar_w
+                    draw.rectangle([(x0, by1 + 14), (x0 + bar_w, by1 + 80)], fill=(0, 0, 0))
         bbox = font_num.getbbox(num_text)
         nw = bbox[2] - bbox[0]
-        draw.text(((W - nw) // 2, qy1 + qr_box_size + 32), num_text, fill=(225, 225, 230), font=font_num)
+        draw.text(((W - nw) // 2, by1 + 88), num_text, fill=(28, 28, 30), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
