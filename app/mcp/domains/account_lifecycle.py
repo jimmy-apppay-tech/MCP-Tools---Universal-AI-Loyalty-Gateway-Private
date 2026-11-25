@@ -463,7 +463,7 @@ SCHEMA = {
 
                 "type": "string",
 
-                "enum": ["check_availability", "get_form", "register", "update_profile", "topup"],
+                "enum": ["check_availability", "get_form", "compile_meta_flow", "sync_meta_flow", "register", "update_profile", "topup"],
 
                 "description": (
 
@@ -967,23 +967,67 @@ async def execute(
 
 
         return {
-
             "status": "success",
-
             "form_id": form_id,
-
             "form_title": res.get("form", {}).get("name", "Member Registration Form") if isinstance(res.get("form"), dict) else "Member Registration Form",
-
             "is_dynamic": True,
-
             "total_fields": len(parsed_fields),
-
             "required_fields_count": sum(1 for f in parsed_fields if f["is_required"]),
-
             "fields": parsed_fields,
-
             "instruction": "Prompt the user to supply these fields, then call action='register' with data."
+        }
 
+    # Action 2b: Compile or Sync CRM Form to Meta WhatsApp Flow
+    elif action in ("compile_meta_flow", "sync_meta_flow"):
+        res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+        columns = res.get("columns", []) if isinstance(res, dict) else []
+        if not isinstance(columns, list):
+            columns = []
+        form_title = res.get("form", {}).get("name", f"Form {form_id}") if isinstance(res.get("form"), dict) else f"Form {form_id}"
+        brand_name = driver.get_setting("brand_name", "Loyalty")
+
+        from app.services.whatsapp_flow_compiler import compile_crm_form_to_whatsapp_flow
+        flow_json = compile_crm_form_to_whatsapp_flow(
+            columns,
+            brand_name=brand_name,
+            form_title=str(data.get("form_title") or form_title),
+            screen_id=str(data.get("screen_id") or f"FORM_{form_id}_SCREEN"),
+            footer_label=str(data.get("footer_label") or "Submit"),
+        )
+
+        if action == "compile_meta_flow":
+            return {
+                "status": "success",
+                "form_id": form_id,
+                "form_title": form_title,
+                "flow_json": flow_json
+            }
+
+        # sync_meta_flow: push compiled flow JSON to Meta Graph API
+        flow_id = str(data.get("flow_id") or kwargs.get("flow_id") or os.getenv("META_FLOW_ID", "")).strip()
+        meta_token = str(data.get("meta_token") or kwargs.get("meta_token") or os.getenv("META_WA_ACCESS_TOKEN", "")).strip()
+        if not flow_id or not meta_token:
+            return {
+                "status": "error",
+                "message": "flow_id and meta_token (or META_FLOW_ID / META_WA_ACCESS_TOKEN env vars) are required to sync to Meta.",
+                "flow_json": flow_json
+            }
+
+        import httpx, json as json_mod
+        url = f"https://graph.facebook.com/v21.0/{flow_id}/assets"
+        files = {
+            "name": (None, "flow.json"),
+            "asset_type": (None, "FLOW_JSON"),
+            "file": ("flow.json", json_mod.dumps(flow_json), "application/json")
+        }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            mr = await client.post(url, headers={"Authorization": f"Bearer {meta_token}"}, files=files)
+        return {
+            "status": "success" if mr.status_code == 200 else "error",
+            "http_status": mr.status_code,
+            "flow_id": flow_id,
+            "form_id": form_id,
+            "meta_response": mr.json() if mr.headers.get("content-type", "").startswith("application/json") else mr.text
         }
 
 

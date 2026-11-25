@@ -33,12 +33,36 @@ GENDER_OPTIONS = [
 ]
 
 
-def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name: str = "Member") -> Dict[str, Any]:
+def compile_crm_form_to_whatsapp_flow(
+    columns: List[Dict[str, Any]],
+    brand_name: str = "Member",
+    form_title: str = "Registration",
+    screen_id: str = "FORM_SCREEN",
+    footer_label: str = "Submit",
+) -> Dict[str, Any]:
     """
     Translates raw App360 CRM columns into a validated Meta WhatsApp Flow JSON schema.
+    Reads select_options, labels, types, and required flags dynamically from CRM API.
     """
     children = []
     payload_map = {}
+
+    def _parse_select_options(col_obj: Dict[str, Any], fallback: List[tuple]) -> List[Dict[str, str]]:
+        raw_opts = col_obj.get("select_options")
+        parsed = []
+        if isinstance(raw_opts, list) and raw_opts:
+            for item in raw_opts:
+                if isinstance(item, dict):
+                    oid = str(item.get("value") or item.get("id") or item.get("key") or item.get("name") or "").strip()
+                    otitle = str(item.get("label") or item.get("name") or item.get("title") or oid).strip()
+                    if oid:
+                        parsed.append({"id": oid, "title": otitle})
+                elif isinstance(item, str) and item.strip():
+                    parsed.append({"id": item.strip(), "title": item.strip()})
+        elif isinstance(raw_opts, dict) and raw_opts:
+            for k, v in raw_opts.items():
+                parsed.append({"id": str(k), "title": str(v)})
+        return parsed if parsed else [{"id": k, "title": v} for k, v in fallback]
 
     # Iterate CRM columns in exact order defined by admin
     for col in columns:
@@ -64,7 +88,7 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
                 "name": clean_field_name,
                 "label": col_name or "Gender",
                 "required": is_req,
-                "data-source": [{"id": gid, "title": gtitle} for gid, gtitle in GENDER_OPTIONS]
+                "data-source": _parse_select_options(col, GENDER_OPTIONS)
             })
         elif col_prefill == "birthday" or col_type == "date":
             children.append({
@@ -79,7 +103,15 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
                 "name": clean_field_name,
                 "label": col_name or "State",
                 "required": is_req,
-                "data-source": [{"id": sid, "title": stitle} for sid, stitle in MALAYSIA_STATES_ORDERED]
+                "data-source": _parse_select_options(col, MALAYSIA_STATES_ORDERED)
+            })
+        elif col_type == "select" and col.get("select_options"):
+            children.append({
+                "type": "Dropdown",
+                "name": clean_field_name,
+                "label": col_name,
+                "required": is_req,
+                "data-source": _parse_select_options(col, [])
             })
         elif "password" in col_prefill or col_type == "password":
             children.append({
@@ -98,10 +130,10 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
                 "required": is_req
             })
 
-    # 3. Footer Action (Submits form data directly to Meta $\rightarrow$ n8n webhook)
+    # 3. Footer Action (Submits form data directly to Meta -> n8n webhook)
     children.append({
         "type": "Footer",
-        "label": "Complete Registration",
+        "label": footer_label,
         "on-click-action": {
             "name": "complete",
             "payload": payload_map
@@ -113,8 +145,8 @@ def compile_crm_form_to_whatsapp_flow(columns: List[Dict[str, Any]], brand_name:
         "version": "7.3",
         "screens": [
             {
-                "id": "REGISTER_SCREEN",
-                "title": "Registration",
+                "id": screen_id,
+                "title": form_title,
                 "terminal": True,
                 "data": {},
                 "layout": {
