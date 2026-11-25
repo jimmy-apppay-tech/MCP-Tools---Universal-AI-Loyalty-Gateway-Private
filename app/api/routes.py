@@ -519,8 +519,12 @@ async def _render_and_cache_qr_badge(
             driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
             timeout=5.0,
         )
-        profile_res, vouchers_res = await asyncio.gather(
-            profile_task, vouchers_task, return_exceptions=True
+        points_task = asyncio.wait_for(
+            driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
+            timeout=5.0,
+        )
+        profile_res, vouchers_res, points_res = await asyncio.gather(
+            profile_task, vouchers_task, points_task, return_exceptions=True
         )
 
         profile_data = profile_res if isinstance(profile_res, dict) else {}
@@ -545,7 +549,7 @@ async def _render_and_cache_qr_badge(
         brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
         tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
         wallet_balance = float(profile_data.get("balance") or 0.0)
-        points = int(profile_data.get("point_balance") or 0)
+        points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
         currency = str(driver.get_setting("currency", "RM") or "RM").strip()
         cash_rebate = f"{currency} 0.00"
 
