@@ -2529,22 +2529,22 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
             img = Image.new("RGB", (W, H), (255, 255, 255))
             draw = ImageDraw.Draw(img)
 
-            # Header bar
-            draw.rectangle([(0, 0), (W, 150)], fill=(18, 52, 86))
+            # Header bar (monochrome)
+            draw.rectangle([(0, 0), (W, 150)], fill=(20, 20, 20))
             draw.text((60, 42), "OASIS REWARDS - E-STATEMENT", fill=(255, 255, 255), font=font_lg)
-            draw.text((60, 95), f"Member: {member_name} ({contact})   |   ID: #{uid}", fill=(200, 220, 240), font=font_sm)
-            draw.text((W - 280, 95), f"Page {p_idx + 1} of {total_pages}", fill=(200, 220, 240), font=font_sm)
+            draw.text((60, 95), f"Member: {member_name} ({contact})   |   ID: #{uid}", fill=(200, 200, 200), font=font_sm)
+            draw.text((W - 280, 95), f"Page {p_idx + 1} of {total_pages}", fill=(200, 200, 200), font=font_sm)
 
             # Summary box on page 1
             y = 190
             if p_idx == 0:
-                draw.rectangle([(60, y), (W - 60, y + 90)], fill=(244, 247, 250), outline=(215, 225, 235), width=2)
-                draw.text((90, y + 28), f"Current Wallet Balance: RM {balance}", fill=(18, 52, 86), font=font_md)
-                draw.text((650, y + 28), f"Total Points: {points} pts", fill=(18, 52, 86), font=font_md)
+                draw.rectangle([(60, y), (W - 60, y + 90)], fill=(246, 246, 246), outline=(220, 220, 220), width=2)
+                draw.text((90, y + 28), f"Current Wallet Balance: RM {balance}", fill=(20, 20, 20), font=font_md)
+                draw.text((650, y + 28), f"Total Points: {points} pts", fill=(20, 20, 20), font=font_md)
                 y += 125
 
             # Table header
-            draw.rectangle([(60, y), (W - 60, y + 48)], fill=(230, 237, 245))
+            draw.rectangle([(60, y), (W - 60, y + 48)], fill=(235, 235, 235))
             draw.text((75, y + 12), "Date / Time", fill=(30, 40, 50), font=font_md)
             draw.text((340, y + 12), "Description", fill=(30, 40, 50), font=font_md)
             draw.text((980, y + 12), "Amount", fill=(30, 40, 50), font=font_md)
@@ -2633,15 +2633,15 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
             except Exception:
                 pass
 
-        # Header
-        draw.rectangle([(0, 0), (W, 130)], fill=(18, 52, 86))
+        # Header (monochrome)
+        draw.rectangle([(0, 0), (W, 130)], fill=(20, 20, 20))
         draw.text((40, 32), "OASIS REWARDS", fill=(255, 255, 255), font=font_lg)
-        draw.text((40, 76), f"Recent Transactions  |  {member_name}", fill=(200, 220, 240), font=font_sm)
+        draw.text((40, 76), f"Recent Transactions  |  {member_name}", fill=(200, 200, 200), font=font_sm)
 
         # Balance & Points summary card
-        draw.rounded_rectangle([(30, 150), (W - 30, 235)], radius=14, fill=(255, 255, 255), outline=(220, 230, 240), width=2)
-        draw.text((60, 178), f"Wallet Balance: RM {balance}", fill=(18, 52, 86), font=font_md)
-        draw.text((540, 178), f"Total Points: {points} pts", fill=(18, 52, 86), font=font_md)
+        draw.rounded_rectangle([(30, 150), (W - 30, 235)], radius=14, fill=(255, 255, 255), outline=(220, 220, 220), width=2)
+        draw.text((60, 178), f"Wallet Balance: RM {balance}", fill=(20, 20, 20), font=font_md)
+        draw.text((540, 178), f"Total Points: {points} pts", fill=(20, 20, 20), font=font_md)
 
         # Transaction rows
         y = 260
