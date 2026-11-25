@@ -20,9 +20,13 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 @lru_cache(maxsize=32)
 def get_font(size: int, bold: bool = False):
-    font_names = ["arialbd.ttf" if bold else "arial.ttf", "segoeuib.ttf" if bold else "segoeui.ttf"]
-    for name in font_names:
-        font_path = os.path.join(r"C:\Windows\Fonts", name)
+    fname = "arialbd.ttf" if bold else "arial.ttf"
+    candidates = [
+        os.path.join("app", "assets", "fonts", fname),
+        os.path.join(r"C:\Windows\Fonts", fname),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for font_path in candidates:
         if os.path.exists(font_path):
             try:
                 return ImageFont.truetype(font_path, size)
