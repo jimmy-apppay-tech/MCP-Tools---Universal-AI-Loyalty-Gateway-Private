@@ -2529,6 +2529,20 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
             except Exception:
                 pass
 
+        logo_img = None
+        try:
+            import httpx
+            logo_url = driver.get_setting("logo_url") or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                lr = await client.get(logo_url)
+                if lr.status_code == 200:
+                    logo_raw = Image.open(io.BytesIO(lr.content)).convert("RGBA")
+                    lh = 64
+                    lw = int(logo_raw.width * (lh / max(1, logo_raw.height)))
+                    logo_img = logo_raw.resize((lw, lh), Image.LANCZOS)
+        except Exception:
+            logo_img = None
+
         for p_idx in range(total_pages):
             img = Image.new("RGB", (W, H), (255, 255, 255))
             draw = ImageDraw.Draw(img)
@@ -2539,7 +2553,10 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
                 draw.text((x_right - tw, y_pos), text, fill=fill_col, font=fnt)
 
             # Minimalist header
-            draw.text((70, 75), "OASIS", fill=(18, 18, 18), font=font_brand)
+            if logo_img:
+                img.paste(logo_img, (70, 68), logo_img)
+            else:
+                draw.text((70, 75), "OASIS", fill=(18, 18, 18), font=font_brand)
             right_text(W - 70, 70, "Wallet Account Statement", font_title, (18, 18, 18))
             right_text(W - 70, 110, f"{member_name}  |  {contact}", font_sm, (110, 110, 110))
 
@@ -2653,7 +2670,24 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
                 pass
 
         # Minimalist header
-        draw.text((40, 36), "OASIS", fill=(18, 18, 18), font=font_brand)
+        logo_png = None
+        try:
+            import httpx
+            logo_url = driver.get_setting("logo_url") or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                lr = await client.get(logo_url)
+                if lr.status_code == 200:
+                    logo_raw = Image.open(io.BytesIO(lr.content)).convert("RGBA")
+                    lh = 48
+                    lw = int(logo_raw.width * (lh / max(1, logo_raw.height)))
+                    logo_png = logo_raw.resize((lw, lh), Image.LANCZOS)
+        except Exception:
+            logo_png = None
+
+        if logo_png:
+            img.paste(logo_png, (40, 30), logo_png)
+        else:
+            draw.text((40, 36), "OASIS", fill=(18, 18, 18), font=font_brand)
         right_text_png(W - 40, 34, "Recent Transactions", font_md_b, (18, 18, 18))
         right_text_png(W - 40, 64, member_name, font_sm, (120, 120, 120))
 
