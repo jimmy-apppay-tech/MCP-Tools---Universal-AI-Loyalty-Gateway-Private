@@ -615,10 +615,10 @@ def render_member_qr_badge(
 ) -> io.BytesIO:
     """
     Renders a sleek, dark minimalist digital membership pass:
-    - Circular brand logo + dynamic Merchant Name + 'MEMBERSHIP' label
-    - 'MEMBER NAME' label, title-case name, and tier subtitle
+    - Circular app logo + dynamic Merchant Name + 'MEMBERSHIP' label
+    - Tier name as primary heading (instead of member name)
     - Unified 3-column stats pill (BALANCE, POINTS, VOUCHERS) with vector icons
-    - Single white rounded scan card containing QR code, hairline divider, 1D barcode & phone number
+    - Compact white rounded scan card with matching-width QR code & 1D barcode
     """
     import math
 
@@ -653,7 +653,7 @@ def render_member_qr_badge(
         d.line([(s * 0.36, 20), (s * 0.36, s - 20)], fill=color, width=5)
         return im.resize((size, size), Image.LANCZOS)
 
-    W, H = 760, 940
+    W, H = 760, 910
     img = Image.new("RGB", (W, H), (245, 245, 245))
     draw = ImageDraw.Draw(img)
 
@@ -663,8 +663,7 @@ def render_member_qr_badge(
     font_brand = get_font(28, bold=True)
     font_meta = get_font(16, bold=False)
     font_lbl_sm = get_font(15, bold=False)
-    font_name = get_font(38, bold=True)
-    font_tier = get_font(20, bold=False)
+    font_tier_lg = get_font(38, bold=True)
     font_stat_lbl = get_font(15, bold=False)
     font_stat_val = get_font(28, bold=True)
     font_num = get_font(22, bold=False)
@@ -685,20 +684,17 @@ def render_member_qr_badge(
     mb = font_meta.getbbox(m_lbl)
     draw.text((W - 48 - (mb[2] - mb[0]), 60), m_lbl, fill=(175, 175, 182), font=font_meta)
 
-    # 2. Member Name & Tier
-    draw.text((48, 126), "MEMBER NAME", fill=(150, 150, 158), font=font_lbl_sm)
-    m_name = (member_name or "Member").strip().title()
-    draw.text((48, 150), m_name, fill=(255, 255, 255), font=font_name)
-
+    # 2. Tier Name as primary heading
+    draw.text((48, 126), "TIER", fill=(150, 150, 158), font=font_lbl_sm)
     t_clean = (tier_name or "").strip()
     if not t_clean or t_clean.upper() == "DEFAULT":
         t_clean = "Member"
     else:
         t_clean = t_clean.title()
-    draw.text((48, 198), t_clean, fill=(175, 175, 182), font=font_tier)
+    draw.text((48, 150), t_clean, fill=(255, 255, 255), font=font_tier_lg)
 
     # 3. Unified Stats Pill (Balance, Points, Vouchers)
-    pill_x1, pill_y1, pill_x2, pill_y2 = 48, 246, W - 48, 348
+    pill_x1, pill_y1, pill_x2, pill_y2 = 48, 218, W - 48, 320
     draw.rounded_rectangle([(pill_x1, pill_y1), (pill_x2, pill_y2)], radius=18, fill=(30, 30, 34), outline=(52, 52, 58), width=2)
 
     col_w = (pill_x2 - pill_x1) // 3
@@ -723,8 +719,11 @@ def render_member_qr_badge(
         vw = vb[2] - vb[0]
         draw.text((cx - vw // 2, pill_y1 + 52), val, fill=(255, 255, 255), font=font_stat_val)
 
-    # 4. Unified White Scan Card (QR Code + Hairline Divider + 1D Barcode + Phone Number)
-    sc_x1, sc_y1, sc_x2, sc_y2 = 120, 382, W - 120, H - 46
+    # 4. Compact Unified White Scan Card (QR Code & 1D Barcode exact same width = 340px)
+    scan_w = 340
+    sc_x1 = (W - scan_w) // 2 - 44
+    sc_x2 = (W + scan_w) // 2 + 44
+    sc_y1, sc_y2 = 352, H - 46
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=28, fill=(255, 255, 255))
 
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
@@ -732,28 +731,27 @@ def render_member_qr_badge(
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
         qr.add_data(qr_payload)
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((290, 290), Image.NEAREST)
-        img.paste(qr_img, ((W - 290) // 2, sc_y1 + 24))
+        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((scan_w, scan_w), Image.NEAREST)
+        img.paste(qr_img, ((W - scan_w) // 2, sc_y1 + 20))
 
     # Hairline divider
-    div_y = sc_y1 + 332
+    div_y = sc_y1 + 20 + scan_w + 16
     draw.line([(sc_x1 + 32, div_y), (sc_x2 - 32, div_y)], fill=(226, 232, 240), width=2)
 
-    # 1D Code 128 Barcode + Phone Number
+    # 1D Code 128 Barcode (same width = 340px) + Phone Number
     num_text = str(barcode_data or member_id or "").strip()
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
         if bc_bars:
-            bc_w = 380
-            bar_w = bc_w / len(bc_bars)
-            bx_start = (W - bc_w) // 2
+            bar_w = scan_w / len(bc_bars)
+            bx_start = (W - scan_w) // 2
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
                     x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 22), (x0 + bar_w, div_y + 92)], fill=(0, 0, 0))
+                    draw.rectangle([(x0, div_y + 18), (x0 + bar_w, div_y + 84)], fill=(0, 0, 0))
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
-        draw.text(((W - nw) // 2, div_y + 104), num_text, fill=(30, 30, 34), font=font_num)
+        draw.text(((W - nw) // 2, div_y + 96), num_text, fill=(30, 30, 34), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
