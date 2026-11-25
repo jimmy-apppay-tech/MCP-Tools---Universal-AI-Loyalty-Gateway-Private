@@ -2513,7 +2513,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         font_md_b = ImageFont.load_default()
         font_md = ImageFont.load_default()
         font_sm = ImageFont.load_default()
-        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
+        for fpath in ["app/assets/fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
             try:
                 font_brand = ImageFont.truetype(fpath, 44)
                 font_title = ImageFont.truetype(fpath, 28)
@@ -2521,7 +2521,7 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
                 break
             except Exception:
                 pass
-        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
+        for fpath in ["app/assets/fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
             try:
                 font_md = ImageFont.truetype(fpath, 21)
                 font_sm = ImageFont.truetype(fpath, 17)
@@ -2654,14 +2654,14 @@ async def get_member_transactions_png(user_id: str, request: Request, version: O
         font_md_b = ImageFont.load_default()
         font_md = ImageFont.load_default()
         font_sm = ImageFont.load_default()
-        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
+        for fpath in ["app/assets/fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
             try:
                 font_brand = ImageFont.truetype(fpath, 34)
                 font_md_b = ImageFont.truetype(fpath, 20)
                 break
             except Exception:
                 pass
-        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
+        for fpath in ["app/assets/fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
             try:
                 font_md = ImageFont.truetype(fpath, 20)
                 font_sm = ImageFont.truetype(fpath, 16)
