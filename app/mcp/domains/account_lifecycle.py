@@ -1401,7 +1401,7 @@ async def execute(
         
         try:
             # Authenticate via mobile login endpoint which returns authentic dynamic member.secret
-            import requests as req_sync
+            import httpx
             from app.services.crm_ticket_service import generate_crm_token
             from app.core.security_vault import security_vault
 
@@ -1419,16 +1419,12 @@ async def execute(
                 "User-Agent": "Mozilla/5.0"
             }
 
-            loop = asyncio.get_event_loop()
-            resp = await loop.run_in_executor(
-                None,
-                lambda: req_sync.post(
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                resp = await client.post(
                     f"https://oasis.crm.app360.my/{path}",
                     headers=headers,
-                    json={"mobile": clean_contact, "password": password},
-                    timeout=12
+                    json={"mobile": clean_contact, "password": password}
                 )
-            )
             res = resp.json() if resp.status_code == 200 else {}
 
             if isinstance(res, dict) and str(res.get("code")) == "000":
