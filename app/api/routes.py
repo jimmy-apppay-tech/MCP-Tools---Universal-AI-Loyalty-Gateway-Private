@@ -2471,3 +2471,112 @@ async def get_compiled_whatsapp_flow(tenant_id: Optional[str] = Query(None), for
         except Exception as e:
             logger.error(f"Error compiling WhatsApp Flow from CRM form {form_id}: {e}")
             return {"error": str(e), "status": "failed"}
+
+
+@router.api_route("/api/v2/statement/{user_id}_{version}.pdf", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/statement/{user_id}.pdf", methods=["GET", "HEAD"])
+async def get_member_statement_pdf(user_id: str, request: Request, version: Optional[str] = None):
+    """Generates a multi-page PDF E-Statement of all member wallet transactions."""
+    from fastapi.responses import Response
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+
+    clean_uid = user_id.split("_")[0].strip()
+    tid = tenant_manager.get_current_tenant_id() or "oasis"
+    with tenant_manager.tenant_context(tid):
+        driver = tenant_manager.get_driver(tid)
+        uid = await resolve_user_id(clean_uid, force_fresh=True)
+        if not uid:
+            return Response(content=b"Member not found", status_code=404, media_type="text/plain")
+
+        prof_res, tx_res = await asyncio.gather(
+            driver.call_and_map("member_profile", path_params={"user_id": uid}),
+            driver.call_and_map("spend_history", path_params={"user_id": uid}),
+            return_exceptions=True
+        )
+
+        u = prof_res.get("_raw", {}).get("user", {}) if isinstance(prof_res, dict) else {}
+        member_name = u.get("fullname") or u.get("name") or "Member"
+        contact = u.get("contact") or clean_uid
+        balance = u.get("balance") or "0.00"
+        points = u.get("point") or 0
+        txs = tx_res.get("records", []) if isinstance(tx_res, dict) and isinstance(tx_res.get("records"), list) else []
+
+        # Render A4-proportioned pages (1240 x 1754) at 150 DPI
+        W, H = 1240, 1754
+        rows_per_page = 18
+        total_pages = max(1, (len(txs) + rows_per_page - 1) // rows_per_page)
+        pages = []
+
+        font_lg = ImageFont.load_default()
+        font_md = ImageFont.load_default()
+        font_sm = ImageFont.load_default()
+        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]:
+            try:
+                font_lg = ImageFont.truetype(fpath, 34)
+                font_md = ImageFont.truetype(fpath, 22)
+                break
+            except Exception:
+                pass
+        for fpath in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]:
+            try:
+                font_sm = ImageFont.truetype(fpath, 20)
+                break
+            except Exception:
+                pass
+
+        for p_idx in range(total_pages):
+            img = Image.new("RGB", (W, H), (255, 255, 255))
+            draw = ImageDraw.Draw(img)
+
+            # Header bar
+            draw.rectangle([(0, 0), (W, 150)], fill=(18, 52, 86))
+            draw.text((60, 42), "OASIS REWARDS - E-STATEMENT", fill=(255, 255, 255), font=font_lg)
+            draw.text((60, 95), f"Member: {member_name} ({contact})   |   ID: #{uid}", fill=(200, 220, 240), font=font_sm)
+            draw.text((W - 280, 95), f"Page {p_idx + 1} of {total_pages}", fill=(200, 220, 240), font=font_sm)
+
+            # Summary box on page 1
+            y = 190
+            if p_idx == 0:
+                draw.rectangle([(60, y), (W - 60, y + 90)], fill=(244, 247, 250), outline=(215, 225, 235), width=2)
+                draw.text((90, y + 28), f"Current Wallet Balance: RM {balance}", fill=(18, 52, 86), font=font_md)
+                draw.text((650, y + 28), f"Total Points: {points} pts", fill=(18, 52, 86), font=font_md)
+                y += 125
+
+            # Table header
+            draw.rectangle([(60, y), (W - 60, y + 48)], fill=(230, 237, 245))
+            draw.text((75, y + 12), "Date / Time", fill=(30, 40, 50), font=font_md)
+            draw.text((340, y + 12), "Description", fill=(30, 40, 50), font=font_md)
+            draw.text((980, y + 12), "Amount", fill=(30, 40, 50), font=font_md)
+            y += 58
+
+            chunk = txs[p_idx * rows_per_page : (p_idx + 1) * rows_per_page]
+            if not chunk and p_idx == 0:
+                draw.text((75, y + 20), "No transactions recorded.", fill=(120, 120, 120), font=font_sm)
+            for idx_row, t in enumerate(chunk):
+                if not isinstance(t, dict):
+                    continue
+                if idx_row % 2 == 1:
+                    draw.rectangle([(60, y), (W - 60, y + 60)], fill=(249, 251, 253))
+                dt = str(t.get("created_at") or "")[:16]
+                desc = str(t.get("message") or t.get("description") or t.get("type") or "Transaction")[:52]
+                tx_type = str(t.get("type") or "").lower()
+                amt_raw = str(t.get("amount") or t.get("credit") or "0.00")
+                sign = "+" if "topup" in tx_type or "credit" in tx_type else ("-" if "spend" in tx_type or "pay" in tx_type else "")
+                amt_color = (22, 130, 60) if sign == "+" else ((190, 40, 40) if sign == "-" else (30, 40, 50))
+
+                draw.text((75, y + 18), dt, fill=(60, 70, 80), font=font_sm)
+                draw.text((340, y + 18), desc, fill=(30, 40, 50), font=font_sm)
+                draw.text((980, y + 18), f"{sign}RM {amt_raw}", fill=amt_color, font=font_md)
+                draw.line([(60, y + 60), (W - 60, y + 60)], fill=(235, 240, 245), width=1)
+                y += 62
+
+            pages.append(img)
+
+        buf = io.BytesIO()
+        pages[0].save(buf, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+        return Response(
+            content=buf.getvalue(),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="Oasis_Statement_{uid}.pdf"'}
+        )
