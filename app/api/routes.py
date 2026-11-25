@@ -617,7 +617,7 @@ async def prefetch_member_qr_badge(
     tenant_id: Optional[str] = Query(None),
 ):
     """Pre-warm L1/L2 cache for member QR badge PNG so WhatsApp fetches hit instantly."""
-    raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version, secret=request.query_params.get("secret"))
+    raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
     suffix = f"_{version}" if version else ""
     return {
