@@ -614,24 +614,24 @@ def render_member_qr_badge(
     currency: str = "RM",
 ) -> io.BytesIO:
     """
-    Renders a clean, minimalist dark digital membership pass:
-    - Circular brand logo + dynamic Merchant Name
-    - Normal title-case Member Name & Tier ('Member' instead of 'DEFAULT')
-    - Balance, Points, and Vouchers with crisp monochrome vector icons above the QR
-    - Primary QR code + 1D Code 128 barcode & phone number
+    Renders a sleek, dark minimalist digital membership pass:
+    - Circular brand logo + dynamic Merchant Name + 'MEMBERSHIP' label
+    - 'MEMBER NAME' label, title-case name, and tier subtitle
+    - Unified 3-column stats pill (BALANCE, POINTS, VOUCHERS) with vector icons
+    - Single white rounded scan card containing QR code, hairline divider, 1D barcode & phone number
     """
     import math
 
-    def _draw_wallet_icon(size=22, color=(165, 165, 170)):
+    def _draw_wallet_icon(size=20, color=(160, 160, 168)):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         d.rounded_rectangle([(8, 16), (s - 8, s - 14)], radius=10, outline=color, width=6)
-        d.rounded_rectangle([(s - 34, s // 2 - 8), (s - 6, s // 2 + 12)], radius=6, fill=(28, 28, 30), outline=color, width=5)
+        d.rounded_rectangle([(s - 34, s // 2 - 8), (s - 6, s // 2 + 12)], radius=6, fill=(30, 30, 34), outline=color, width=5)
         d.ellipse([(s - 24, s // 2 - 2), (s - 14, s // 2 + 8)], fill=color)
         return im.resize((size, size), Image.LANCZOS)
 
-    def _draw_points_icon(size=22, color=(165, 165, 170)):
+    def _draw_points_icon(size=20, color=(160, 160, 168)):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
@@ -645,7 +645,7 @@ def render_member_qr_badge(
         d.polygon(pts, outline=color, width=6)
         return im.resize((size, size), Image.LANCZOS)
 
-    def _draw_voucher_icon(size=22, color=(165, 165, 170)):
+    def _draw_voucher_icon(size=20, color=(160, 160, 168)):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
@@ -653,62 +653,79 @@ def render_member_qr_badge(
         d.line([(s * 0.36, 20), (s * 0.36, s - 20)], fill=color, width=5)
         return im.resize((size, size), Image.LANCZOS)
 
-    W, H = 760, 960
+    W, H = 760, 940
     img = Image.new("RGB", (W, H), (245, 245, 245))
     draw = ImageDraw.Draw(img)
 
-    pad = 20
-    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=32, fill=(28, 28, 30))
+    pad = 18
+    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=32, fill=(22, 22, 24), outline=(48, 48, 52), width=2)
 
-    font_brand = get_font(24, bold=True)
-    font_name = get_font(34, bold=True)
-    font_tier = get_font(18, bold=False)
-    font_lbl = get_font(18, bold=False)
-    font_val = get_font(26, bold=True)
-    font_num = get_font(20, bold=False)
+    font_brand = get_font(28, bold=True)
+    font_meta = get_font(16, bold=False)
+    font_lbl_sm = get_font(15, bold=False)
+    font_name = get_font(38, bold=True)
+    font_tier = get_font(20, bold=False)
+    font_stat_lbl = get_font(15, bold=False)
+    font_stat_val = get_font(28, bold=True)
+    font_num = get_font(22, bold=False)
 
-    # 1. Header: Circular Brand Logo + Dynamic Merchant Name
+    # 1. Header: Circular App Logo + Dynamic Merchant Name + 'MEMBERSHIP'
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
-    emblem = _get_cached_emblem(resolved_logo, l_diam=48)
+    emblem = _get_cached_emblem(resolved_logo, l_diam=50)
     if emblem:
-        img.paste(emblem, (48, 46), emblem)
+        img.paste(emblem, (48, 44), emblem)
     else:
-        draw.ellipse([(48, 46), (96, 94)], fill=(255, 255, 255))
-        draw.text((64, 56), (brand_name or "O")[0].upper(), fill=(28, 28, 30), font=font_brand)
+        draw.ellipse([(48, 44), (98, 94)], fill=(255, 255, 255))
+        draw.text((65, 53), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((112, 56), brand_clean, fill=(255, 255, 255), font=font_brand)
-    draw.line([(pad, 114), (W - pad, 114)], fill=(54, 54, 56), width=2)
+    draw.text((114, 53), brand_clean, fill=(255, 255, 255), font=font_brand)
 
-    # 2. Member Name (normal title case) & Tier ('Member' instead of 'DEFAULT')
+    m_lbl = "MEMBERSHIP"
+    mb = font_meta.getbbox(m_lbl)
+    draw.text((W - 48 - (mb[2] - mb[0]), 60), m_lbl, fill=(175, 175, 182), font=font_meta)
+
+    # 2. Member Name & Tier
+    draw.text((48, 126), "MEMBER NAME", fill=(150, 150, 158), font=font_lbl_sm)
     m_name = (member_name or "Member").strip().title()
-    draw.text((48, 138), m_name, fill=(255, 255, 255), font=font_name)
+    draw.text((48, 150), m_name, fill=(255, 255, 255), font=font_name)
 
     t_clean = (tier_name or "").strip()
     if not t_clean or t_clean.upper() == "DEFAULT":
         t_clean = "Member"
     else:
         t_clean = t_clean.title()
-    draw.text((48, 184), t_clean, fill=(165, 165, 170), font=font_tier)
+    draw.text((48, 198), t_clean, fill=(175, 175, 182), font=font_tier)
 
-    # 3. Balance, Points, Vouchers with crisp vector icons
-    stats_y = 236
-    col_x = [48, 290, 520]
+    # 3. Unified Stats Pill (Balance, Points, Vouchers)
+    pill_x1, pill_y1, pill_x2, pill_y2 = 48, 246, W - 48, 348
+    draw.rounded_rectangle([(pill_x1, pill_y1), (pill_x2, pill_y2)], radius=18, fill=(30, 30, 34), outline=(52, 52, 58), width=2)
+
+    col_w = (pill_x2 - pill_x1) // 3
+    draw.line([(pill_x1 + col_w, pill_y1 + 22), (pill_x1 + col_w, pill_y2 - 22)], fill=(52, 52, 58), width=2)
+    draw.line([(pill_x1 + col_w * 2, pill_y1 + 22), (pill_x1 + col_w * 2, pill_y2 - 22)], fill=(52, 52, 58), width=2)
+
     stats = [
-        ("Balance", f"{currency} {float(wallet_balance or 0):.2f}", _draw_wallet_icon()),
-        ("Points", f"{int(points or 0)}", _draw_points_icon()),
-        ("Vouchers", f"{int(vouchers_count or 0)}", _draw_voucher_icon()),
+        ("BALANCE", f"{currency} {float(wallet_balance or 0):.2f}", _draw_wallet_icon()),
+        ("POINTS", f"{int(points or 0)}", _draw_points_icon()),
+        ("VOUCHERS", f"{int(vouchers_count or 0)}", _draw_voucher_icon()),
     ]
-    for idx_s, (lbl, val, ic) in enumerate(stats):
-        img.paste(ic, (col_x[idx_s], stats_y - 1), ic)
-        draw.text((col_x[idx_s] + 28, stats_y), lbl, fill=(165, 165, 170), font=font_lbl)
-        draw.text((col_x[idx_s], stats_y + 28), val, fill=(255, 255, 255), font=font_val)
+    for i, (lbl, val, ic) in enumerate(stats):
+        cx = pill_x1 + col_w * i + col_w // 2
+        lb = font_stat_lbl.getbbox(lbl)
+        lw = lb[2] - lb[0]
+        total_top_w = 24 + lw
+        top_x = cx - total_top_w // 2
+        img.paste(ic, (top_x, pill_y1 + 18), ic)
+        draw.text((top_x + 26, pill_y1 + 20), lbl, fill=(165, 165, 172), font=font_stat_lbl)
 
-    # 4. Primary QR Code in white rounded container
-    qr_box_size = 340
-    qx1 = (W - qr_box_size) // 2
-    qy1 = 334
-    draw.rounded_rectangle([(qx1, qy1), (qx1 + qr_box_size, qy1 + qr_box_size)], radius=24, fill=(255, 255, 255))
+        vb = font_stat_val.getbbox(val)
+        vw = vb[2] - vb[0]
+        draw.text((cx - vw // 2, pill_y1 + 52), val, fill=(255, 255, 255), font=font_stat_val)
+
+    # 4. Unified White Scan Card (QR Code + Hairline Divider + 1D Barcode + Phone Number)
+    sc_x1, sc_y1, sc_x2, sc_y2 = 120, 382, W - 120, H - 46
+    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=28, fill=(255, 255, 255))
 
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
@@ -716,26 +733,27 @@ def render_member_qr_badge(
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((290, 290), Image.NEAREST)
-        img.paste(qr_img, (qx1 + 25, qy1 + 25))
+        img.paste(qr_img, ((W - 290) // 2, sc_y1 + 24))
 
-    # 5. 1D Code 128 Barcode + Phone Number
+    # Hairline divider
+    div_y = sc_y1 + 332
+    draw.line([(sc_x1 + 32, div_y), (sc_x2 - 32, div_y)], fill=(226, 232, 240), width=2)
+
+    # 1D Code 128 Barcode + Phone Number
     num_text = str(barcode_data or member_id or "").strip()
-    bc_box_w, bc_box_h = 420, 120
-    bx1 = (W - bc_box_w) // 2
-    by1 = qy1 + qr_box_size + 28
-    draw.rounded_rectangle([(bx1, by1), (bx1 + bc_box_w, by1 + bc_box_h)], radius=18, fill=(255, 255, 255))
-
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
         if bc_bars:
-            bar_w = 360 / len(bc_bars)
+            bc_w = 380
+            bar_w = bc_w / len(bc_bars)
+            bx_start = (W - bc_w) // 2
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
-                    x0 = bx1 + 30 + bi * bar_w
-                    draw.rectangle([(x0, by1 + 14), (x0 + bar_w, by1 + 80)], fill=(0, 0, 0))
-        bbox = font_num.getbbox(num_text)
-        nw = bbox[2] - bbox[0]
-        draw.text(((W - nw) // 2, by1 + 88), num_text, fill=(28, 28, 30), font=font_num)
+                    x0 = bx_start + bi * bar_w
+                    draw.rectangle([(x0, div_y + 22), (x0 + bar_w, div_y + 92)], fill=(0, 0, 0))
+        nb = font_num.getbbox(num_text)
+        nw = nb[2] - nb[0]
+        draw.text(((W - nw) // 2, div_y + 104), num_text, fill=(30, 30, 34), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
