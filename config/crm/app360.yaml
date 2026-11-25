@@ -8,7 +8,7 @@ provider:
     token_env: CRM_API_KEY
     default_token: 5012c3d895e6d7d9a9d4bdd387322c7ff2c24274
 settings:
-  brand_name: Oasis
+  brand_name: APP360 DEV
   program_name: Oasis
   currency: RM
   allowed_media_hosts:
