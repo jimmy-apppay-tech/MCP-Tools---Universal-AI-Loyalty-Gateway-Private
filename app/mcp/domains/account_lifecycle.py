@@ -1456,5 +1456,45 @@ async def execute(
             logger.error(f"verify_password error: {e}")
             return {"status": "error", "verified": False, "message": str(e)}
 
+    elif action == "check_session":
+        contact = str(user_id or data.get("contact") or data.get("phone") or kwargs.get("contact") or "").strip()
+        secret = str(data.get("secret") or kwargs.get("secret") or "").strip()
+        if not contact or not secret:
+            return {"status": "error", "valid": False, "message": "contact and secret are required."}
+        clean_contact = contact.replace("+", "").replace("-", "").replace(" ", "").strip()
+        if clean_contact.startswith("0"):
+            clean_contact = "60" + clean_contact[1:]
+        uid = await resolve_user_id(clean_contact, force_fresh=False)
+        if not uid:
+            return {"status": "invalid_token", "valid": False, "message": "Member not found."}
+        try:
+            import httpx
+            from app.services.crm_ticket_service import generate_crm_token
+            path = "user/profile"
+            token = generate_crm_token(path, secret)
+            headers = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                "apikey": token,
+                "token": token,
+                "userid": str(uid),
+                "platform": "web",
+                "App-Version": "4.4.23",
+                "User-Agent": "Mozilla/5.0"
+            }
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(f"https://oasis.crm.app360.my/{path}", headers=headers)
+            if resp.status_code == 200:
+                body = resp.json()
+                if str(body.get("code")) == "000":
+                    return {"status": "success", "valid": True, "user_id": str(uid)}
+            if resp.status_code == 401:
+                return {"status": "invalid_token", "valid": False, "message": "Invalid Token"}
+            return {"status": "error", "valid": True, "message": f"HTTP {resp.status_code}"}
+        except Exception as e:
+            logger.warning(f"check_session error: {e}")
+            return {"status": "error", "valid": True, "message": str(e)}
+
     return {"status": "error", "message": f"Unknown action: '{action}'."}
 
