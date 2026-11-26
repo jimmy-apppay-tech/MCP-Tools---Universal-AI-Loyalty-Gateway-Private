@@ -519,12 +519,36 @@ async def _render_and_cache_qr_badge(
             driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
             timeout=5.0,
         )
+        async def _fetch_crm_client_settings():
+            try:
+                import httpx
+                from app.services.crm_ticket_service import generate_crm_token
+                s_path = "user/client/settings"
+                s_tok = generate_crm_token(s_path, "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=")
+                s_hdrs = {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                    "apikey": s_tok,
+                    "token": s_tok,
+                    "platform": "web",
+                    "App-Version": "4.4.23",
+                }
+                async with httpx.AsyncClient(timeout=3.5) as client:
+                    sr = await client.get(f"https://oasis.crm.app360.my/{s_path}", headers=s_hdrs)
+                if sr.status_code == 200:
+                    return sr.json()
+            except Exception:
+                pass
+            return {}
+
         points_task = asyncio.wait_for(
             driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
             timeout=5.0,
         )
-        profile_res, vouchers_res, points_res = await asyncio.gather(
-            profile_task, vouchers_task, points_task, return_exceptions=True
+        settings_task = asyncio.wait_for(_fetch_crm_client_settings(), timeout=4.0)
+        profile_res, vouchers_res, points_res, settings_res = await asyncio.gather(
+            profile_task, vouchers_task, points_task, settings_task, return_exceptions=True
         )
 
         profile_data = profile_res if isinstance(profile_res, dict) else {}
@@ -546,7 +570,14 @@ async def _render_and_cache_qr_badge(
         else:
             crm_qr = profile_data.get("qr_code") or f"MEMBER:{tid}:{actual_uid}:{ref_code}"
 
-        brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
+        live_cfg = settings_res if isinstance(settings_res, dict) else {}
+        live_colours = live_cfg.get("colours") if isinstance(live_cfg.get("colours"), dict) else {}
+        brand_name = str(live_cfg.get("merchant_name") or "").strip() or driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
+        header_bg = str(live_colours.get("colorHeaderBackground") or "#161618").strip()
+        header_text = str(live_colours.get("colour_header_text") or "#FFFFFF").strip()
+        live_logo_src = (live_cfg.get("image_id") or {}).get("src") if isinstance(live_cfg.get("image_id"), dict) else None
+        if live_logo_src:
+            logo_path = str(live_logo_src)
         tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
         wallet_balance = float(profile_data.get("balance") or 0.0)
         points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
@@ -581,7 +612,8 @@ async def _render_and_cache_qr_badge(
             member_id=str(actual_uid),
             barcode_data=barcode_val,
             qr_data=crm_qr,
-            header_bg="#FFFFFF",
+            header_bg=header_bg,
+            header_text=header_text,
             badge_bg="#F3F4F6",
             tier_name=tier_name,
             wallet_balance=wallet_balance,

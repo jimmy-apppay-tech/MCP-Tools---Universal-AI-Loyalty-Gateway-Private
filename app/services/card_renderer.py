@@ -611,7 +611,8 @@ def render_member_qr_badge(
     member_id: str = "",
     barcode_data: str = "",
     qr_data: str = "",
-    header_bg: str = "#FFFFFF",
+    header_bg: str = "#161618",
+    header_text: str = "#FFFFFF",
     badge_bg: str = "#F3F4F6",
     tier_name: Optional[str] = None,
     wallet_balance: float = 0.0,
@@ -630,16 +631,35 @@ def render_member_qr_badge(
     """
     import math
 
-    def _draw_wallet_icon(size=20, color=(160, 160, 168)):
+    def _hex_to_rgb(hx: str, default=(22, 22, 24)):
+        try:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except Exception:
+            pass
+        return default
+
+    def _shift_rgb(rgb, delta: int):
+        return tuple(max(0, min(255, c + delta)) for c in rgb)
+
+    card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
+    text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
+    is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
+    pill_bg_rgb = _shift_rgb(card_bg_rgb, -14 if is_light_bg else 10)
+    border_rgb = _shift_rgb(card_bg_rgb, -28 if is_light_bg else 28)
+    muted_rgb = text_rgb
+
+    def _draw_wallet_icon(size=20, color=muted_rgb):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         d.rounded_rectangle([(8, 16), (s - 8, s - 14)], radius=10, outline=color, width=6)
-        d.rounded_rectangle([(s - 34, s // 2 - 8), (s - 6, s // 2 + 12)], radius=6, fill=(30, 30, 34), outline=color, width=5)
+        d.rounded_rectangle([(s - 34, s // 2 - 8), (s - 6, s // 2 + 12)], radius=6, fill=pill_bg_rgb, outline=color, width=5)
         d.ellipse([(s - 24, s // 2 - 2), (s - 14, s // 2 + 8)], fill=color)
         return im.resize((size, size), Image.LANCZOS)
 
-    def _draw_points_icon(size=20, color=(160, 160, 168)):
+    def _draw_points_icon(size=20, color=muted_rgb):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
@@ -653,7 +673,7 @@ def render_member_qr_badge(
         d.polygon(pts, outline=color, width=6)
         return im.resize((size, size), Image.LANCZOS)
 
-    def _draw_voucher_icon(size=20, color=(160, 160, 168)):
+    def _draw_voucher_icon(size=20, color=muted_rgb):
         s = size * 4
         im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
@@ -666,7 +686,7 @@ def render_member_qr_badge(
     draw = ImageDraw.Draw(img)
 
     pad = 18
-    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=32, fill=(22, 22, 24), outline=(48, 48, 52), width=2)
+    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=32, fill=card_bg_rgb, outline=border_rgb, width=2)
 
     font_brand = get_font(28, bold=True)
     font_meta = get_font(16, bold=False)
@@ -686,27 +706,27 @@ def render_member_qr_badge(
         draw.text((65, 53), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((122, 53), brand_clean, fill=(255, 255, 255), font=font_brand)
+    draw.text((122, 53), brand_clean, fill=text_rgb, font=font_brand)
 
     m_lbl = "MEMBERSHIP"
     mb = font_meta.getbbox(m_lbl)
-    draw.text((W - 48 - (mb[2] - mb[0]), 60), m_lbl, fill=(175, 175, 182), font=font_meta)
+    draw.text((W - 48 - (mb[2] - mb[0]), 60), m_lbl, fill=muted_rgb, font=font_meta)
 
     # 2. Member Name & Tier/Member Type
-    draw.text((48, 122), "MEMBER NAME", fill=(150, 150, 158), font=font_lbl_sm)
+    draw.text((48, 122), "MEMBER NAME", fill=muted_rgb, font=font_lbl_sm)
     m_name = (member_name or "Member").strip().title()
-    draw.text((48, 144), m_name, fill=(255, 255, 255), font=font_tier_lg)
+    draw.text((48, 144), m_name, fill=text_rgb, font=font_tier_lg)
 
     t_clean = (tier_name or "Default").strip().title()
-    draw.text((48, 190), t_clean, fill=(175, 175, 182), font=get_font(18, bold=False))
+    draw.text((48, 190), t_clean, fill=muted_rgb, font=get_font(18, bold=False))
 
     # 3. Unified Stats Pill (Balance, Points, Vouchers)
     pill_x1, pill_y1, pill_x2, pill_y2 = 48, 218, W - 48, 320
-    draw.rounded_rectangle([(pill_x1, pill_y1), (pill_x2, pill_y2)], radius=18, fill=(30, 30, 34), outline=(52, 52, 58), width=2)
+    draw.rounded_rectangle([(pill_x1, pill_y1), (pill_x2, pill_y2)], radius=18, fill=pill_bg_rgb, outline=border_rgb, width=2)
 
     col_w = (pill_x2 - pill_x1) // 3
-    draw.line([(pill_x1 + col_w, pill_y1 + 22), (pill_x1 + col_w, pill_y2 - 22)], fill=(52, 52, 58), width=2)
-    draw.line([(pill_x1 + col_w * 2, pill_y1 + 22), (pill_x1 + col_w * 2, pill_y2 - 22)], fill=(52, 52, 58), width=2)
+    draw.line([(pill_x1 + col_w, pill_y1 + 22), (pill_x1 + col_w, pill_y2 - 22)], fill=border_rgb, width=2)
+    draw.line([(pill_x1 + col_w * 2, pill_y1 + 22), (pill_x1 + col_w * 2, pill_y2 - 22)], fill=border_rgb, width=2)
 
     stats = [
         ("BALANCE", f"{currency} {float(wallet_balance or 0):.2f}", _draw_wallet_icon()),
@@ -720,11 +740,11 @@ def render_member_qr_badge(
         total_top_w = 24 + lw
         top_x = cx - total_top_w // 2
         img.paste(ic, (top_x, pill_y1 + 18), ic)
-        draw.text((top_x + 26, pill_y1 + 20), lbl, fill=(165, 165, 172), font=font_stat_lbl)
+        draw.text((top_x + 26, pill_y1 + 20), lbl, fill=muted_rgb, font=font_stat_lbl)
 
         vb = font_stat_val.getbbox(val)
         vw = vb[2] - vb[0]
-        draw.text((cx - vw // 2, pill_y1 + 52), val, fill=(255, 255, 255), font=font_stat_val)
+        draw.text((cx - vw // 2, pill_y1 + 52), val, fill=text_rgb, font=font_stat_val)
 
     # 4. Compact Unified White Scan Card (QR Code & 1D Barcode exact same width = 340px)
     scan_w = 340
