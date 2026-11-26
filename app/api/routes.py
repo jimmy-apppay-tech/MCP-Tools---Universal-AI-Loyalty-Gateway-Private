@@ -518,7 +518,7 @@ async def _render_and_cache_qr_badge(
 
         async def _fetch_crm_client_settings():
             cache_key = f"crm_settings:{tid}"
-            cached_cfg = cache_manager.get_json(cache_key, ttl_seconds=120, tenant_id=tid)
+            cached_cfg = cache_manager.get(cache_key, tenant_id=tid)
             if isinstance(cached_cfg, dict) and cached_cfg:
                 return cached_cfg
             try:
@@ -540,7 +540,7 @@ async def _render_and_cache_qr_badge(
                 if sr.status_code == 200:
                     data = sr.json()
                     if isinstance(data, dict):
-                        cache_manager.set_json(cache_key, data, ttl_seconds=120, tenant_id=tid)
+                        cache_manager.set(cache_key, data, ttl_seconds=120, tenant_id=tid)
                     return data
             except Exception:
                 pass
