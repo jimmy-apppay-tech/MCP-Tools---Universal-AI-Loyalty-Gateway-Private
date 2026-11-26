@@ -250,7 +250,7 @@ def _extract_brand_urls(driver) -> Dict[str, str]:
     }
 
 
-async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: int = 2) -> Dict[str, Any]:
+async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: int = 2, include_set: Optional[set] = None) -> Dict[str, Any]:
     """
     Fetch tenant-level marketing campaigns, promotions, and dynamic profile fields live from CRM.
     Zero-caching so newly published or edited campaigns and promos appear instantly without waiting.
@@ -261,12 +261,18 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     banners_list = []
     profile_fields = []
 
+    def _want(k: str) -> bool:
+        return include_set is None or k in include_set
+
     try:
-        camp_task = driver.call_and_map("campaign_search")
-        promo_task = driver.call_and_map("promotions")
-        ads_task = driver.call_and_map("advertisements")
-        banner_task = driver.call_and_map("banners")
-        pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
+        async def _noop():
+            return None
+
+        camp_task = driver.call_and_map("campaign_search") if _want("campaigns") else _noop()
+        promo_task = driver.call_and_map("promotions") if _want("promotions") else _noop()
+        ads_task = driver.call_and_map("advertisements") if _want("advertisements") else _noop()
+        banner_task = driver.call_and_map("banners") if _want("banners") else _noop()
+        pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id}) if _want("profile_fields") else _noop()
 
         async def _fetch_live_client_settings():
             try:
@@ -529,6 +535,16 @@ SCHEMA = {
 
             },
 
+            "include": {
+
+                "type": "array",
+
+                "items": {"type": "string"},
+
+                "description": "Optional list of blocks to fetch for check_availability (e.g. ['member'], ['outlets'], ['member', 'advertisements']). Omit to fetch all blocks."
+
+            },
+
             "data": {
 
                 "type": "object",
@@ -573,6 +589,70 @@ async def execute(
 
     if action == "check_availability":
 
+        raw_include = kwargs.get("include") or data.get("include")
+        include_set = (
+            {str(x).strip().lower() for x in raw_include if str(x).strip()}
+            if isinstance(raw_include, (list, tuple, set)) and len(raw_include) > 0
+            else None
+        )
+
+        def _want(key: str) -> bool:
+            return include_set is None or key in include_set
+
+        async def _noop():
+            return None
+
+        from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
+        profile_form_id = driver.get_setting("profile_form_id", 2)
+        need_mktg = include_set is None or any(
+            k in include_set for k in ("campaigns", "promotions", "advertisements", "banners", "profile_fields", "brand", "member")
+        )
+
+        # Public static-only path (Phase S3): no member lookup when only static blocks are requested
+        if include_set is not None and not any(
+            k in include_set for k in ("member", "points", "vouchers", "stamps", "transactions", "cards")
+        ):
+            t_outlets = fetch_dynamic_crm_outlets(driver) if _want("outlets") else _noop()
+            t_mktg = _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id=profile_form_id, include_set=include_set) if need_mktg else _noop()
+            t_reg = _fetch_tenant_guest_registration_schema(driver, form_id=form_id) if _want("registration_fields") else _noop()
+            outlets_data, mktg_data, reg_data = await asyncio.wait_for(
+                asyncio.gather(t_outlets, t_mktg, t_reg, return_exceptions=True),
+                timeout=5.0,
+            )
+            outlets_data = outlets_data if isinstance(outlets_data, list) else []
+            mktg_data = mktg_data if isinstance(mktg_data, dict) else {}
+            reg_data = reg_data if isinstance(reg_data, dict) else {}
+            brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
+            currency = driver.get_setting("currency", "RM")
+            allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
+            brand_urls = _extract_brand_urls(driver)
+            static_res: Dict[str, Any] = {
+                "status": "static",
+                "brand_name": brand_name,
+                "brand_config": {"brand_name": brand_name, "currency": currency, "allowed_media_hosts": allowed_hosts},
+                "outlets_page_url": brand_urls["outlets_page_url"],
+                "campaigns_page_url": brand_urls["campaigns_page_url"],
+                "promotions_page_url": brand_urls["promotions_page_url"],
+            }
+            if _want("outlets"):
+                static_res["outlets"] = outlets_data
+            if _want("campaigns"):
+                static_res["campaigns"] = mktg_data.get("campaigns", [])
+            if _want("promotions"):
+                static_res["promotions"] = mktg_data.get("promotions", [])
+            if _want("advertisements"):
+                static_res["advertisements"] = mktg_data.get("advertisements", [])
+            if _want("banners"):
+                static_res["banners"] = mktg_data.get("banners", [])
+            if _want("profile_fields"):
+                pf = mktg_data.get("profile_fields", [])
+                static_res["profile_fields"] = pf
+                static_res["profile_editable_fields"] = [f["key"] for f in pf if f["is_editable"]]
+                static_res["profile_locked_fields"] = [f["key"] for f in pf if not f["is_editable"]]
+            if _want("registration_fields"):
+                static_res["registration_fields"] = reg_data.get("registration_fields", [])
+            return static_res
+
         phone_or_keyword = str(user_id or data.get("phone") or data.get("contact") or kwargs.get("contact") or "").strip()
 
         if not phone_or_keyword:
@@ -595,13 +675,10 @@ async def execute(
         identity_ttl = 14400 if getattr(cache_manager, "_use_redis", False) else 60
         cached_uid = cache_manager.get(f"identity_map:{phone_or_keyword}")
 
-        # G2: Trigger tenant-level static enrichment (outlets, campaigns, promos, forms)
-        # CONCURRENTLY alongside member identity lookup!
-        from app.mcp.domains.outlets import fetch_dynamic_crm_outlets
-        profile_form_id = driver.get_setting("profile_form_id", 2)
-        tenant_outlets_task = fetch_dynamic_crm_outlets(driver)
-        tenant_marketing_task = _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id=profile_form_id)
-        tenant_voucher_catalog_task = _fetch_voucher_catalog_map(driver)
+        # G2: Trigger only the requested tenant-level enrichment concurrently alongside member identity lookup
+        tenant_outlets_task = fetch_dynamic_crm_outlets(driver) if _want("outlets") else _noop()
+        tenant_marketing_task = _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id=profile_form_id, include_set=include_set) if need_mktg else _noop()
+        tenant_voucher_catalog_task = _fetch_voucher_catalog_map(driver) if _want("vouchers") else _noop()
 
         matched_user = None
         user_uid = cached_uid
@@ -636,13 +713,13 @@ async def execute(
                 outlets_data = []
                 mktg_data = {}
                 vcat_map = {}
-                # Parallel execution: member tasks + await tenant static tasks concurrently!
-                pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid})
-                vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid})
-                st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"})
-                prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid})
-                tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid})
-                card_task = driver.call_and_map("member_card", path_params={"user_id": user_uid})
+                # Parallel execution: only fetch requested member & tenant tasks!
+                pt_task = driver.call_and_map("point_history", path_params={"user_id": user_uid}) if _want("points") else _noop()
+                vc_task = driver.call_and_map("user_vouchers", path_params={"user_id": user_uid}) if _want("vouchers") else _noop()
+                st_task = driver.call_and_map("stamp_card", query_params={"user_id": user_uid, "status": "available"}) if _want("stamps") else _noop()
+                prof_task = driver.call_and_map("member_profile", path_params={"user_id": user_uid}) if (_want("member") or include_set is None) else _noop()
+                tx_task = driver.call_and_map("spend_history", path_params={"user_id": user_uid}) if _want("transactions") else _noop()
+                card_task = driver.call_and_map("member_card", path_params={"user_id": user_uid}) if _want("cards") else _noop()
 
                 pt_res, vc_res, st_res, prof_res, tx_res, card_res, outlets_data, mktg_data, vcat_map = await asyncio.wait_for(
                     asyncio.gather(
@@ -655,139 +732,142 @@ async def execute(
                 if not isinstance(vcat_map, dict):
                     vcat_map = {}
 
-                if isinstance(pt_res, dict):
-                    points = int(pt_res.get("balance") or 0)
-                elif isinstance(pt_res, Exception) or (isinstance(pt_res, dict) and pt_res.get("status") == "error"):
-                    points = None
-                    is_degraded = True
-                    logger.warning(f"point_history call failed or timed out for user {user_uid}: {pt_res}")
+                if _want("points"):
+                    if isinstance(pt_res, dict):
+                        points = int(pt_res.get("balance") or 0)
+                    elif isinstance(pt_res, Exception) or (isinstance(pt_res, dict) and pt_res.get("status") == "error"):
+                        points = None
+                        is_degraded = True
+                        logger.warning(f"point_history call failed or timed out for user {user_uid}: {pt_res}")
 
                 active_vouchers_list = []
                 expired_vouchers_list = []
-                if isinstance(vc_res, dict) and "records" in vc_res:
-                    raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
-                    for v in raw_v:
-                        if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp":
-                            v_status = str(v.get("status", "")).strip().lower()
-                            v_code = str(v.get("code") or v.get("voucher_code") or "").strip()
-                            v_title = str(v.get("title") or v.get("name") or "Cash Voucher").strip()
-                            v_val = str(v.get("value") or v.get("amount") or "1.00").strip()
-                            v_exp = str(v.get("expires_at") or v.get("valid_to") or v.get("expiry_date") or "").strip()
+                if _want("vouchers"):
+                    if isinstance(vc_res, dict) and "records" in vc_res:
+                        raw_v = vc_res.get("records", []) if isinstance(vc_res, dict) else []
+                        for v in raw_v:
+                            if isinstance(v, dict) and str(v.get("type", "")).strip().lower() != "stamp":
+                                v_status = str(v.get("status", "")).strip().lower()
+                                v_code = str(v.get("code") or v.get("voucher_code") or "").strip()
+                                v_title = str(v.get("title") or v.get("name") or "Cash Voucher").strip()
+                                v_val = str(v.get("value") or v.get("amount") or "1.00").strip()
+                                v_exp = str(v.get("expires_at") or v.get("valid_to") or v.get("expiry_date") or "").strip()
 
-                            v_rid = v.get("reward_id")
-                            v_cid = v.get("campaign_id")
+                                v_rid = v.get("reward_id")
+                                v_cid = v.get("campaign_id")
                             
-                            cat_meta = vcat_map.get(v_rid, {}) if (v_rid and isinstance(vcat_map, dict)) else {}
-                            v_desc = str(v.get("description") or cat_meta.get("description") or "").strip()
-                            v_terms = str(v.get("terms") or cat_meta.get("terms") or "").strip()
-                            v_min_spend = str(v.get("min_spend") or cat_meta.get("min_spend") or "").strip()
+                                cat_meta = vcat_map.get(v_rid, {}) if (v_rid and isinstance(vcat_map, dict)) else {}
+                                v_desc = str(v.get("description") or cat_meta.get("description") or "").strip()
+                                v_terms = str(v.get("terms") or cat_meta.get("terms") or "").strip()
+                                v_min_spend = str(v.get("min_spend") or cat_meta.get("min_spend") or "").strip()
 
-                            v_item = {
-                                "id": v.get("id"),
-                                "code": v_code,
-                                "title": v_title,
-                                "value": v_val,
-                                "expires_at": v_exp,
-                                "status": v_status,
-                                "reward_id": v_rid,
-                                "campaign_id": v_cid,
-                                "description": v_desc,
-                                "terms": v_terms,
-                                "min_spend": v_min_spend
-                            }
+                                v_item = {
+                                    "id": v.get("id"),
+                                    "code": v_code,
+                                    "title": v_title,
+                                    "value": v_val,
+                                    "expires_at": v_exp,
+                                    "status": v_status,
+                                    "reward_id": v_rid,
+                                    "campaign_id": v_cid,
+                                    "description": v_desc,
+                                    "terms": v_terms,
+                                    "min_spend": v_min_spend
+                                }
 
-                            if v_status in ("active", "valid", "available"):
-                                active_vouchers_list.append(v_item)
-                            elif v_status in ("expired", "redeemed", "used", "voided", "inactive"):
-                                expired_vouchers_list.append(v_item)
+                                if v_status in ("active", "valid", "available"):
+                                    active_vouchers_list.append(v_item)
+                                elif v_status in ("expired", "redeemed", "used", "voided", "inactive"):
+                                    expired_vouchers_list.append(v_item)
 
-                    vouchers_count = len(active_vouchers_list)
-                else:
-                    vouchers_count = None
-                    is_degraded = True
-                    logger.warning(f"user_vouchers call failed or timed out for user {user_uid}: {vc_res}")
+                        vouchers_count = len(active_vouchers_list)
+                    else:
+                        vouchers_count = None
+                        is_degraded = True
+                        logger.warning(f"user_vouchers call failed or timed out for user {user_uid}: {vc_res}")
 
-                if isinstance(st_res, dict) and ("stamps" in st_res or "_raw" in st_res):
-                    raw_s = st_res.get("stamps", []) if isinstance(st_res, dict) else []
-                    raw_rewards = st_res.get("_raw", {}).get("rewards", {}) if isinstance(st_res.get("_raw"), dict) else {}
-                    total_st = raw_rewards.get("total")
-                    if isinstance(total_st, int):
-                        stamps_count = total_st
-                    elif isinstance(raw_s, list):
-                        stamps_count = len(raw_s)
+                if _want("stamps"):
+                    if isinstance(st_res, dict) and ("stamps" in st_res or "_raw" in st_res):
+                        raw_s = st_res.get("stamps", []) if isinstance(st_res, dict) else []
+                        raw_rewards = st_res.get("_raw", {}).get("rewards", {}) if isinstance(st_res.get("_raw"), dict) else {}
+                        total_st = raw_rewards.get("total")
+                        if isinstance(total_st, int):
+                            stamps_count = total_st
+                        elif isinstance(raw_s, list):
+                            stamps_count = len(raw_s)
 
-                    if isinstance(raw_s, list) and raw_s:
-                        first_st = raw_s[0]
-                        if isinstance(first_st, dict):
-                            fn = first_st.get("filename")
-                            img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
-                            camp_nm = first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign"
-                            st_title = first_st.get("title") or "Collect Stamps"
-                            st_subtitle = first_st.get("subtitle") or ""
-                            st_desc = first_st.get("description") or ""
+                        if isinstance(raw_s, list) and raw_s:
+                            first_st = raw_s[0]
+                            if isinstance(first_st, dict):
+                                fn = first_st.get("filename")
+                                img_src = f"https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/post/{fn}" if fn else None
+                                camp_nm = first_st.get("campaign_name") or first_st.get("title") or "Stamp Campaign"
+                                st_title = first_st.get("title") or "Collect Stamps"
+                                st_subtitle = first_st.get("subtitle") or ""
+                                st_desc = first_st.get("description") or ""
 
-                            # Dynamically resolve campaign details from CRM for true poster and target count
-                            try:
-                                clean_kw = re.sub(r'\bstamps?\b', '', camp_nm, flags=re.I).strip()
-                                c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": clean_kw or camp_nm})
-                                c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
-                                # Priority: Find paired 'claim' campaign with trigger_value, or matching campaign
-                                matched_c = next((c for c in c_list if c.get("type") == "claim" and c.get("trigger_value")), None)
-                                if not matched_c:
-                                    matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
-                                if not matched_c and c_list:
-                                    matched_c = c_list[0]
+                                # Dynamically resolve campaign details from CRM for true poster and target count
+                                try:
+                                    clean_kw = re.sub(r'\bstamps?\b', '', camp_nm, flags=re.I).strip()
+                                    c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": clean_kw or camp_nm})
+                                    c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
+                                    # Priority: Find paired 'claim' campaign with trigger_value, or matching campaign
+                                    matched_c = next((c for c in c_list if c.get("type") == "claim" and c.get("trigger_value")), None)
+                                    if not matched_c:
+                                        matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
+                                    if not matched_c and c_list:
+                                        matched_c = c_list[0]
 
-                                if matched_c and matched_c.get("id"):
-                                    cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
-                                    cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
-                                    if cd_info.get("image"):
-                                        img_src = cd_info["image"]
-                                    if cd_info.get("title"):
-                                        st_title = cd_info["title"]
-                                    if cd_info.get("subtitle"):
-                                        st_subtitle = cd_info["subtitle"]
+                                    if matched_c and matched_c.get("id"):
+                                        cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
+                                        cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
+                                        if cd_info.get("image"):
+                                            img_src = cd_info["image"]
+                                        if cd_info.get("title"):
+                                            st_title = cd_info["title"]
+                                        if cd_info.get("subtitle"):
+                                            st_subtitle = cd_info["subtitle"]
 
-                                    # 1. Primary: Direct numerical trigger_value from CRM (e.g. 12.00)
-                                    trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
-                                    if trig_val is not None:
-                                        try:
-                                            tv_float = float(trig_val)
-                                            if tv_float > 0:
-                                                stamps_target = int(tv_float)
-                                        except (ValueError, TypeError):
-                                            pass
+                                        # 1. Primary: Direct numerical trigger_value from CRM (e.g. 12.00)
+                                        trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                                        if trig_val is not None:
+                                            try:
+                                                tv_float = float(trig_val)
+                                                if tv_float > 0:
+                                                    stamps_target = int(tv_float)
+                                            except (ValueError, TypeError):
+                                                pass
 
-                                    # 2. Secondary fallback: Regex scan on subtitle / title / content
-                                    if not stamps_target or stamps_target == 10:
-                                        for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
-                                            if target_cand:
-                                                m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
-                                                if m_t:
-                                                    stamps_target = int(m_t.group(1))
-                                                    break
-                                                m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
-                                                if m_t2:
-                                                    stamps_target = int(m_t2.group(1))
-                                                    break
-                            except Exception as ex_camp:
-                                logger.warning(f"Could not resolve dynamic campaign details for stamp card: {ex_camp}")
+                                        # 2. Secondary fallback: Regex scan on subtitle / title / content
+                                        if not stamps_target or stamps_target == 10:
+                                            for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
+                                                if target_cand:
+                                                    m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
+                                                    if m_t:
+                                                        stamps_target = int(m_t.group(1))
+                                                        break
+                                                    m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                                                    if m_t2:
+                                                        stamps_target = int(m_t2.group(1))
+                                                        break
+                                except Exception as ex_camp:
+                                    logger.warning(f"Could not resolve dynamic campaign details for stamp card: {ex_camp}")
 
-                            stamp_campaign_data = {
-                                "campaign_name": camp_nm,
-                                "title": st_title,
-                                "subtitle": st_subtitle,
-                                "description": st_desc,
-                                "image_url": img_src,
-                                "reward_id": first_st.get("reward_id"),
-                                "post_id": first_st.get("post_id"),
-                                "expires_at": first_st.get("expires_at"),
-                                "target_stamps": stamps_target
-                            }
-                else:
-                    stamps_count = None
-                    is_degraded = True
-                    logger.warning(f"stamp_card call failed or timed out for user {user_uid}: {st_res}")
+                                stamp_campaign_data = {
+                                    "campaign_name": camp_nm,
+                                    "title": st_title,
+                                    "subtitle": st_subtitle,
+                                    "description": st_desc,
+                                    "image_url": img_src,
+                                    "reward_id": first_st.get("reward_id"),
+                                    "post_id": first_st.get("post_id"),
+                                    "expires_at": first_st.get("expires_at"),
+                                    "target_stamps": stamps_target
+                                }
+                    else:
+                        stamps_count = None
+                        is_degraded = True
+                        logger.warning(f"stamp_card call failed or timed out for user {user_uid}: {st_res}")
 
                 if isinstance(prof_res, dict):
                     member_tier_name = str(prof_res.get("tier_name") or prof_res.get("tier") or "").strip()
@@ -841,7 +921,7 @@ async def execute(
             brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
             rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
-            rebate_val = f"{currency} {round(float(points) * rebate_ratio, 2):.2f}"
+            rebate_val = f"{currency} {round(float(points) * rebate_ratio, 2):.2f}" if points is not None else None
 
             bday_month = None
             if len(raw_bday) >= 7 and "-" in raw_bday:
@@ -869,55 +949,53 @@ async def execute(
                 "member_name": member_fullname or "Member",
                 "birthday": raw_bday or None,
                 "birthday_month": bday_month,
-                "state": STATE_CODE_TO_NAME.get(str(member_state_code).upper(), member_state_code), 
+                "state": STATE_CODE_TO_NAME.get(str(member_state_code).upper(), member_state_code),
                 "state_code": member_state_code,
                 "contact": member_contact,
-                "point_balance": points,
                 "wallet_balance": wallet_balance,
                 "wallet_balance_formatted": f"{currency} {wallet_balance:.2f}",
-                "cash_rebate_value": rebate_val,
-                "vouchers_count": vouchers_count,
-                "active_vouchers": active_vouchers_list,
-                "expired_vouchers": expired_vouchers_list,
-                "stamps": stamps_count,
-                "stamps_target": stamps_target,
-                "stamp_campaign": stamp_campaign_data,
                 "tier_name": member_tier_name,
-                "recent_transactions": recent_transactions,
-                "membership_cards": membership_cards,
-                "outlets": outlets_data,
                 "outlets_page_url": brand_urls["outlets_page_url"],
                 "campaigns_page_url": brand_urls["campaigns_page_url"],
                 "promotions_page_url": brand_urls["promotions_page_url"],
-                "campaigns": camps_list,
-                "promotions": promos_list,
-                "advertisements": ads_list,
-                "banners": banners_list,
-                "profile_fields": profile_fields,
-                "profile_editable_fields": [f["key"] for f in profile_fields if f["is_editable"]],
-                "profile_locked_fields": [f["key"] for f in profile_fields if not f["is_editable"]],
                 "has_pin": security_vault.has_pin(str(user_uid)),
                 "is_locked": security_vault.is_locked(str(user_uid)).get("is_locked", False),
                 "session_epoch": epoch,
                 "message": f"Member is already registered under ID #{user_uid} ({member_fullname})."
             }
-            # Cache the member profile in fast memory (TTL: 180s = 3 minutes)
-            # This enables instant (<10ms) responses on subsequent messages while authenticated!
+            if _want("points"):
+                result_obj["point_balance"] = points
+                result_obj["cash_rebate_value"] = rebate_val
+            if _want("vouchers"):
+                result_obj["vouchers_count"] = vouchers_count
+                result_obj["active_vouchers"] = active_vouchers_list
+                result_obj["expired_vouchers"] = expired_vouchers_list
+            if _want("stamps"):
+                result_obj["stamps"] = stamps_count
+                result_obj["stamps_target"] = stamps_target
+                result_obj["stamp_campaign"] = stamp_campaign_data
+            if _want("transactions"):
+                result_obj["recent_transactions"] = recent_transactions
+            if _want("cards"):
+                result_obj["membership_cards"] = membership_cards
+            if _want("outlets"):
+                result_obj["outlets"] = outlets_data
+            if _want("campaigns"):
+                result_obj["campaigns"] = camps_list
+            if _want("promotions"):
+                result_obj["promotions"] = promos_list
+            if _want("advertisements"):
+                result_obj["advertisements"] = ads_list
+            if _want("banners"):
+                result_obj["banners"] = banners_list
+            if _want("profile_fields"):
+                result_obj["profile_fields"] = profile_fields
+                result_obj["profile_editable_fields"] = [f["key"] for f in profile_fields if f["is_editable"]]
+                result_obj["profile_locked_fields"] = [f["key"] for f in profile_fields if not f["is_editable"]]
             return result_obj
         else:
             # Guest detected (Unregistered)
-            brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
-            currency = driver.get_setting("currency", "RM")
-            allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
-            brand_config = {
-                "brand_name": brand_name,
-                "currency": currency,
-                "allowed_media_hosts": allowed_hosts
-            }
-            brand_urls = _extract_brand_urls(driver)
-
-            # Concurrent guest enrichment: await already-started outlets & marketing, plus guest registration form schema
-            reg_schema_task = _fetch_tenant_guest_registration_schema(driver, form_id=form_id)
+            reg_schema_task = _fetch_tenant_guest_registration_schema(driver, form_id=form_id) if _want("registration_fields") else _noop()
             try:
                 outlets_data, mktg_data, reg_data = await asyncio.wait_for(
                     asyncio.gather(tenant_outlets_task, tenant_marketing_task, reg_schema_task, return_exceptions=True),
@@ -934,24 +1012,41 @@ async def execute(
             mktg_data = mktg_data if isinstance(mktg_data, dict) else {}
             reg_data = reg_data if isinstance(reg_data, dict) else {}
 
-            return {
+            brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
+            currency = driver.get_setting("currency", "RM")
+            allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
+            brand_config = {
+                "brand_name": brand_name,
+                "currency": currency,
+                "allowed_media_hosts": allowed_hosts
+            }
+            brand_urls = _extract_brand_urls(driver)
+
+            guest_obj: Dict[str, Any] = {
                 "status": "available",
                 "is_available": True,
                 "brand_name": brand_name,
                 "brand_config": brand_config,
                 "contact": phone_or_keyword,
-                "outlets": outlets_data,
                 "outlets_page_url": brand_urls["outlets_page_url"],
                 "campaigns_page_url": brand_urls["campaigns_page_url"],
                 "promotions_page_url": brand_urls["promotions_page_url"],
-                "campaigns": mktg_data.get("campaigns", []),
-                "promotions": mktg_data.get("promotions", []),
-                "advertisements": mktg_data.get("advertisements", []),
-                "banners": mktg_data.get("banners", []),
-                "registration_fields": reg_data.get("registration_fields", []),
                 "session_epoch": epoch,
                 "message": f"Phone number/identifier '{phone_or_keyword}' is available for new registration."
             }
+            if _want("outlets"):
+                guest_obj["outlets"] = outlets_data
+            if _want("campaigns"):
+                guest_obj["campaigns"] = mktg_data.get("campaigns", [])
+            if _want("promotions"):
+                guest_obj["promotions"] = mktg_data.get("promotions", [])
+            if _want("advertisements"):
+                guest_obj["advertisements"] = mktg_data.get("advertisements", [])
+            if _want("banners"):
+                guest_obj["banners"] = mktg_data.get("banners", [])
+            if _want("registration_fields"):
+                guest_obj["registration_fields"] = reg_data.get("registration_fields", [])
+            return guest_obj
 
     # Action 2: Dynamic Form Schema Retrieval
 
