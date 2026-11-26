@@ -58,7 +58,7 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
             trimmed_points.append({
                 "id": r.get("id"),
                 "campaign": r.get("campaign_id") or r.get("remark") or "Store Purchase",
-                "points": r.get("points") or r.get("amount", 0),
+                "points": r.get("credit") if r.get("credit") is not None else (r.get("points") or r.get("amount") or 0),
                 "type": r.get("type", "credit"),
                 "status": r.get("status") or "active",
                 "date": r.get("created_at") or r.get("date") or "Recent",
