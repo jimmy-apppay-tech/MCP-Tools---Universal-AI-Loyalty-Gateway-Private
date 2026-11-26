@@ -38,6 +38,22 @@ def get_font(size: int, bold: bool = False, extra_bold: bool = False):
     return ImageFont.load_default()
 
 
+@lru_cache(maxsize=32)
+def get_space_grotesk_font(size: int, weight: int = 500):
+    sg_path = os.path.join("app", "assets", "fonts", "SpaceGrotesk-Variable.ttf")
+    if os.path.exists(sg_path):
+        try:
+            f = ImageFont.truetype(sg_path, size)
+            try:
+                f.set_variation_by_axes([max(300, min(700, int(weight)))])
+            except Exception:
+                pass
+            return f
+        except Exception:
+            pass
+    return get_font(size, bold=(weight >= 600))
+
+
 @lru_cache(maxsize=16)
 def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.Image]:
     if not resolved_logo:
@@ -688,10 +704,10 @@ def render_member_qr_badge(
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_font(36, bold=True, extra_bold=True)
-    font_name = get_font(34, bold=True, extra_bold=True)
-    font_tier = get_font(22, bold=False)
-    font_num = get_font(26, bold=False)
+    font_brand = get_space_grotesk_font(36, weight=700)
+    font_name = get_space_grotesk_font(34, weight=700)
+    font_tier = get_space_grotesk_font(22, weight=600)
+    font_num = get_space_grotesk_font(26, weight=600)
 
     # 1. Compact 1-Row Header: Logo + Merchant (Left), Member Name + Tier Icon & Tier (Right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
@@ -703,7 +719,7 @@ def render_member_qr_badge(
         draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip().upper()
-    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
+    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand, stroke_width=1, stroke_fill=text_rgb)
 
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
@@ -723,7 +739,7 @@ def render_member_qr_badge(
 
     tx_right = tier_x - 18
     draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
-    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name)
+    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name, stroke_width=1, stroke_fill=text_rgb)
 
     # 2. Full-Width 1000px White Scan Card (610x610 QR + 860px 1D Barcode + Phone)
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
