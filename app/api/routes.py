@@ -53,7 +53,7 @@ from app.services.tenant_manager import (
     tenant_manager,
 )
 
-from app.services.card_renderer import render_stamp_card, render_member_qr_badge
+from app.services.card_renderer import render_stamp_card, render_member_qr_badge, render_member_info_pass
 
 from app.mcp.utils.resolver import resolve_user_id
 
@@ -650,6 +650,93 @@ async def prefetch_member_qr_badge(
         "cache_hit": cache_hit,
         "media_url": f"/api/v2/member_qr/{user_id}{suffix}.png",
     }
+
+
+@router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/member_pass/{user_id}.png", methods=["GET", "HEAD"])
+async def get_visual_member_info_pass(
+    request: Request,
+    user_id: str,
+    version: Optional[str] = None,
+    tenant_id: Optional[str] = Query(None),
+):
+    """Render live Member Pass (Name, HP, Birthday, Tier, Balance, Points, Available Vouchers — no QR)."""
+    tid = tenant_manager.get_current_tenant_id()
+    clean_uid, _ = _split_user_and_version(user_id, version)
+    driver = tenant_manager.get_driver(tid)
+    actual_uid = await resolve_user_id(clean_uid) or clean_uid
+
+    async def _fetch_crm_client_settings():
+        try:
+            import httpx
+            from app.services.crm_ticket_service import generate_crm_token
+            s_path = "user/client/settings"
+            s_tok = generate_crm_token(s_path, "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=")
+            s_hdrs = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                "apikey": s_tok,
+                "token": s_tok,
+                "platform": "web",
+                "App-Version": "4.4.23",
+            }
+            async with httpx.AsyncClient(timeout=3.5) as client:
+                sr = await client.get(f"https://oasis.crm.app360.my/{s_path}", headers=s_hdrs)
+            if sr.status_code == 200:
+                return sr.json()
+        except Exception:
+            pass
+        return {}
+
+    profile_res, vouchers_res, points_res, settings_res = await asyncio.gather(
+        asyncio.wait_for(driver.call_and_map("member_profile", path_params={"user_id": actual_uid}), timeout=5.0),
+        asyncio.wait_for(driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}), timeout=5.0),
+        asyncio.wait_for(driver.call_and_map("point_history", path_params={"user_id": actual_uid}), timeout=5.0),
+        asyncio.wait_for(_fetch_crm_client_settings(), timeout=4.0),
+        return_exceptions=True,
+    )
+
+    profile_data = profile_res if isinstance(profile_res, dict) else {}
+    live_cfg = settings_res if isinstance(settings_res, dict) else {}
+    live_colours = live_cfg.get("colours") if isinstance(live_cfg.get("colours"), dict) else {}
+
+    brand_name = str(live_cfg.get("merchant_name") or "").strip() or driver.get_setting("brand_name") or driver.get_setting("program_name") or driver.provider.get("name") or ""
+    header_bg = str(live_colours.get("colorHeaderBackground") or "#161618").strip()
+    header_text = str(live_colours.get("colour_header_text") or "#FFFFFF").strip()
+    live_logo_src = (live_cfg.get("image_id") or {}).get("src") if isinstance(live_cfg.get("image_id"), dict) else None
+    logo_path = str(live_logo_src) if live_logo_src else (driver.get_setting("logo_path") or None)
+
+    active_vouchers_count = 0
+    if isinstance(vouchers_res, dict):
+        raw_v = vouchers_res.get("records", []) or []
+        active_vouchers_count = len([
+            v for v in raw_v
+            if isinstance(v, dict)
+            and str(v.get("status") or "").lower() == "active"
+            and str(v.get("type") or "").strip().lower() != "stamp"
+        ])
+
+    points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
+    currency = str(driver.get_setting("currency", "RM") or "RM").strip()
+
+    img_buffer = await asyncio.to_thread(
+        render_member_info_pass,
+        brand_name=brand_name,
+        member_name=profile_data.get("fullname") or "Valued Member",
+        phone=str(profile_data.get("contact") or profile_data.get("phone") or clean_uid or actual_uid).strip(),
+        birthday=str(profile_data.get("birthday") or ""),
+        header_bg=header_bg,
+        header_text=header_text,
+        tier_name=profile_data.get("tier_name") or profile_data.get("tier") or None,
+        tier_image=profile_data.get("tier_image") or None,
+        wallet_balance=float(profile_data.get("balance") or 0.0),
+        points=points,
+        vouchers_count=active_vouchers_count,
+        logo_path=logo_path,
+        currency=currency,
+    )
+    return _png_response(img_buffer.getvalue(), max_age=30)
 
 
 @router.api_route("/api/v2/member_qr/{user_id}_{version}.png", methods=["GET", "HEAD"])

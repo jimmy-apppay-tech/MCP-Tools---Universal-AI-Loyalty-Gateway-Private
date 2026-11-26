@@ -524,6 +524,143 @@ def render_oasis_counter_voucher_pass(
 
 
 # ==============================================================================
+# 4. Digital Member Info Pass (No QR — Name, HP, Birthday, Tier, Balance, Points, Vouchers)
+# ==============================================================================
+def render_member_info_pass(
+    brand_name: str = "",
+    member_name: str = "Member",
+    phone: str = "",
+    birthday: str = "",
+    header_bg: str = "#161618",
+    header_text: str = "#FFFFFF",
+    tier_name: Optional[str] = None,
+    tier_image: Optional[str] = None,
+    wallet_balance: float = 0.0,
+    points: int = 0,
+    vouchers_count: int = 0,
+    logo_path: Optional[str] = None,
+    currency: str = "RM",
+) -> io.BytesIO:
+    """Renders a 1080x760 full-bleed Member Pass card (no QR) with Space Grotesk typography."""
+    from datetime import datetime
+
+    def _hex_to_rgb(hx: str, default=(22, 22, 24)):
+        try:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except Exception:
+            pass
+        return default
+
+    def _fmt_bday(raw: str) -> str:
+        s = str(raw or "").strip()
+        if not s or s.lower() in ("none", "null", "0000-00-00"):
+            return "Not Set"
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s[:10], fmt).strftime("%d %b %Y")
+            except Exception:
+                pass
+        return s
+
+    card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
+    text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
+
+    W, H = 1080, 760
+    img = Image.new("RGB", (W, H), card_bg_rgb)
+    draw = ImageDraw.Draw(img)
+
+    font_brand = get_space_grotesk_font(36, weight=700)
+    font_tier_lbl = get_space_grotesk_font(16, weight=600)
+    font_tier = get_space_grotesk_font(24, weight=700)
+    font_eyebrow = get_space_grotesk_font(16, weight=600)
+    font_name = get_space_grotesk_font(44, weight=700)
+    font_hp = get_space_grotesk_font(24, weight=600)
+    font_bday = get_space_grotesk_font(28, weight=700)
+    font_stat_lbl = get_space_grotesk_font(17, weight=600)
+    font_stat_val = get_space_grotesk_font(42, weight=700)
+
+    # 1. Header: App Logo + Merchant Name (left), Tier Name + Tier Image (right)
+    resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
+    emblem = _get_cached_emblem(resolved_logo, l_diam=84)
+    if emblem:
+        img.paste(emblem, (44, 32), emblem)
+    else:
+        draw.ellipse([(44, 32), (128, 116)], fill=(255, 255, 255))
+        draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
+
+    brand_clean = (brand_name or "Oasis").strip().upper()
+    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
+
+    tier_diam = 84
+    tier_x = W - 44 - tier_diam
+    tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
+    if tier_badge is not None:
+        ty = 32 + (tier_diam - tier_badge.height) // 2
+        tx = tier_x + (tier_diam - tier_badge.width) // 2
+        img.paste(tier_badge, (tx, ty), tier_badge)
+
+    t_clean = (tier_name or "Member").strip().title()
+    tl_b = font_tier_lbl.getbbox("TIER")
+    t_b = font_tier.getbbox(t_clean)
+    tx_right = (tier_x - 18) if tier_badge is not None else (W - 44)
+    draw.text((tx_right - (tl_b[2] - tl_b[0]), 40), "TIER", fill=text_rgb, font=font_tier_lbl)
+    draw.text((tx_right - (t_b[2] - t_b[0]), 64), t_clean, fill=text_rgb, font=font_tier)
+
+    # 2. Main White Card
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
+    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
+
+    # Identity Row: Name + HP (left), Birthday (right)
+    m_name = (member_name or "Member").strip().title()
+    hp_text = f"HP: {str(phone or '-').strip()}"
+    bday_text = _fmt_bday(birthday)
+
+    draw.text((84, 180), "MEMBER", fill=(100, 116, 139), font=font_eyebrow)
+    draw.text((84, 206), m_name, fill=(15, 23, 42), font=font_name)
+    draw.text((84, 272), hp_text, fill=(71, 85, 105), font=font_hp)
+
+    bd_lbl_b = font_eyebrow.getbbox("BIRTHDAY")
+    bd_val_b = font_bday.getbbox(bday_text)
+    draw.text((996 - (bd_lbl_b[2] - bd_lbl_b[0]), 180), "BIRTHDAY", fill=(100, 116, 139), font=font_eyebrow)
+    draw.text((996 - (bd_val_b[2] - bd_val_b[0]), 210), bday_text, fill=(15, 23, 42), font=font_bday)
+
+    # Divider
+    draw.line([(84, 344), (996, 344)], fill=(226, 232, 240), width=2)
+
+    # 3-Column Stats Grid
+    cur = (currency or "RM").strip()
+    stats = [
+        ("BALANCE", f"{cur} {float(wallet_balance or 0.0):.2f}"),
+        ("POINT BALANCE", f"{int(points or 0):,}"),
+        ("AVAILABLE VOUCHER", f"{int(vouchers_count or 0)}"),
+    ]
+    box_w, gap, y_top, y_bot = 290, 21, 384, 672
+    for idx, (lbl, val) in enumerate(stats):
+        bx1 = 84 + idx * (box_w + gap)
+        bx2 = bx1 + box_w
+        draw.rounded_rectangle(
+            [(bx1, y_top), (bx2, y_bot)],
+            radius=24,
+            fill=(248, 250, 252),
+            outline=(226, 232, 240),
+            width=2,
+        )
+        lb = font_stat_lbl.getbbox(lbl)
+        vb = font_stat_val.getbbox(val)
+        lw, vw = lb[2] - lb[0], vb[2] - vb[0]
+        cx = bx1 + box_w // 2
+        draw.text((cx - lw // 2, y_top + 66), lbl, fill=(100, 116, 139), font=font_stat_lbl)
+        draw.text((cx - vw // 2, y_top + 122), val, fill=(15, 23, 42), font=font_stat_val)
+
+    output = io.BytesIO()
+    img.save(output, format="PNG", compress_level=1)
+    output.seek(0)
+    return output
+
+
+# ==============================================================================
 # 2. Ultra-Compact Voucher Card (1000px x 300px, 3.33:1 Ratio)
 # ==============================================================================
 def render_voucher_ticket_card(
@@ -773,6 +910,143 @@ def render_member_qr_badge(
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
         draw.text(((W - nw) // 2, div_y + 138), num_text, fill=(30, 30, 34), font=font_num)
+
+    output = io.BytesIO()
+    img.save(output, format="PNG", compress_level=1)
+    output.seek(0)
+    return output
+
+
+# ==============================================================================
+# 4. Digital Member Info Pass (No QR — Name, HP, Birthday, Tier, Balance, Points, Vouchers)
+# ==============================================================================
+def render_member_info_pass(
+    brand_name: str = "",
+    member_name: str = "Member",
+    phone: str = "",
+    birthday: str = "",
+    header_bg: str = "#161618",
+    header_text: str = "#FFFFFF",
+    tier_name: Optional[str] = None,
+    tier_image: Optional[str] = None,
+    wallet_balance: float = 0.0,
+    points: int = 0,
+    vouchers_count: int = 0,
+    logo_path: Optional[str] = None,
+    currency: str = "RM",
+) -> io.BytesIO:
+    """Renders a 1080x760 full-bleed Member Pass card (no QR) with Space Grotesk typography."""
+    from datetime import datetime
+
+    def _hex_to_rgb(hx: str, default=(22, 22, 24)):
+        try:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except Exception:
+            pass
+        return default
+
+    def _fmt_bday(raw: str) -> str:
+        s = str(raw or "").strip()
+        if not s or s.lower() in ("none", "null", "0000-00-00"):
+            return "Not Set"
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s[:10], fmt).strftime("%d %b %Y")
+            except Exception:
+                pass
+        return s
+
+    card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
+    text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
+
+    W, H = 1080, 760
+    img = Image.new("RGB", (W, H), card_bg_rgb)
+    draw = ImageDraw.Draw(img)
+
+    font_brand = get_space_grotesk_font(36, weight=700)
+    font_tier_lbl = get_space_grotesk_font(16, weight=600)
+    font_tier = get_space_grotesk_font(24, weight=700)
+    font_eyebrow = get_space_grotesk_font(16, weight=600)
+    font_name = get_space_grotesk_font(44, weight=700)
+    font_hp = get_space_grotesk_font(24, weight=600)
+    font_bday = get_space_grotesk_font(28, weight=700)
+    font_stat_lbl = get_space_grotesk_font(17, weight=600)
+    font_stat_val = get_space_grotesk_font(42, weight=700)
+
+    # 1. Header: App Logo + Merchant Name (left), Tier Name + Tier Image (right)
+    resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
+    emblem = _get_cached_emblem(resolved_logo, l_diam=84)
+    if emblem:
+        img.paste(emblem, (44, 32), emblem)
+    else:
+        draw.ellipse([(44, 32), (128, 116)], fill=(255, 255, 255))
+        draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
+
+    brand_clean = (brand_name or "Oasis").strip().upper()
+    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
+
+    tier_diam = 84
+    tier_x = W - 44 - tier_diam
+    tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
+    if tier_badge is not None:
+        ty = 32 + (tier_diam - tier_badge.height) // 2
+        tx = tier_x + (tier_diam - tier_badge.width) // 2
+        img.paste(tier_badge, (tx, ty), tier_badge)
+
+    t_clean = (tier_name or "Member").strip().title()
+    tl_b = font_tier_lbl.getbbox("TIER")
+    t_b = font_tier.getbbox(t_clean)
+    tx_right = (tier_x - 18) if tier_badge is not None else (W - 44)
+    draw.text((tx_right - (tl_b[2] - tl_b[0]), 40), "TIER", fill=text_rgb, font=font_tier_lbl)
+    draw.text((tx_right - (t_b[2] - t_b[0]), 64), t_clean, fill=text_rgb, font=font_tier)
+
+    # 2. Main White Card
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
+    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
+
+    # Identity Row: Name + HP (left), Birthday (right)
+    m_name = (member_name or "Member").strip().title()
+    hp_text = f"HP: {str(phone or '-').strip()}"
+    bday_text = _fmt_bday(birthday)
+
+    draw.text((84, 180), "MEMBER", fill=(100, 116, 139), font=font_eyebrow)
+    draw.text((84, 206), m_name, fill=(15, 23, 42), font=font_name)
+    draw.text((84, 272), hp_text, fill=(71, 85, 105), font=font_hp)
+
+    bd_lbl_b = font_eyebrow.getbbox("BIRTHDAY")
+    bd_val_b = font_bday.getbbox(bday_text)
+    draw.text((996 - (bd_lbl_b[2] - bd_lbl_b[0]), 180), "BIRTHDAY", fill=(100, 116, 139), font=font_eyebrow)
+    draw.text((996 - (bd_val_b[2] - bd_val_b[0]), 210), bday_text, fill=(15, 23, 42), font=font_bday)
+
+    # Divider
+    draw.line([(84, 344), (996, 344)], fill=(226, 232, 240), width=2)
+
+    # 3-Column Stats Grid
+    cur = (currency or "RM").strip()
+    stats = [
+        ("BALANCE", f"{cur} {float(wallet_balance or 0.0):.2f}"),
+        ("POINT BALANCE", f"{int(points or 0):,}"),
+        ("AVAILABLE VOUCHER", f"{int(vouchers_count or 0)}"),
+    ]
+    box_w, gap, y_top, y_bot = 290, 21, 384, 672
+    for idx, (lbl, val) in enumerate(stats):
+        bx1 = 84 + idx * (box_w + gap)
+        bx2 = bx1 + box_w
+        draw.rounded_rectangle(
+            [(bx1, y_top), (bx2, y_bot)],
+            radius=24,
+            fill=(248, 250, 252),
+            outline=(226, 232, 240),
+            width=2,
+        )
+        lb = font_stat_lbl.getbbox(lbl)
+        vb = font_stat_val.getbbox(val)
+        lw, vw = lb[2] - lb[0], vb[2] - vb[0]
+        cx = bx1 + box_w // 2
+        draw.text((cx - lw // 2, y_top + 66), lbl, fill=(100, 116, 139), font=font_stat_lbl)
+        draw.text((cx - vw // 2, y_top + 122), val, fill=(15, 23, 42), font=font_stat_val)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
