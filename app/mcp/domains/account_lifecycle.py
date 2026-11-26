@@ -327,7 +327,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
                     "trigger_value": c.get("trigger_value"),
                     "expire": c.get("expire"),
                     "image_url": c.get("image")
-                } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1")][:5]
+                } for c in raw_c if isinstance(c, dict) and str(c.get("status", "")).lower() in ("published", "active", "true", "1") and str(c.get("is_public", "")).lower() in ("1", "true")][:5]
 
         if isinstance(p_res, dict) and "promotions" in p_res:
             raw_p = p_res["promotions"]

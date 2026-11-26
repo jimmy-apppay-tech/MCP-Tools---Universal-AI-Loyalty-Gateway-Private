@@ -90,6 +90,8 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
         for c in c_data:
             if not isinstance(c, dict):
                 continue
+            if str(c.get("is_public", "")).lower() not in ("1", "true"):
+                continue
             trimmed_c.append({
                 "id": c.get("id"),
                 "title": c.get("name") or c.get("title") or "Campaign",
