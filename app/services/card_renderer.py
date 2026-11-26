@@ -19,14 +19,15 @@ from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 @lru_cache(maxsize=32)
-def get_font(size: int, bold: bool = False):
-    j_fname = "PlusJakartaSans-Bold.ttf" if bold else "PlusJakartaSans-Regular.ttf"
-    fname = "arialbd.ttf" if bold else "arial.ttf"
+def get_font(size: int, bold: bool = False, extra_bold: bool = False):
+    j_fname = "PlusJakartaSans-ExtraBold.ttf" if extra_bold else ("PlusJakartaSans-Bold.ttf" if bold else "PlusJakartaSans-Regular.ttf")
+    fname = "arialbd.ttf" if (bold or extra_bold) else "arial.ttf"
     candidates = [
         os.path.join("app", "assets", "fonts", j_fname),
+        os.path.join("app", "assets", "fonts", "PlusJakartaSans-Bold.ttf" if (bold or extra_bold) else "PlusJakartaSans-Regular.ttf"),
         os.path.join("app", "assets", "fonts", fname),
         os.path.join(r"C:\Windows\Fonts", fname),
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if (bold or extra_bold) else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ]
     for font_path in candidates:
         if os.path.exists(font_path):
@@ -687,8 +688,8 @@ def render_member_qr_badge(
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_font(36, bold=True)
-    font_name = get_font(34, bold=True)
+    font_brand = get_font(36, bold=True, extra_bold=True)
+    font_name = get_font(34, bold=True, extra_bold=True)
     font_tier = get_font(22, bold=False)
     font_num = get_font(26, bold=False)
 
@@ -701,7 +702,7 @@ def render_member_qr_badge(
         draw.ellipse([(44, 32), (128, 116)], fill=(255, 255, 255))
         draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
-    brand_clean = (brand_name or "Oasis").strip()
+    brand_clean = (brand_name or "Oasis").strip().upper()
     draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
 
     m_name = (member_name or "Member").strip().title()
