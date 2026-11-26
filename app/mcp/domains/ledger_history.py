@@ -27,13 +27,18 @@ SCHEMA = {
                 "type": "integer",
                 "description": "Number of records to retrieve (default: 5)",
                 "default": 5
+            },
+            "offset": {
+                "type": "integer",
+                "description": "Pagination offset (default: 0)",
+                "default": 0
             }
         },
         "required": ["user_id"]
     }
 }
 
-async def execute(user_id: Optional[str] = None, type: str = "all", limit: int = 5, **kwargs) -> Dict[str, Any]:
+async def execute(user_id: Optional[str] = None, type: str = "all", limit: int = 5, offset: int = 0, **kwargs) -> Dict[str, Any]:
     if not user_id:
         return {"status": "error", "message": "user_id is required to fetch member history."}
 
@@ -52,7 +57,7 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
             records = []
         
         trimmed_points = []
-        for r in records[:limit]:
+        for r in records[offset : offset + limit]:
             if not isinstance(r, dict):
                 continue
             trimmed_points.append({
@@ -65,6 +70,8 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
                 "expiry": r.get("expired_at") or r.get("expiry_date") or ""
             })
         result["point_history"] = trimmed_points
+        result["point_total"] = len(records)
+        result["point_has_more"] = (offset + limit) < len(records)
 
     # Purchase Receipts / Invoices
     if type in ("all", "spend"):
@@ -74,7 +81,7 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
             txs = []
 
         trimmed_spend = []
-        for t in txs[:limit]:
+        for t in txs[offset : offset + limit]:
             if not isinstance(t, dict):
                 continue
             trimmed_spend.append({
@@ -89,5 +96,7 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
                 "date": t.get("date") or t.get("created_at") or "Recent"
             })
         result["spend_history"] = trimmed_spend
+        result["spend_total"] = len(txs)
+        result["spend_has_more"] = (offset + limit) < len(txs)
 
     return result
