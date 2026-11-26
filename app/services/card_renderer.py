@@ -64,6 +64,27 @@ def _get_cached_emblem(resolved_logo: str, l_diam: int = 86) -> Optional[Image.I
         return None
 
 
+@lru_cache(maxsize=16)
+def _get_cached_tier_icon(tier_image_src: str, size: int = 26) -> Optional[Image.Image]:
+    if not tier_image_src:
+        return None
+    try:
+        if tier_image_src.startswith(("http://", "https://")):
+            import httpx
+            resp = httpx.get(tier_image_src, timeout=5.0)
+            if resp.status_code != 200:
+                return None
+            im = Image.open(io.BytesIO(resp.content)).convert("RGBA")
+        elif os.path.exists(tier_image_src):
+            im = Image.open(tier_image_src).convert("RGBA")
+        else:
+            return None
+        im.thumbnail((size, size), Image.Resampling.LANCZOS)
+        return im
+    except Exception:
+        return None
+
+
 @lru_cache(maxsize=32)
 def get_bebas_font(size: int):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -615,6 +636,7 @@ def render_member_qr_badge(
     header_text: str = "#FFFFFF",
     badge_bg: str = "#F3F4F6",
     tier_name: Optional[str] = None,
+    tier_image: Optional[str] = None,
     wallet_balance: float = 0.0,
     points: int = 0,
     cash_rebate: str = "RM 0.00",
@@ -692,10 +714,13 @@ def render_member_qr_badge(
     t_clean = (tier_name or "Default").strip().title()
     tb = font_tier.getbbox(t_clean)
     tw = tb[2] - tb[0]
-    t_icon = _draw_tier_icon(size=22, color=muted_rgb)
+    t_icon = _get_cached_tier_icon(str(tier_image).strip(), size=28) if tier_image else None
+    if t_icon is None:
+        t_icon = _draw_tier_icon(size=22, color=muted_rgb)
     tx_right = W - 56
     draw.text((tx_right - tw, 90), t_clean, fill=muted_rgb, font=font_tier)
-    img.paste(t_icon, (tx_right - tw - 30, 91), t_icon)
+    icon_y = 90 + max(0, (24 - t_icon.height) // 2)
+    img.paste(t_icon, (tx_right - tw - t_icon.width - 8, icon_y), t_icon)
 
     # 2. Wide 968px White Scan Card (600x600 QR + 820px 1D Barcode + Phone)
     sc_x1, sc_y1, sc_x2, sc_y2 = 56, 148, W - 56, H - 48

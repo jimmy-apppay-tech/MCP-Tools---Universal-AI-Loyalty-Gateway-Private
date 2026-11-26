@@ -578,19 +578,20 @@ async def _render_and_cache_qr_badge(
         live_logo_src = (live_cfg.get("image_id") or {}).get("src") if isinstance(live_cfg.get("image_id"), dict) else None
         if live_logo_src:
             logo_path = str(live_logo_src)
+        else:
+            logo_setting = driver.get_setting("logo_path")
+            if logo_setting is not None:
+                logo_path = str(logo_setting)
+            elif tid in ("oasis", "app360"):
+                logo_path = None
+            else:
+                logo_path = ""
         tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
+        tier_image = profile_data.get("tier_image") or None
         wallet_balance = float(profile_data.get("balance") or 0.0)
         points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
         currency = str(driver.get_setting("currency", "RM") or "RM").strip()
         cash_rebate = f"{currency} 0.00"
-
-        logo_setting = driver.get_setting("logo_path")
-        if logo_setting is not None:
-            logo_path = str(logo_setting)
-        elif tid in ("oasis", "app360"):
-            logo_path = None
-        else:
-            logo_path = ""
 
         active_vouchers_count = 0
         if isinstance(vouchers_res, dict):
@@ -616,6 +617,7 @@ async def _render_and_cache_qr_badge(
             header_text=header_text,
             badge_bg="#F3F4F6",
             tier_name=tier_name,
+            tier_image=tier_image,
             wallet_balance=wallet_balance,
             points=points,
             cash_rebate=cash_rebate,

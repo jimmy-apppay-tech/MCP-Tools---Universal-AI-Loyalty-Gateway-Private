@@ -63,6 +63,7 @@ endpoints:
       state_code: user.state_code
       qr_code: user.qr_code
       tier_name: user.tier.name|user.type.name|Member
+      tier_image: user.tier.image.src|user.tier.image|""
       status: user.status
   member_card:
     method: GET
