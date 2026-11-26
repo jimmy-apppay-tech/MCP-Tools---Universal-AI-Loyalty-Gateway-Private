@@ -564,6 +564,42 @@ def render_member_info_pass(
                 pass
         return s
 
+    def _draw_phone_icon(size=24, color=(215, 126, 126)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        # Clean phone handset curve (top-left to bottom-right)
+        pts = [
+            (s * 0.22, s * 0.16),
+            (s * 0.36, s * 0.16),
+            (s * 0.42, s * 0.34),
+            (s * 0.32, s * 0.44),
+            (s * 0.56, s * 0.68),
+            (s * 0.66, s * 0.58),
+            (s * 0.84, s * 0.64),
+            (s * 0.84, s * 0.78),
+            (s * 0.74, s * 0.86),
+            (s * 0.48, s * 0.80),
+            (s * 0.20, s * 0.52),
+            (s * 0.14, s * 0.26),
+        ]
+        d.polygon(pts, outline=color, width=7)
+        return im.resize((size, size), Image.Resampling.LANCZOS)
+
+    def _draw_calendar_icon(size=24, color=(215, 126, 126)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        w = 7
+        d.rounded_rectangle([(s * 0.14, s * 0.22), (s * 0.86, s * 0.86)], radius=12, outline=color, width=w)
+        d.line([(s * 0.14, s * 0.40), (s * 0.86, s * 0.40)], fill=color, width=w)
+        d.line([(s * 0.34, s * 0.12), (s * 0.34, s * 0.28)], fill=color, width=w)
+        d.line([(s * 0.66, s * 0.12), (s * 0.66, s * 0.28)], fill=color, width=w)
+        for gx in (0.34, 0.50, 0.66):
+            for gy in (0.54, 0.70):
+                d.ellipse([(s * gx - 4, s * gy - 4), (s * gx + 4, s * gy + 4)], fill=color)
+        return im.resize((size, size), Image.Resampling.LANCZOS)
+
     card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
     text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
@@ -574,7 +610,7 @@ def render_member_info_pass(
     draw = ImageDraw.Draw(img)
 
     font_brand = get_space_grotesk_font(34, weight=700)
-    font_hdr_tag = get_space_grotesk_font(21, weight=600)
+    font_hdr_tag = get_space_grotesk_font(24, weight=700)
     font_tier = get_space_grotesk_font(21, weight=600)
     font_name = get_space_grotesk_font(42, weight=700)
     font_hp = get_space_grotesk_font(24, weight=500)
@@ -582,7 +618,7 @@ def render_member_info_pass(
     font_stat_lbl = get_space_grotesk_font(18, weight=600)
     font_stat_val = get_space_grotesk_font(40, weight=700)
 
-    # 1. Compact Header: App Logo + Merchant Name (left), "MEMBER PASS" label (right)
+    # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
     emblem = _get_cached_emblem(resolved_logo, l_diam=76)
     if emblem:
@@ -594,23 +630,29 @@ def render_member_info_pass(
     brand_clean = (brand_name or "Oasis").strip().upper()
     draw.text((138, 42), brand_clean, fill=text_rgb, font=font_brand)
 
-    tag_text = "MEMBER PASS"
+    tag_text = "My Profile"
     tag_b = font_hdr_tag.getbbox(tag_text)
-    draw.text((W - 44 - (tag_b[2] - tag_b[0]), 50), tag_text, fill=text_rgb, font=font_hdr_tag)
+    draw.text((W - 44 - (tag_b[2] - tag_b[0]), 48), tag_text, fill=text_rgb, font=font_hdr_tag)
 
     # 2. Tight White Profile Card
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 118, W - 40, H - 36
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=28, fill=(255, 255, 255))
 
-    # Identity Row: Name, HP, Birthday (left) + Tier Image & Tier Name (right)
+    # Identity Row: Name, Phone Icon + HP, Calendar Icon + Birthday (left) + Tier Image & Tier Name (right)
     m_name = (member_name or "Member").strip().title()
     raw_hp = str(phone or "-").strip()
     hp_text = f"+{raw_hp}" if raw_hp.isdigit() and not raw_hp.startswith("+") else raw_hp
     bday_text = _fmt_bday(birthday)
 
     draw.text((80, 150), m_name, fill=(15, 23, 42), font=font_name)
-    draw.text((80, 212), f"HP: {hp_text}", fill=(51, 65, 85), font=font_hp)
-    draw.text((80, 250), f"Birthday: {bday_text}", fill=(51, 65, 85), font=font_bday)
+
+    icon_color = text_rgb if is_light_bg else card_bg_rgb
+    phone_ic = _draw_phone_icon(size=24, color=icon_color)
+    cal_ic = _draw_calendar_icon(size=24, color=icon_color)
+    img.paste(phone_ic, (80, 214), phone_ic)
+    draw.text((114, 212), hp_text, fill=(51, 65, 85), font=font_hp)
+    img.paste(cal_ic, (80, 252), cal_ic)
+    draw.text((114, 250), bday_text, fill=(51, 65, 85), font=font_bday)
 
     tier_diam = 86
     t_clean = (tier_name or "Member").strip().title()
@@ -956,6 +998,42 @@ def render_member_info_pass(
                 pass
         return s
 
+    def _draw_phone_icon(size=24, color=(215, 126, 126)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        # Clean phone handset curve (top-left to bottom-right)
+        pts = [
+            (s * 0.22, s * 0.16),
+            (s * 0.36, s * 0.16),
+            (s * 0.42, s * 0.34),
+            (s * 0.32, s * 0.44),
+            (s * 0.56, s * 0.68),
+            (s * 0.66, s * 0.58),
+            (s * 0.84, s * 0.64),
+            (s * 0.84, s * 0.78),
+            (s * 0.74, s * 0.86),
+            (s * 0.48, s * 0.80),
+            (s * 0.20, s * 0.52),
+            (s * 0.14, s * 0.26),
+        ]
+        d.polygon(pts, outline=color, width=7)
+        return im.resize((size, size), Image.Resampling.LANCZOS)
+
+    def _draw_calendar_icon(size=24, color=(215, 126, 126)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        w = 7
+        d.rounded_rectangle([(s * 0.14, s * 0.22), (s * 0.86, s * 0.86)], radius=12, outline=color, width=w)
+        d.line([(s * 0.14, s * 0.40), (s * 0.86, s * 0.40)], fill=color, width=w)
+        d.line([(s * 0.34, s * 0.12), (s * 0.34, s * 0.28)], fill=color, width=w)
+        d.line([(s * 0.66, s * 0.12), (s * 0.66, s * 0.28)], fill=color, width=w)
+        for gx in (0.34, 0.50, 0.66):
+            for gy in (0.54, 0.70):
+                d.ellipse([(s * gx - 4, s * gy - 4), (s * gx + 4, s * gy + 4)], fill=color)
+        return im.resize((size, size), Image.Resampling.LANCZOS)
+
     card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
     text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
@@ -966,7 +1044,7 @@ def render_member_info_pass(
     draw = ImageDraw.Draw(img)
 
     font_brand = get_space_grotesk_font(34, weight=700)
-    font_hdr_tag = get_space_grotesk_font(21, weight=600)
+    font_hdr_tag = get_space_grotesk_font(24, weight=700)
     font_tier = get_space_grotesk_font(21, weight=600)
     font_name = get_space_grotesk_font(42, weight=700)
     font_hp = get_space_grotesk_font(24, weight=500)
@@ -974,7 +1052,7 @@ def render_member_info_pass(
     font_stat_lbl = get_space_grotesk_font(18, weight=600)
     font_stat_val = get_space_grotesk_font(40, weight=700)
 
-    # 1. Compact Header: App Logo + Merchant Name (left), "MEMBER PASS" label (right)
+    # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
     emblem = _get_cached_emblem(resolved_logo, l_diam=76)
     if emblem:
@@ -986,23 +1064,29 @@ def render_member_info_pass(
     brand_clean = (brand_name or "Oasis").strip().upper()
     draw.text((138, 42), brand_clean, fill=text_rgb, font=font_brand)
 
-    tag_text = "MEMBER PASS"
+    tag_text = "My Profile"
     tag_b = font_hdr_tag.getbbox(tag_text)
-    draw.text((W - 44 - (tag_b[2] - tag_b[0]), 50), tag_text, fill=text_rgb, font=font_hdr_tag)
+    draw.text((W - 44 - (tag_b[2] - tag_b[0]), 48), tag_text, fill=text_rgb, font=font_hdr_tag)
 
     # 2. Tight White Profile Card
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 118, W - 40, H - 36
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=28, fill=(255, 255, 255))
 
-    # Identity Row: Name, HP, Birthday (left) + Tier Image & Tier Name (right)
+    # Identity Row: Name, Phone Icon + HP, Calendar Icon + Birthday (left) + Tier Image & Tier Name (right)
     m_name = (member_name or "Member").strip().title()
     raw_hp = str(phone or "-").strip()
     hp_text = f"+{raw_hp}" if raw_hp.isdigit() and not raw_hp.startswith("+") else raw_hp
     bday_text = _fmt_bday(birthday)
 
     draw.text((80, 150), m_name, fill=(15, 23, 42), font=font_name)
-    draw.text((80, 212), f"HP: {hp_text}", fill=(51, 65, 85), font=font_hp)
-    draw.text((80, 250), f"Birthday: {bday_text}", fill=(51, 65, 85), font=font_bday)
+
+    icon_color = text_rgb if is_light_bg else card_bg_rgb
+    phone_ic = _draw_phone_icon(size=24, color=icon_color)
+    cal_ic = _draw_calendar_icon(size=24, color=icon_color)
+    img.paste(phone_ic, (80, 214), phone_ic)
+    draw.text((114, 212), hp_text, fill=(51, 65, 85), font=font_hp)
+    img.paste(cal_ic, (80, 252), cal_ic)
+    draw.text((114, 250), bday_text, fill=(51, 65, 85), font=font_bday)
 
     tier_diam = 86
     t_clean = (tier_name or "Member").strip().title()
