@@ -517,10 +517,6 @@ async def _render_and_cache_qr_badge(
         )
 
         async def _fetch_crm_client_settings():
-            cache_key = f"crm_settings:{tid}"
-            cached_cfg = cache_manager.get(cache_key, tenant_id=tid)
-            if isinstance(cached_cfg, dict) and cached_cfg:
-                return cached_cfg
             try:
                 import httpx
                 from app.services.crm_ticket_service import generate_crm_token
@@ -538,10 +534,7 @@ async def _render_and_cache_qr_badge(
                 async with httpx.AsyncClient(timeout=3.5) as client:
                     sr = await client.get(f"https://oasis.crm.app360.my/{s_path}", headers=s_hdrs)
                 if sr.status_code == 200:
-                    data = sr.json()
-                    if isinstance(data, dict):
-                        cache_manager.set(cache_key, data, ttl_seconds=120, tenant_id=tid)
-                    return data
+                    return sr.json()
             except Exception:
                 pass
             return {}
