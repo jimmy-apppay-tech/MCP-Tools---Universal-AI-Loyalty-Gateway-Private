@@ -719,7 +719,7 @@ def render_member_qr_badge(
         draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip().upper()
-    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand, stroke_width=1, stroke_fill=text_rgb)
+    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
 
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
@@ -741,7 +741,7 @@ def render_member_qr_badge(
 
     tx_right = tier_x - 18
     draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
-    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name, stroke_width=1, stroke_fill=text_rgb)
+    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name)
 
     # 2. Full-Width 1000px White Scan Card (610x610 QR + 860px 1D Barcode + Phone)
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
