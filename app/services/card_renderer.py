@@ -615,8 +615,8 @@ def render_member_info_pass(
     font_name = get_space_grotesk_font(42, weight=700)
     font_hp = get_space_grotesk_font(24, weight=500)
     font_bday = get_space_grotesk_font(24, weight=500)
-    font_stat_lbl = get_space_grotesk_font(18, weight=600)
-    font_stat_val = get_space_grotesk_font(40, weight=700)
+    font_stat_lbl = get_space_grotesk_font(22, weight=600)
+    font_stat_val = get_space_grotesk_font(44, weight=700)
 
     # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
@@ -691,7 +691,7 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 34), val, fill=text_rgb, font=font_stat_val)
+        draw.text((cx - vw // 2, y_top + 30), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
         draw.text((cx - lw // 2, y_top + 100), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
@@ -1049,8 +1049,8 @@ def render_member_info_pass(
     font_name = get_space_grotesk_font(42, weight=700)
     font_hp = get_space_grotesk_font(24, weight=500)
     font_bday = get_space_grotesk_font(24, weight=500)
-    font_stat_lbl = get_space_grotesk_font(18, weight=600)
-    font_stat_val = get_space_grotesk_font(40, weight=700)
+    font_stat_lbl = get_space_grotesk_font(22, weight=600)
+    font_stat_val = get_space_grotesk_font(44, weight=700)
 
     # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
@@ -1125,7 +1125,7 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 34), val, fill=text_rgb, font=font_stat_val)
+        draw.text((cx - vw // 2, y_top + 30), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
         draw.text((cx - lw // 2, y_top + 100), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
