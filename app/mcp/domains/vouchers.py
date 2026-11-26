@@ -12,7 +12,7 @@ from typing import Dict, Any, Optional
 from app.services.tenant_manager import tenant_manager
 from app.mcp.utils.resolver import resolve_user_id
 from app.core.cache import cache_manager
-from app.core.security_vault import security_vault
+from app.services.crm_ticket_service import verify_member_password
 
 # --- Tool 3 Schema ---
 SCHEMA_LIST_VOUCHERS = {
@@ -146,12 +146,11 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
 SCHEMA_MANAGE_REDEMPTION = {
     "name": "voucher_claim_or_redeem",
     "description": (
-        "Handles voucher redemption lifecycle steps, optical scanner pass generation, and password verification.\n"
-        "- 'quote': Pre-check point cost, eligibility, and whether the user has set up their PIN.\n"
+        "Handles point-to-reward redemption lifecycle steps, optical scanner pass generation, and password verification.\n"
+        "- 'list_redeemable': List published public point-redeemable rewards and member's current point balance.\n"
+        "- 'quote': Pre-check point cost and eligibility for a specific reward campaign.\n"
         "- 'show_pass': Generate an authentic rolling counter QR pass for cashier scanning (requires account password).\n"
-        "- 'set_pin': Create or reset the user's 6-digit Security PIN.\n"
-        "- 'check_pin_status': Check if user has a PIN configured.\n"
-        "- 'claim': Burn loyalty points to redeem a voucher (requires verified 6-digit PIN).\n"
+        "- 'claim': Burn loyalty points to redeem a reward voucher (requires CRM account password).\n"
         "- 'barcode': Generate a 15-minute optical barcode for cashier counter scanning."
     ),
     "inputSchema": {
@@ -163,8 +162,8 @@ SCHEMA_MANAGE_REDEMPTION = {
             },
             "action": {
                 "type": "string",
-                "description": "Redemption operation: 'show_pass' (generate rolling QR pass with password), 'quote' (check cost), 'claim' (burn points), 'barcode' (optical barcode)",
-                "enum": ["show_pass", "quote", "set_pin", "check_pin_status", "claim", "barcode"]
+                "description": "Redemption operation: 'list_redeemable', 'show_pass', 'quote', 'claim', 'barcode'",
+                "enum": ["list_redeemable", "show_pass", "quote", "claim", "barcode"]
             },
             "voucher_or_campaign_id": {
                 "type": "string",
@@ -290,80 +289,97 @@ async def execute_redemption(
             "message": "Password verified successfully! Here is your counter QR pass to show the cashier."
         }
 
-    # Action 1: Check PIN Status
-    if action == "check_pin_status":
-        has_pin = security_vault.has_pin(actual_uid)
+    # Action 1: List Point-Redeemable Rewards
+    if action == "list_redeemable":
+        import asyncio
+        camp_res, pt_res = await asyncio.gather(
+            driver.call_and_map("campaign_search"),
+            driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
+            return_exceptions=True,
+        )
+        user_pts = int(pt_res.get("balance") or 0) if isinstance(pt_res, dict) else 0
+        raw_c = camp_res.get("campaigns", []) if isinstance(camp_res, dict) else []
+        rewards = []
+        for c in (raw_c or []):
+            if not isinstance(c, dict):
+                continue
+            if str(c.get("type") or "").strip().lower() != "claim":
+                continue
+            if str(c.get("claim_type") or "point").strip().lower() != "point":
+                continue
+            if str(c.get("status") or "").strip().lower() not in ("published", "active", "true", "1"):
+                continue
+            if str(c.get("is_public", "")).strip().lower() not in ("1", "true"):
+                continue
+            try:
+                pts_cost = int(float(c.get("trigger_value") or 0))
+            except (TypeError, ValueError):
+                pts_cost = 0
+            if pts_cost <= 0:
+                continue
+            rewards.append({
+                "campaign_id": str(c.get("id")),
+                "title": str(c.get("name") or c.get("title") or f"Reward #{c.get('id')}").strip(),
+                "points": pts_cost,
+                "can_claim": user_pts >= pts_cost,
+                "image_url": c.get("image"),
+                "expire": str(c.get("expire") or "").strip(),
+            })
         return {
             "status": "success",
-            "user_id": str(actual_uid),
-            "has_pin": has_pin,
-            "message": "User has a security PIN configured." if has_pin else "User has not set a PIN yet."
+            "action": "list_redeemable",
+            "current_points": user_pts,
+            "count": len(rewards),
+            "rewards": rewards,
         }
 
-    # Action 2: Set / Initialize PIN
-    elif action == "set_pin":
-        if not pin:
-            return {"status": "error", "message": "'pin' argument (4 or 6 digits) is required to set security PIN."}
-        res = security_vault.set_pin(actual_uid, pin, phone=user_id)
-        return res
-
-    # Action 3: Pre-Check Cost Quote & PIN Requirement
+    # Action 2: Pre-Check Cost Quote
     elif action == "quote":
+        import asyncio
         voucher_or_campaign_id = voucher_or_campaign_id or "1"
-        camp_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": voucher_or_campaign_id})
+        camp_res, pt_res = await asyncio.gather(
+            driver.call_and_map("campaign_details", path_params={"campaign_id": voucher_or_campaign_id}),
+            driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
+            return_exceptions=True,
+        )
         camp = camp_res.get("campaign", {}) if isinstance(camp_res, dict) else {}
         required_pts = int(float(camp.get("trigger_value") or 100))
-
-        user_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
-        user_pts = int(user_res.get("point_balance") or 0)
+        user_pts = int(pt_res.get("balance") or 0) if isinstance(pt_res, dict) else 0
         eligible = user_pts >= required_pts
-        has_pin = security_vault.has_pin(actual_uid)
 
         return {
             "status": "success",
             "action": "quote",
-            "campaign_id": voucher_or_campaign_id,
-            "reward_title": camp.get("name") or f"Reward #{voucher_or_campaign_id}",
+            "campaign_id": str(voucher_or_campaign_id),
+            "reward_title": camp.get("name") or camp.get("title") or f"Reward #{voucher_or_campaign_id}",
             "required_points": required_pts,
             "current_points": user_pts,
             "can_claim": eligible,
             "shortfall": max(0, required_pts - user_pts),
-            "has_pin": has_pin,
-            "security_instruction": "Prompt user for their 6-digit PIN before claiming." if has_pin else "User has no PIN yet. Prompt user to set a 6-digit PIN to secure their wallet.",
             "message": f"This reward requires {required_pts} points. You have {user_pts} points. " + ("You are eligible to claim!" if eligible else f"You need {required_pts - user_pts} more points.")
         }
 
-    # Action 4: Claim & Burn Points (Requires Verified PIN)
+    # Action 3: Claim & Burn Points (Requires CRM Account Password Confirmation)
     elif action == "claim":
         voucher_or_campaign_id = voucher_or_campaign_id or "1"
-        has_pin = security_vault.has_pin(actual_uid)
+        pwd = str(password or "").strip()
+        if not pwd:
+            return {
+                "status": "password_required",
+                "message": "Please enter your account password to confirm this reward redemption."
+            }
 
-        # A: User has not set a PIN yet -> Trigger Just-In-Time Setup
-        if not has_pin:
-            # If user provided a pin in the claim call, let's set it and proceed!
-            if pin and str(pin).strip().isdigit() and len(str(pin).strip()) in (4, 6):
-                security_vault.set_pin(actual_uid, pin, phone=user_id)
-            else:
-                return {
-                    "status": "pin_setup_required",
-                    "has_pin": False,
-                    "message": "Security PIN required. Please reply with a 6-digit PIN to set up your account security before redeeming."
-                }
+        prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
+        contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
+        ver = await verify_member_password(contact_num, pwd)
+        if not ver or not ver.get("valid"):
+            return {
+                "status": "invalid_password",
+                "valid": False,
+                "message": "❌ Incorrect password. Please try again."
+            }
 
-        # B: User has a PIN -> Verify the PIN
-        else:
-            if not pin:
-                return {
-                    "status": "pin_required",
-                    "has_pin": True,
-                    "message": "Please enter your 6-digit Security PIN to confirm this voucher redemption."
-                }
-
-            verify_res = security_vault.verify_pin(actual_uid, pin)
-            if not verify_res.get("valid"):
-                return verify_res
-
-        # C: Proceed directly with CRM Points Burning
+        # Proceed directly with CRM Points Burning
         data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
         claim_res = await driver.call_endpoint("voucher_claim", json_body=data)
 
@@ -372,27 +388,20 @@ async def execute_redemption(
         cache_manager.delete_prefix(f"voucher:{actual_uid}:")
         cache_manager.delete_prefix(f"stamp:{actual_uid}:")
 
-        claimed = {
+        return {
             "status": "success",
             "action": "claim",
             "user_id": str(actual_uid),
             "campaign_id": str(voucher_or_campaign_id),
             "claimed_count": reward_amount,
-            "pin_verified": True,
+            "password_verified": True,
             "message": f"Successfully redeemed {reward_amount}x reward voucher into your wallet.",
             "crm_response": claim_res
         }
-        return claimed
 
-    # Action 5: Optical Barcode Generator for Cashier Scanner (15-min TTL)
+    # Action 4: Optical Barcode Generator for Cashier Scanner (15-min TTL)
     elif action == "barcode":
         voucher_or_campaign_id = voucher_or_campaign_id or "1"
-        # If user has a PIN and provided one, verify it
-        if security_vault.has_pin(actual_uid):
-            if pin:
-                verify_res = security_vault.verify_pin(actual_uid, pin)
-                if not verify_res.get("valid"):
-                    return verify_res
 
         prefix = driver.get_setting("qr_code_prefix", "MEMBER-")
         token_id = f"{prefix}{uuid.uuid4().hex[:8].upper()}"
