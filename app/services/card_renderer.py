@@ -684,11 +684,8 @@ def render_member_qr_badge(
     muted_rgb = text_rgb
 
     W, H = 1080, 1080
-    img = Image.new("RGB", (W, H), (245, 245, 245))
+    img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
-
-    pad = 16
-    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=38, fill=card_bg_rgb, outline=border_rgb, width=2)
 
     font_brand = get_font(36, bold=True)
     font_name = get_font(34, bold=True)
@@ -699,17 +696,17 @@ def render_member_qr_badge(
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
     emblem = _get_cached_emblem(resolved_logo, l_diam=84)
     if emblem:
-        img.paste(emblem, (56, 40), emblem)
+        img.paste(emblem, (44, 32), emblem)
     else:
-        draw.ellipse([(56, 40), (140, 124)], fill=(255, 255, 255))
-        draw.text((84, 58), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
+        draw.ellipse([(44, 32), (128, 116)], fill=(255, 255, 255))
+        draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((158, 60), brand_clean, fill=text_rgb, font=font_brand)
+    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
 
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
-    draw.text((W - 56 - (nb_name[2] - nb_name[0]), 40), m_name, fill=text_rgb, font=font_name)
+    draw.text((W - 44 - (nb_name[2] - nb_name[0]), 34), m_name, fill=text_rgb, font=font_name)
 
     t_clean = (tier_name or "Default").strip().title()
     tb = font_tier.getbbox(t_clean)
@@ -717,16 +714,16 @@ def render_member_qr_badge(
     t_icon = _get_cached_tier_icon(str(tier_image).strip(), size=34) if tier_image else None
     if t_icon is None:
         t_icon = _draw_tier_icon(size=24, color=muted_rgb)
-    tx_right = W - 56
-    draw.text((tx_right - tw, 88), t_clean, fill=muted_rgb, font=font_tier)
-    icon_y = 88 + max(-4, (24 - t_icon.height) // 2)
+    tx_right = W - 44
+    draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
+    icon_y = 82 + max(-4, (24 - t_icon.height) // 2)
     img.paste(t_icon, (tx_right - tw - t_icon.width - 10, icon_y), t_icon)
 
-    # 2. Wide 968px White Scan Card (600x600 QR + 820px 1D Barcode + Phone)
-    sc_x1, sc_y1, sc_x2, sc_y2 = 56, 148, W - 56, H - 48
+    # 2. Full-Width 1000px White Scan Card (610x610 QR + 860px 1D Barcode + Phone)
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
 
-    qr_size = 600
+    qr_size = 610
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=2)
@@ -742,7 +739,7 @@ def render_member_qr_badge(
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
         if bc_bars:
-            bc_w = 820
+            bc_w = 860
             bar_w = bc_w / len(bc_bars)
             bx_start = (W - bc_w) // 2
             for bi, bit in enumerate(bc_bars):
