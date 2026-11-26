@@ -729,9 +729,11 @@ def render_member_qr_badge(
 
     tier_diam = 84
     tier_x = W - 44 - tier_diam
-    tier_badge = _get_cached_emblem(str(tier_image).strip(), l_diam=tier_diam) if tier_image else None
+    tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
     if tier_badge is not None:
-        img.paste(tier_badge, (tier_x, 32), tier_badge)
+        ty = 32 + (tier_diam - tier_badge.height) // 2
+        tx = tier_x + (tier_diam - tier_badge.width) // 2
+        img.paste(tier_badge, (tx, ty), tier_badge)
     else:
         draw.ellipse([(tier_x, 32), (tier_x + tier_diam, 32 + tier_diam)], fill=(255, 255, 255))
         fb_icon = _draw_tier_icon(size=48, color=card_bg_rgb)
