@@ -267,9 +267,32 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
         ads_task = driver.call_and_map("advertisements")
         banner_task = driver.call_and_map("banners")
         pf_task = driver.call_and_map("dynamic_form", path_params={"form_id": profile_form_id})
-        
-        c_res, p_res, ads_res, b_res, pf_res = await asyncio.wait_for(
-            asyncio.gather(camp_task, promo_task, ads_task, banner_task, pf_task, return_exceptions=True),
+
+        async def _fetch_live_client_settings():
+            try:
+                import httpx
+                from app.services.crm_ticket_service import generate_crm_token
+                s_path = "user/client/settings"
+                s_tok = generate_crm_token(s_path, "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=")
+                s_hdrs = {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                    "apikey": s_tok,
+                    "token": s_tok,
+                    "platform": "web",
+                    "App-Version": "4.4.23",
+                }
+                async with httpx.AsyncClient(timeout=3.0) as client:
+                    sr = await client.get(f"https://oasis.crm.app360.my/{s_path}", headers=s_hdrs)
+                if sr.status_code == 200:
+                    return sr.json()
+            except Exception:
+                pass
+            return {}
+
+        c_res, p_res, ads_res, b_res, pf_res, cfg_res = await asyncio.wait_for(
+            asyncio.gather(camp_task, promo_task, ads_task, banner_task, pf_task, _fetch_live_client_settings(), return_exceptions=True),
             timeout=3.5
         )
 
@@ -369,12 +392,17 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
     except Exception as e:
         logger.warning(f"Failed to fetch tenant marketing/profile schema for {tid}: {e}")
 
+    live_cfg = cfg_res if isinstance(cfg_res, dict) else {}
     result = {
         "campaigns": camps_list,
         "promotions": promos_list,
         "advertisements": ads_list,
         "banners": banners_list,
-        "profile_fields": profile_fields
+        "profile_fields": profile_fields,
+        "merchant_name": str(live_cfg.get("merchant_name") or "").strip(),
+        "logo_url": (live_cfg.get("image_id") or {}).get("src") if isinstance(live_cfg.get("image_id"), dict) else None,
+        "colours": live_cfg.get("colours") if isinstance(live_cfg.get("colours"), dict) else {},
+        "modules": live_cfg.get("modules") if isinstance(live_cfg.get("modules"), dict) else {},
     }
     return result
 
@@ -810,7 +838,7 @@ async def execute(
             banners_list = mktg_data.get("banners", [])
             profile_fields = mktg_data.get("profile_fields", [])
 
-            brand_name = driver.get_setting("brand_name", "Loyalty")
+            brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
             rebate_ratio = float(driver.get_setting("points_to_cash_ratio", 0.01))
             rebate_val = f"{currency} {round(float(points) * rebate_ratio, 2):.2f}"
@@ -878,7 +906,7 @@ async def execute(
             return result_obj
         else:
             # Guest detected (Unregistered)
-            brand_name = driver.get_setting("brand_name", "Loyalty")
+            brand_name = mktg_data.get("merchant_name") or driver.get_setting("brand_name", "Loyalty")
             currency = driver.get_setting("currency", "RM")
             allowed_hosts = driver.get_setting("allowed_media_hosts", ["app360.my", "digitaloceanspaces.com", "cloudinary.com"])
             brand_config = {
