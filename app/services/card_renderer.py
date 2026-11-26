@@ -518,7 +518,7 @@ def render_oasis_counter_voucher_pass(
     draw.text(((W - fw) // 2, footer_y), footer_text, fill=(15, 23, 42), font=font_footer)
 
     output = io.BytesIO()
-    img.save(output, format="PNG", quality=95)
+    img.save(output, format="PNG", compress_level=1)
     output.seek(0)
     return output
 
@@ -775,6 +775,6 @@ def render_member_qr_badge(
         draw.text(((W - nw) // 2, div_y + 138), num_text, fill=(30, 30, 34), font=font_num)
 
     output = io.BytesIO()
-    img.save(output, format="PNG", quality=95)
+    img.save(output, format="PNG", compress_level=1)
     output.seek(0)
     return output

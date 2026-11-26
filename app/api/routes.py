@@ -510,16 +510,17 @@ async def _render_and_cache_qr_badge(
                     fut.set_result(canonical_cached)
                 return canonical_cached, True
 
-        # Fetch profile and voucher count concurrently to minimize cold-cache latency
+        # Fetch member profile and store settings concurrently (unused vouchers/points skipped for speed)
         profile_task = asyncio.wait_for(
             driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
             timeout=5.0,
         )
-        vouchers_task = asyncio.wait_for(
-            driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
-            timeout=5.0,
-        )
+
         async def _fetch_crm_client_settings():
+            cache_key = f"crm_settings:{tid}"
+            cached_cfg = cache_manager.get_json(cache_key, ttl_seconds=120, tenant_id=tid)
+            if isinstance(cached_cfg, dict) and cached_cfg:
+                return cached_cfg
             try:
                 import httpx
                 from app.services.crm_ticket_service import generate_crm_token
@@ -537,18 +538,17 @@ async def _render_and_cache_qr_badge(
                 async with httpx.AsyncClient(timeout=3.5) as client:
                     sr = await client.get(f"https://oasis.crm.app360.my/{s_path}", headers=s_hdrs)
                 if sr.status_code == 200:
-                    return sr.json()
+                    data = sr.json()
+                    if isinstance(data, dict):
+                        cache_manager.set_json(cache_key, data, ttl_seconds=120, tenant_id=tid)
+                    return data
             except Exception:
                 pass
             return {}
 
-        points_task = asyncio.wait_for(
-            driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
-            timeout=5.0,
-        )
         settings_task = asyncio.wait_for(_fetch_crm_client_settings(), timeout=4.0)
-        profile_res, vouchers_res, points_res, settings_res = await asyncio.gather(
-            profile_task, vouchers_task, points_task, settings_task, return_exceptions=True
+        profile_res, settings_res = await asyncio.gather(
+            profile_task, settings_task, return_exceptions=True
         )
 
         profile_data = profile_res if isinstance(profile_res, dict) else {}
@@ -589,19 +589,10 @@ async def _render_and_cache_qr_badge(
         tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
         tier_image = profile_data.get("tier_image") or None
         wallet_balance = float(profile_data.get("balance") or 0.0)
-        points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
+        points = int(profile_data.get("point_balance") or 0)
         currency = str(driver.get_setting("currency", "RM") or "RM").strip()
         cash_rebate = f"{currency} 0.00"
-
         active_vouchers_count = 0
-        if isinstance(vouchers_res, dict):
-            raw_v = vouchers_res.get("records", []) or []
-            active_vouchers_count = len([
-                v for v in raw_v
-                if isinstance(v, dict)
-                and str(v.get("status") or "").lower() == "active"
-                and str(v.get("type") or "").strip().lower() != "stamp"
-            ])
 
         # Fetch member contact phone or barcode for 1D laser scanner gun
         barcode_val = str(profile_data.get("contact") or profile_data.get("phone") or clean_uid or actual_uid).strip()
