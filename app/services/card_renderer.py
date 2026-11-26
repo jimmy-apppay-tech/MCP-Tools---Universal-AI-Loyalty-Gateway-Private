@@ -690,37 +690,37 @@ def render_member_qr_badge(
     pad = 16
     draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=38, fill=card_bg_rgb, outline=border_rgb, width=2)
 
-    font_brand = get_font(34, bold=True)
+    font_brand = get_font(36, bold=True)
     font_name = get_font(34, bold=True)
     font_tier = get_font(22, bold=False)
     font_num = get_font(26, bold=False)
 
     # 1. Compact 1-Row Header: Logo + Merchant (Left), Member Name + Tier Icon & Tier (Right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
-    emblem = _get_cached_emblem(resolved_logo, l_diam=64)
+    emblem = _get_cached_emblem(resolved_logo, l_diam=84)
     if emblem:
-        img.paste(emblem, (56, 48), emblem)
+        img.paste(emblem, (56, 40), emblem)
     else:
-        draw.ellipse([(56, 48), (120, 112)], fill=(255, 255, 255))
-        draw.text((76, 58), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
+        draw.ellipse([(56, 40), (140, 124)], fill=(255, 255, 255))
+        draw.text((84, 58), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((138, 60), brand_clean, fill=text_rgb, font=font_brand)
+    draw.text((158, 60), brand_clean, fill=text_rgb, font=font_brand)
 
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
-    draw.text((W - 56 - (nb_name[2] - nb_name[0]), 46), m_name, fill=text_rgb, font=font_name)
+    draw.text((W - 56 - (nb_name[2] - nb_name[0]), 40), m_name, fill=text_rgb, font=font_name)
 
     t_clean = (tier_name or "Default").strip().title()
     tb = font_tier.getbbox(t_clean)
     tw = tb[2] - tb[0]
-    t_icon = _get_cached_tier_icon(str(tier_image).strip(), size=28) if tier_image else None
+    t_icon = _get_cached_tier_icon(str(tier_image).strip(), size=34) if tier_image else None
     if t_icon is None:
-        t_icon = _draw_tier_icon(size=22, color=muted_rgb)
+        t_icon = _draw_tier_icon(size=24, color=muted_rgb)
     tx_right = W - 56
-    draw.text((tx_right - tw, 90), t_clean, fill=muted_rgb, font=font_tier)
-    icon_y = 90 + max(0, (24 - t_icon.height) // 2)
-    img.paste(t_icon, (tx_right - tw - t_icon.width - 8, icon_y), t_icon)
+    draw.text((tx_right - tw, 88), t_clean, fill=muted_rgb, font=font_tier)
+    icon_y = 88 + max(-4, (24 - t_icon.height) // 2)
+    img.paste(t_icon, (tx_right - tw - t_icon.width - 10, icon_y), t_icon)
 
     # 2. Wide 968px White Scan Card (600x600 QR + 820px 1D Barcode + Phone)
     sc_x1, sc_y1, sc_x2, sc_y2 = 56, 148, W - 56, H - 48
