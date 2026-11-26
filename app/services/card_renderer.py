@@ -706,18 +706,23 @@ def render_member_qr_badge(
 
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
-    draw.text((W - 44 - (nb_name[2] - nb_name[0]), 34), m_name, fill=text_rgb, font=font_name)
-
     t_clean = (tier_name or "Default").strip().title()
     tb = font_tier.getbbox(t_clean)
     tw = tb[2] - tb[0]
-    t_icon = _get_cached_tier_icon(str(tier_image).strip(), size=34) if tier_image else None
-    if t_icon is None:
-        t_icon = _draw_tier_icon(size=24, color=muted_rgb)
-    tx_right = W - 44
+
+    tier_diam = 84
+    tier_x = W - 44 - tier_diam
+    tier_badge = _get_cached_emblem(str(tier_image).strip(), l_diam=tier_diam) if tier_image else None
+    if tier_badge is not None:
+        img.paste(tier_badge, (tier_x, 32), tier_badge)
+    else:
+        draw.ellipse([(tier_x, 32), (tier_x + tier_diam, 32 + tier_diam)], fill=(255, 255, 255))
+        fb_icon = _draw_tier_icon(size=48, color=card_bg_rgb)
+        img.paste(fb_icon, (tier_x + (tier_diam - 48) // 2, 32 + (tier_diam - 48) // 2), fb_icon)
+
+    tx_right = tier_x - 18
     draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
-    icon_y = 82 + max(-4, (24 - t_icon.height) // 2)
-    img.paste(t_icon, (tx_right - tw - t_icon.width - 10, icon_y), t_icon)
+    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name)
 
     # 2. Full-Width 1000px White Scan Card (610x610 QR + 860px 1D Barcode + Phone)
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
