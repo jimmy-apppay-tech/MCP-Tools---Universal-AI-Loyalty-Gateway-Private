@@ -623,11 +623,12 @@ def render_member_qr_badge(
     currency: str = "RM",
 ) -> io.BytesIO:
     """
-    Renders a 1080x1080 (1:1) digital membership pass optimized for WhatsApp inline preview:
-    - Circular app logo + dynamic Merchant Name + 'MEMBERSHIP' label
-    - Member Name (title case) + Tier name
-    - Large 520x520 QR code + 520px 1D Code 128 barcode & phone number
+    Renders a 1080x1080 (1:1) digital membership pass with max-width scan card:
+    - Compact 1-row header: App Logo + Merchant Name (left), Member Name + Tier Icon & Tier (right)
+    - Wide 960px white scan box with 600x600 pure QR code + 820px 1D Code 128 barcode & phone number
     """
+    import math
+
     def _hex_to_rgb(hx: str, default=(22, 22, 24)):
         try:
             s = str(hx or "").strip().lstrip("#")
@@ -640,6 +641,20 @@ def render_member_qr_badge(
     def _shift_rgb(rgb, delta: int):
         return tuple(max(0, min(255, c + delta)) for c in rgb)
 
+    def _draw_tier_icon(size=22, color=(255, 255, 255)):
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        cx, cy = s / 2, s / 2
+        r_out, r_in = s * 0.42, s * 0.20
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        d.polygon(pts, outline=color, width=6)
+        return im.resize((size, size), Image.LANCZOS)
+
     card_bg_rgb = _hex_to_rgb(header_bg, default=(22, 22, 24))
     text_rgb = _hex_to_rgb(header_text, default=(255, 255, 255))
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
@@ -650,71 +665,68 @@ def render_member_qr_badge(
     img = Image.new("RGB", (W, H), (245, 245, 245))
     draw = ImageDraw.Draw(img)
 
-    pad = 22
-    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=40, fill=card_bg_rgb, outline=border_rgb, width=2)
+    pad = 16
+    draw.rounded_rectangle([(pad, pad), (W - pad, H - pad)], radius=38, fill=card_bg_rgb, outline=border_rgb, width=2)
 
-    font_brand = get_font(36, bold=True)
-    font_meta = get_font(20, bold=False)
-    font_lbl_sm = get_font(18, bold=False)
-    font_name = get_font(46, bold=True)
-    font_tier = get_font(24, bold=False)
+    font_brand = get_font(34, bold=True)
+    font_name = get_font(34, bold=True)
+    font_tier = get_font(22, bold=False)
     font_num = get_font(26, bold=False)
 
-    # 1. Header: Circular App Logo + Dynamic Merchant Name + 'MEMBERSHIP'
+    # 1. Compact 1-Row Header: Logo + Merchant (Left), Member Name + Tier Icon & Tier (Right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
     emblem = _get_cached_emblem(resolved_logo, l_diam=64)
     if emblem:
-        img.paste(emblem, (60, 52), emblem)
+        img.paste(emblem, (56, 48), emblem)
     else:
-        draw.ellipse([(60, 52), (124, 116)], fill=(255, 255, 255))
-        draw.text((80, 62), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
+        draw.ellipse([(56, 48), (120, 112)], fill=(255, 255, 255))
+        draw.text((76, 58), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
 
     brand_clean = (brand_name or "Oasis").strip()
-    draw.text((144, 64), brand_clean, fill=text_rgb, font=font_brand)
+    draw.text((138, 60), brand_clean, fill=text_rgb, font=font_brand)
 
-    m_lbl = "MEMBERSHIP"
-    mb = font_meta.getbbox(m_lbl)
-    draw.text((W - 60 - (mb[2] - mb[0]), 72), m_lbl, fill=muted_rgb, font=font_meta)
-
-    # 2. Member Name & Tier
-    draw.text((60, 146), "MEMBER NAME", fill=muted_rgb, font=font_lbl_sm)
     m_name = (member_name or "Member").strip().title()
-    draw.text((60, 174), m_name, fill=text_rgb, font=font_name)
+    nb_name = font_name.getbbox(m_name)
+    draw.text((W - 56 - (nb_name[2] - nb_name[0]), 46), m_name, fill=text_rgb, font=font_name)
 
     t_clean = (tier_name or "Default").strip().title()
-    draw.text((60, 232), t_clean, fill=muted_rgb, font=font_tier)
+    tb = font_tier.getbbox(t_clean)
+    tw = tb[2] - tb[0]
+    t_icon = _draw_tier_icon(size=22, color=muted_rgb)
+    tx_right = W - 56
+    draw.text((tx_right - tw, 90), t_clean, fill=muted_rgb, font=font_tier)
+    img.paste(t_icon, (tx_right - tw - 30, 91), t_icon)
 
-    # 3. Large 1:1 White Scan Card (520x520 QR + 520px 1D Barcode + Phone)
-    scan_w = 520
-    sc_x1 = (W - scan_w) // 2 - 60
-    sc_x2 = (W + scan_w) // 2 + 60
-    sc_y1, sc_y2 = 290, H - 56
-    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=34, fill=(255, 255, 255))
+    # 2. Wide 968px White Scan Card (600x600 QR + 820px 1D Barcode + Phone)
+    sc_x1, sc_y1, sc_x2, sc_y2 = 56, 148, W - 56, H - 48
+    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
 
+    qr_size = 600
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=2)
         qr.add_data(qr_payload)
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((scan_w, scan_w), Image.NEAREST)
-        img.paste(qr_img, ((W - scan_w) // 2, sc_y1 + 26))
+        qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
+        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 26))
 
-    div_y = sc_y1 + 26 + scan_w + 20
-    draw.line([(sc_x1 + 40, div_y), (sc_x2 - 40, div_y)], fill=(226, 232, 240), width=2)
+    div_y = sc_y1 + 26 + qr_size + 22
+    draw.line([(sc_x1 + 48, div_y), (sc_x2 - 48, div_y)], fill=(226, 232, 240), width=2)
 
     num_text = str(barcode_data or member_id or "").strip()
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
         if bc_bars:
-            bar_w = scan_w / len(bc_bars)
-            bx_start = (W - scan_w) // 2
+            bc_w = 820
+            bar_w = bc_w / len(bc_bars)
+            bx_start = (W - bc_w) // 2
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
                     x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 20), (x0 + bar_w, div_y + 102)], fill=(0, 0, 0))
+                    draw.rectangle([(x0, div_y + 24), (x0 + bar_w, div_y + 124)], fill=(0, 0, 0))
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
-        draw.text(((W - nw) // 2, div_y + 114), num_text, fill=(30, 30, 34), font=font_num)
+        draw.text(((W - nw) // 2, div_y + 138), num_text, fill=(30, 30, 34), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", quality=95)
