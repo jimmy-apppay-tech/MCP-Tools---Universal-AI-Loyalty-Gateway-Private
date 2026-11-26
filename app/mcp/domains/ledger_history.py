@@ -60,7 +60,9 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
                 "campaign": r.get("campaign_id") or r.get("remark") or "Store Purchase",
                 "points": r.get("points") or r.get("amount", 0),
                 "type": r.get("type", "credit"),
-                "date": r.get("created_at") or r.get("date") or "Recent"
+                "status": r.get("status") or "active",
+                "date": r.get("created_at") or r.get("date") or "Recent",
+                "expiry": r.get("expired_at") or r.get("expiry_date") or ""
             })
         result["point_history"] = trimmed_points
 
@@ -77,6 +79,10 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
                 continue
             trimmed_spend.append({
                 "invoice_no": t.get("invoice_no") or t.get("receipt_id") or t.get("id") or "INV",
+                "message": t.get("message") or t.get("description") or "Transaction",
+                "type": t.get("type") or "transaction",
+                "status": t.get("status") or "",
+                "amount": t.get("amount") or "",
                 "total_amount": t.get("total_amount") or f"RM {t.get('total', t.get('amount', 0))}",
                 "points_earned": t.get("points_earned") or t.get("point", 0),
                 "payment_method": t.get("payment_method") or "Cash / Card",

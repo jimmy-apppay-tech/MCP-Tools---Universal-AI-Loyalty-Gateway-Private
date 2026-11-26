@@ -777,9 +777,10 @@ async def execute(
                     for t in raw_tx[:5]:
                         if isinstance(t, dict):
                             recent_transactions.append({
-                                "date": str(t.get("created_at") or "").split(" ")[0],
+                                "date": str(t.get("created_at") or "")[:16],
                                 "type": str(t.get("type") or "transaction"),
-                                "message": str(t.get("description") or t.get("message") or "Top-up / Spend"),
+                                "status": str(t.get("status") or ""),
+                                "message": str(t.get("message") or t.get("description") or "Top-up / Spend"),
                                 "amount": str(t.get("amount") or t.get("credit") or "")
                             })
 
