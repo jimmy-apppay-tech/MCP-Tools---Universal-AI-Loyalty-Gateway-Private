@@ -220,6 +220,61 @@ async def probe_crm_connection(
         return results
 
 
+async def preview_crm_form(
+    base_url: str,
+    api_key: str,
+    form_id: int,
+    auth_type: str = "header",
+    header_name: str = "apikey",
+) -> Dict[str, Any]:
+    """Fetches a single CRM form's fields for live preview in /setup."""
+    clean_url = base_url.rstrip("/")
+    headers = {"Accept": "application/json"}
+    if auth_type == "bearer":
+        headers["Authorization"] = f"Bearer {api_key}"
+    else:
+        headers[header_name] = api_key
+
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            rf = await client.get(f"{clean_url}/form/details/{form_id}", headers=headers)
+            if rf.status_code != 200:
+                return {"success": False, "error": f"HTTP {rf.status_code}"}
+            data = rf.json()
+            if not isinstance(data, dict):
+                return {"success": False, "error": "Invalid JSON response"}
+
+            form_obj = data.get("form") if isinstance(data.get("form"), dict) else {}
+            columns = (
+                data.get("columns")
+                or form_obj.get("columns")
+                or data.get("custom_field")
+                or data.get("fields")
+                or []
+            )
+            if not isinstance(columns, list):
+                columns = []
+
+            fields = []
+            for f in columns:
+                if not isinstance(f, dict):
+                    continue
+                fields.append({
+                    "name": f.get("name") or f.get("title") or "Unnamed",
+                    "type": f.get("type") or "text",
+                    "required": bool(f.get("required", 0)),
+                    "options": f.get("select_options") or "",
+                })
+            return {
+                "success": True,
+                "form_id": form_id,
+                "form_name": form_obj.get("name") or data.get("name") or f"Form {form_id}",
+                "fields": fields,
+            }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 def generate_crm_yaml_content(
     tenant_id: str,
     brand_name: str,

@@ -2553,6 +2553,38 @@ async def probe_crm_setup(request: Request):
     return results
 
 
+@router.post("/api/v2/setup/form_preview")
+async def preview_crm_form_endpoint(request: Request):
+    """Fetches a single CRM form's fields for live preview in /setup."""
+    from app.services.crm_setup_service import preview_crm_form
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    base_url = str(body.get("base_url") or "").strip()
+    api_key = str(body.get("api_key") or "").strip()
+    auth_type = str(body.get("auth_type") or "header").strip().lower()
+    header_name = str(body.get("header_name") or "apikey").strip()
+    form_id = body.get("form_id")
+
+    if not base_url or not api_key or not form_id:
+        return {"success": False, "error": "Missing base_url, api_key, or form_id"}
+
+    try:
+        fid = int(form_id)
+    except Exception:
+        return {"success": False, "error": "Invalid form_id"}
+
+    return await preview_crm_form(
+        base_url=base_url,
+        api_key=api_key,
+        form_id=fid,
+        auth_type=auth_type,
+        header_name=header_name,
+    )
+
+
 @router.post("/api/v2/setup/generate_yaml")
 async def generate_crm_yaml_endpoint(request: Request):
     """Generates the CRM YAML configuration."""
