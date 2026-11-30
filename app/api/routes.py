@@ -364,7 +364,7 @@ async def get_visual_stamp_card(
     accent_color = driver.get_setting("brand_color_accent", "#f59e0b")
     reward_text = driver.get_setting("stamp_reward_text") or ""
     reward_subtitle = ""
-    target_stamps = int(driver.get_setting("stamp_target_count", 8))
+    target_stamps = int(driver.get_setting("stamp_target_count", 10))
     tier_name = profile_data.get("tier_name") or profile_data.get("tier") or None
 
     if gen_stamps:
