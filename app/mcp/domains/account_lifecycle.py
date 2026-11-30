@@ -1057,6 +1057,10 @@ async def execute(
 
         columns = res.get("columns", []) if isinstance(res, dict) else []
 
+        if not columns and isinstance(res, dict) and isinstance(res.get("form"), dict):
+
+            columns = res["form"].get("columns", [])
+
         if not isinstance(columns, list):
 
             columns = []
