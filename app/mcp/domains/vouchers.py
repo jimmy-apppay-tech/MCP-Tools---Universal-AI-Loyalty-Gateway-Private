@@ -292,17 +292,30 @@ async def execute_redemption(
     # Action 1: List Point-Redeemable Rewards
     if action == "list_redeemable":
         import asyncio
-        camp_res, pt_res = await asyncio.gather(
-            driver.call_and_map("campaign_search"),
+        from datetime import datetime, timedelta, timezone
+
+        c_p1, c_p2, c_p3, pt_res = await asyncio.gather(
+            driver.call_endpoint("campaign_search", query_params={"type": "claim", "page": 1}),
+            driver.call_endpoint("campaign_search", query_params={"type": "claim", "page": 2}),
+            driver.call_endpoint("campaign_search", query_params={"type": "claim", "page": 3}),
             driver.call_and_map("point_history", path_params={"user_id": actual_uid}),
             return_exceptions=True,
         )
         user_pts = int(pt_res.get("balance") or 0) if isinstance(pt_res, dict) else 0
-        raw_c = camp_res.get("campaigns", []) if isinstance(camp_res, dict) else []
-        candidates = []
-        for c in (raw_c or []):
-            if not isinstance(c, dict):
+        raw_c = []
+        seen_ids = set()
+        for cr in (c_p1, c_p2, c_p3):
+            if not isinstance(cr, dict):
                 continue
+            cdata = cr.get("campaigns", {}).get("data", []) if isinstance(cr.get("campaigns"), dict) else (cr.get("campaigns") or [])
+            for c in (cdata or []):
+                if isinstance(c, dict) and c.get("id") not in seen_ids:
+                    seen_ids.add(c.get("id"))
+                    raw_c.append(c)
+
+        now_myt = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+        candidates = []
+        for c in raw_c:
             if str(c.get("type") or "").strip().lower() != "claim":
                 continue
             if str(c.get("claim_type") or "point").strip().lower() != "point":
@@ -310,6 +323,12 @@ async def execute_redemption(
             if str(c.get("status") or "").strip().lower() not in ("published", "active", "true", "1"):
                 continue
             if str(c.get("is_public", "")).strip().lower() not in ("1", "true"):
+                continue
+            exp_str = str(c.get("expire") or "").strip()
+            if exp_str and exp_str < now_myt:
+                continue
+            start_str = str(c.get("start") or "").strip()
+            if start_str and start_str > now_myt and str(c.get("show_upcoming", "0")) != "1":
                 continue
             try:
                 pts_cost = max(0, int(float(c.get("trigger_value") or 0)))
@@ -329,8 +348,6 @@ async def execute_redemption(
             d_res = detail_results[idx] if idx < len(detail_results) else None
             d_camp = d_res.get("campaign", {}) if isinstance(d_res, dict) else {}
             title = str(d_camp.get("title") or c.get("title") or c.get("name") or f"Reward #{c.get('id')}").strip()
-            if pts_cost == 0 and title.lower() == "test cross campaigns":
-                title = "0 credit"
             subtitle = str(d_camp.get("subtitle") or "").strip()
             img_url = d_camp.get("image") or c.get("image")
             rewards.append({
