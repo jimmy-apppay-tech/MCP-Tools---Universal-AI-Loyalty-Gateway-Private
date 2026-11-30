@@ -828,18 +828,19 @@ async def execute(
                                         if cd_info.get("subtitle"):
                                             st_subtitle = cd_info["subtitle"]
 
-                                        # 1. Primary: Direct numerical trigger_value from CRM (e.g. 12.00)
-                                        trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
-                                        if trig_val is not None:
-                                            try:
-                                                tv_float = float(trig_val)
-                                                if tv_float > 0:
-                                                    stamps_target = int(tv_float)
-                                            except (ValueError, TypeError):
-                                                pass
+                                        # Only use trigger_value as stamp target if this is NOT a point-redemption campaign
+                                        if str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() != "point":
+                                            trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                                            if trig_val is not None:
+                                                try:
+                                                    tv_float = float(trig_val)
+                                                    if tv_float > 0:
+                                                        stamps_target = int(tv_float)
+                                                except (ValueError, TypeError):
+                                                    pass
 
-                                        # 2. Secondary fallback: Regex scan on subtitle / title / content
-                                        if not stamps_target or stamps_target == 10:
+                                        # 2. Secondary fallback: Regex scan on subtitle / title / content (skip for point-redemption campaigns)
+                                        if str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() != "point" and (not stamps_target or stamps_target == 10):
                                             for target_cand in [st_subtitle, st_title, cd_info.get("content", "")]:
                                                 if target_cand:
                                                     m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
