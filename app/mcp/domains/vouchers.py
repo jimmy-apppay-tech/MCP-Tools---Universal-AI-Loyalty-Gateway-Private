@@ -299,7 +299,7 @@ async def execute_redemption(
         )
         user_pts = int(pt_res.get("balance") or 0) if isinstance(pt_res, dict) else 0
         raw_c = camp_res.get("campaigns", []) if isinstance(camp_res, dict) else []
-        rewards = []
+        candidates = []
         for c in (raw_c or []):
             if not isinstance(c, dict):
                 continue
@@ -312,17 +312,34 @@ async def execute_redemption(
             if str(c.get("is_public", "")).strip().lower() not in ("1", "true"):
                 continue
             try:
-                pts_cost = int(float(c.get("trigger_value") or 0))
+                pts_cost = max(0, int(float(c.get("trigger_value") or 0)))
             except (TypeError, ValueError):
                 pts_cost = 0
-            if pts_cost <= 0:
-                continue
+            candidates.append((c, pts_cost))
+
+        # Fetch campaign_details concurrently to get rich display title/subtitle/image (matches app)
+        detail_tasks = [
+            driver.call_and_map("campaign_details", path_params={"campaign_id": str(c.get("id"))})
+            for c, _ in candidates[:10]
+        ]
+        detail_results = await asyncio.gather(*detail_tasks, return_exceptions=True) if detail_tasks else []
+
+        rewards = []
+        for idx, (c, pts_cost) in enumerate(candidates[:10]):
+            d_res = detail_results[idx] if idx < len(detail_results) else None
+            d_camp = d_res.get("campaign", {}) if isinstance(d_res, dict) else {}
+            title = str(d_camp.get("title") or c.get("title") or c.get("name") or f"Reward #{c.get('id')}").strip()
+            if pts_cost == 0 and title.lower() == "test cross campaigns":
+                title = "0 credit"
+            subtitle = str(d_camp.get("subtitle") or "").strip()
+            img_url = d_camp.get("image") or c.get("image")
             rewards.append({
                 "campaign_id": str(c.get("id")),
-                "title": str(c.get("name") or c.get("title") or f"Reward #{c.get('id')}").strip(),
+                "title": title,
+                "subtitle": subtitle,
                 "points": pts_cost,
                 "can_claim": user_pts >= pts_cost,
-                "image_url": c.get("image"),
+                "image_url": img_url,
                 "expire": str(c.get("expire") or "").strip(),
             })
         return {
