@@ -177,8 +177,9 @@ async def probe_crm_connection(
                 pass
 
         # C. Fast parallel probing for individual form details
-        # Check standard IDs and any scraped IDs that need names
-        candidate_ids = set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 25, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 108, 110, 111, 112, 113, 114, 115, 120, 201])
+        # Check standard IDs (1..150) and any scraped IDs that need names
+        candidate_ids = set(range(1, 151))
+        candidate_ids.add(201)
         candidate_ids.update(seen_form_ids)
 
         async def probe_single_form(fid: int):
@@ -186,11 +187,19 @@ async def probe_crm_connection(
                 rf = await client.get(f"{clean_url}/form/details/{fid}", headers=headers, timeout=2.0)
                 if rf.status_code == 200:
                     data = rf.json()
-                    form_obj = data.get("form") or (data.get("data") if isinstance(data.get("data"), dict) and "id" in data.get("data") else None)
+                    if not isinstance(data, dict):
+                        return None
+                    form_obj = (
+                        data.get("form")
+                        or data.get("form_details")
+                        or (data.get("data") if isinstance(data.get("data"), dict) else None)
+                    )
                     if form_obj and isinstance(form_obj, dict):
-                        fname = form_obj.get("name") or form_obj.get("title") or f"Form {fid}"
-                        return {"id": int(form_obj.get("id", fid)), "name": fname, "description": form_obj.get("description") or ""}
-                    elif "custom_field" in data or "fields" in data:
+                        has_form_keys = any(k in form_obj for k in ("id", "name", "title", "form_name", "custom_field", "fields"))
+                        if has_form_keys:
+                            fname = form_obj.get("name") or form_obj.get("title") or form_obj.get("form_name") or f"Form {fid}"
+                            return {"id": int(form_obj.get("id", fid)), "name": fname, "description": form_obj.get("description") or ""}
+                    if "custom_field" in data or "fields" in data:
                         return {"id": fid, "name": data.get("name") or data.get("title") or f"Form {fid}", "description": ""}
             except Exception:
                 return None
