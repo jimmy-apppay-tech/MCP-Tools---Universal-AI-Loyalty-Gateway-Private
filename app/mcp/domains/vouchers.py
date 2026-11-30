@@ -356,9 +356,17 @@ async def execute_redemption(
                 "subtitle": subtitle,
                 "points": pts_cost,
                 "can_claim": user_pts >= pts_cost,
+                "shortfall": max(0, pts_cost - user_pts),
                 "image_url": img_url,
                 "expire": str(c.get("expire") or "").strip(),
             })
+
+        # Sort: Eligible first (highest-value first), then almost-eligible -> farther (smallest shortfall first)
+        rewards.sort(key=lambda r: (
+            0 if r["can_claim"] else 1,
+            r["shortfall"],
+            -r["points"] if r["can_claim"] else r["points"],
+        ))
         return {
             "status": "success",
             "action": "list_redeemable",
