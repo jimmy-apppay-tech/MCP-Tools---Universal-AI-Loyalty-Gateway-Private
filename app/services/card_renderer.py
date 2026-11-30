@@ -920,36 +920,53 @@ def render_member_qr_badge(
     draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
     draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name)
 
-    # 2. Full-Width 1000px White Scan Card (610x610 QR + 860px 1D Barcode + Phone)
+    # 2. Full-Width 1000px White Scan Card: Left = 620x620 QR, Right = Vertical 1D Barcode + Rotated Number
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
+    sc_h = sc_y2 - sc_y1
 
-    qr_size = 520
+    qr_size = 620
+    qr_x = sc_x1 + 40
+    qr_y = sc_y1 + (sc_h - qr_size) // 2
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=2)
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
-        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 26))
+        img.paste(qr_img, (qr_x, qr_y))
 
-    div_y = sc_y1 + 26 + qr_size + 22
-    draw.line([(sc_x1 + 48, div_y), (sc_x2 - 48, div_y)], fill=(226, 232, 240), width=2)
+    div_x = qr_x + qr_size + 32
+    draw.line([(div_x, sc_y1 + 56), (div_x, sc_y2 - 56)], fill=(226, 232, 240), width=2)
 
     num_text = str(barcode_data or member_id or "").strip()
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
+        bc_len = 660
+        bc_thick = 140
         if bc_bars:
-            bc_w = qr_size
-            bar_w = bc_w / len(bc_bars)
-            bx_start = (W - bc_w) // 2
+            bc_tmp = Image.new("RGB", (bc_len, bc_thick), (255, 255, 255))
+            bc_draw = ImageDraw.Draw(bc_tmp)
+            bar_w = bc_len / len(bc_bars)
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
-                    x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 34), (x0 + bar_w, div_y + 174)], fill=(0, 0, 0))
+                    x0 = bi * bar_w
+                    bc_draw.rectangle([(x0, 0), (x0 + bar_w, bc_thick)], fill=(0, 0, 0))
+            bc_rot = bc_tmp.rotate(90, expand=True)
+            bc_x = div_x + 36
+            bc_y = sc_y1 + (sc_h - bc_rot.height) // 2
+            img.paste(bc_rot, (bc_x, bc_y))
+
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
-        draw.text(((W - nw) // 2, div_y + 138), num_text, fill=(30, 30, 34), font=font_num)
+        nh = nb[3] - nb[1]
+        txt_tmp = Image.new("RGBA", (nw + 20, nh + 20), (255, 255, 255, 0))
+        txt_draw = ImageDraw.Draw(txt_tmp)
+        txt_draw.text((10, 10 - nb[1]), num_text, fill=(30, 30, 34, 255), font=font_num)
+        txt_rot = txt_tmp.rotate(90, expand=True)
+        tx = div_x + 36 + bc_thick + 18
+        ty = sc_y1 + (sc_h - txt_rot.height) // 2
+        img.paste(txt_rot, (tx, ty), txt_rot)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
