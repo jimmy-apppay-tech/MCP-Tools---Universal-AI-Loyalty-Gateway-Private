@@ -287,7 +287,8 @@ def generate_crm_yaml_content(
     registration_form_id: Optional[int] = 1,
     profile_form_id: Optional[int] = 2,
     feedback_form_id: Optional[int] = None,
-    feedback_url: Optional[str] = None
+    feedback_url: Optional[str] = None,
+    extra_forms: Optional[Dict[str, int]] = None
 ) -> str:
     """Generates the clean standard CRM YAML configuration string."""
     clean_url = base_url.rstrip("/")
@@ -484,6 +485,8 @@ def generate_crm_yaml_content(
 
     if feedback_form_id:
         doc["settings"]["feedback_form_id"] = feedback_form_id
+    if extra_forms and isinstance(extra_forms, dict):
+        doc["settings"]["extra_forms"] = extra_forms
     if feedback_url:
         doc["settings"]["feedback_form_url"] = feedback_url
 

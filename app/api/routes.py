@@ -2605,6 +2605,7 @@ async def generate_crm_yaml_endpoint(request: Request):
     reg_id = body.get("registration_form_id")
     prof_id = body.get("profile_form_id")
     fb_id = body.get("feedback_form_id")
+    extra_forms = body.get("extra_forms") if isinstance(body.get("extra_forms"), dict) else None
 
     yaml_str = generate_crm_yaml_content(
         tenant_id=tenant_id,
@@ -2616,7 +2617,8 @@ async def generate_crm_yaml_endpoint(request: Request):
         calling_code=calling_code,
         registration_form_id=int(reg_id) if reg_id else 1,
         profile_form_id=int(prof_id) if prof_id else 2,
-        feedback_form_id=int(fb_id) if fb_id else None
+        feedback_form_id=int(fb_id) if fb_id else None,
+        extra_forms=extra_forms
     )
 
     return {"success": True, "yaml": yaml_str}
