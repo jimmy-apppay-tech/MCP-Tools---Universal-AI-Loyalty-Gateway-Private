@@ -2621,6 +2621,31 @@ async def sync_meta_flow_setup_endpoint(request: Request):
         return {"success": False, "error": str(e)}
 
 
+@router.get("/api/v2/setup/meta_flows")
+async def list_meta_flows_endpoint():
+    """Lists Meta WhatsApp Flows for the configured WABA_ID & META_ACCESS_TOKEN."""
+    import os
+    import httpx
+    waba_id = os.getenv("WABA_ID") or os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID") or ""
+    token = os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or ""
+    if not waba_id or not token:
+        return {"success": False, "error": "WABA_ID or META_ACCESS_TOKEN not configured in environment."}
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            r = await client.get(
+                f"https://graph.facebook.com/v21.0/{waba_id}/flows",
+                params={"fields": "id,name,status"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            if r.status_code != 200:
+                return {"success": False, "error": f"Meta API HTTP {r.status_code}"}
+            data = r.json()
+            flows = data.get("data", []) if isinstance(data, dict) else []
+            return {"success": True, "flows": flows}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @router.post("/api/v2/setup/generate_yaml")
 async def generate_crm_yaml_endpoint(request: Request):
     """Generates the CRM YAML configuration."""

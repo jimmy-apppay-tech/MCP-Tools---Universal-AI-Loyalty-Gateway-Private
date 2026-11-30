@@ -628,12 +628,18 @@
         </div>
 
         <div style="padding:16px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
-          <div style="font-weight:600;font-size:14px;color:#0f172a;margin-bottom:4px;">2. Sync to Meta WhatsApp Flow (Optional)</div>
-          <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Push your selected form fields to Meta WhatsApp Flow. Leave the Flow ID blank to compile a new Flow JSON.</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <div style="font-weight:600;font-size:14px;color:#0f172a;">2. Sync to Meta WhatsApp Flow (Optional)</div>
+            <button type="button" onclick="loadMetaFlows()" style="padding:4px 8px;font-size:11px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer;">Refresh Flows</button>
+          </div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Pick a Meta Flow from your WABA (or enter a custom ID) to sync your selected form fields.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input type="text" id="metaFlowId" placeholder="Meta Flow ID (optional)" style="flex:2;min-width:180px;">
+            <select id="selMetaFlow" onchange="toggleCustomMetaFlow()" style="flex:2;min-width:180px;">
+              <option value="">Loading Meta Flows...</option>
+            </select>
             <button type="button" onclick="handleSyncMetaFlow()" style="padding:10px 16px;border-radius:8px;border:none;background:#0f172a;color:#fff;cursor:pointer;font-size:13px;font-weight:500;">Sync to Meta Flow</button>
           </div>
+          <input type="text" id="metaFlowId" placeholder="Enter custom Meta Flow ID" style="display:none;margin-top:8px;width:100%;">
           <div id="metaFlowStatus" style="margin-top:8px;font-size:12px;color:#475569;"></div>
         </div>
       </div>
@@ -1005,9 +1011,45 @@
       document.getElementById('stepForms').classList.remove('hidden-step');
     }
 
+    async function loadMetaFlows() {
+      const sel = document.getElementById('selMetaFlow');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">Loading Meta Flows...</option>';
+      try {
+        const res = await fetch('/api/v2/setup/meta_flows');
+        const data = await res.json();
+        sel.innerHTML = '<option value="">-- Compile only (no Flow ID) --</option>';
+        if (data.success && Array.isArray(data.flows)) {
+          data.flows.forEach(f => {
+            const opt = document.createElement('option');
+            opt.value = f.id;
+            opt.textContent = `${f.name} (${f.id}) [${f.status || 'DRAFT'}]`;
+            sel.appendChild(opt);
+          });
+        }
+        const customOpt = document.createElement('option');
+        customOpt.value = 'custom';
+        customOpt.textContent = '+ Enter custom Flow ID...';
+        sel.appendChild(customOpt);
+        toggleCustomMetaFlow();
+      } catch (e) {
+        sel.innerHTML = '<option value="">-- Compile only --</option><option value="custom">+ Enter custom Flow ID...</option>';
+      }
+    }
+
+    function toggleCustomMetaFlow() {
+      const sel = document.getElementById('selMetaFlow');
+      const inp = document.getElementById('metaFlowId');
+      if (sel && inp) {
+        inp.style.display = sel.value === 'custom' ? 'block' : 'none';
+      }
+    }
+
     async function handleSyncMetaFlow() {
       const statusEl = document.getElementById('metaFlowStatus');
-      const flowId = (document.getElementById('metaFlowId')?.value || '').trim();
+      const selFlow = document.getElementById('selMetaFlow');
+      const customFlow = (document.getElementById('metaFlowId')?.value || '').trim();
+      const flowId = selFlow?.value === 'custom' ? customFlow : (selFlow?.value || '');
       const tenantId = (document.getElementById('tenantId')?.value || '').trim();
       const selReg = document.getElementById('selRegForm');
       const customReg = document.getElementById('customRegFormId');
@@ -1071,6 +1113,7 @@
             if (infoEl) infoEl.textContent = `Tenant '${data.tenant_id}' is live and connected.`;
             const s4 = document.getElementById('indicatorStep4');
             if (s4) s4.classList.add('active');
+            loadMetaFlows();
           }, 600);
         } else {
           showStatus(status, 'error', svgError() + `Deployment error: ${data.error}`);
