@@ -441,8 +441,23 @@ async def execute_redemption(
             "crm_response": claim_res
         }
 
-    # Action 3b: Claim Completed Stamp Card (POST /user/reward/stamp/claim)
+    # Action 3b: Claim Completed Stamp Card (POST /user/reward/stamp/claim — Requires CRM Password)
     elif action == "claim_stamp":
+        pwd = str(password or "").strip()
+        if not pwd:
+            return {
+                "status": "password_required",
+                "message": "Please enter your account password to confirm claiming your stamp reward."
+            }
+        prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
+        contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
+        ver = await verify_member_password(contact_num, pwd)
+        if not ver or not ver.get("valid"):
+            return {
+                "status": "invalid_password",
+                "valid": False,
+                "message": "❌ Incorrect password. Please try again."
+            }
         claim_res = await driver.call_endpoint("stamp_claim", json_body={"user_id": actual_uid})
         cache_manager.delete_prefix(f"stamp:{actual_uid}:")
         cache_manager.delete_prefix(f"voucher:{actual_uid}:")
@@ -451,6 +466,7 @@ async def execute_redemption(
             "status": "success" if ok else "error",
             "action": "claim_stamp",
             "user_id": str(actual_uid),
+            "password_verified": True,
             "message": "🎉 Stamp reward claimed successfully! Your reward is now in your wallet." if ok else str(claim_res.get("message") if isinstance(claim_res, dict) else "Could not claim stamp reward."),
             "crm_response": claim_res,
         }
