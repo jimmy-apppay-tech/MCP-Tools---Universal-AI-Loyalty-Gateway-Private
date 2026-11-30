@@ -182,28 +182,31 @@ async def probe_crm_connection(
         candidate_ids.add(201)
         candidate_ids.update(seen_form_ids)
 
+        sem = asyncio.Semaphore(15)
+
         async def probe_single_form(fid: int):
-            try:
-                rf = await client.get(f"{clean_url}/form/details/{fid}", headers=headers, timeout=2.0)
-                if rf.status_code == 200:
-                    data = rf.json()
-                    if not isinstance(data, dict):
-                        return None
-                    form_obj = (
-                        data.get("form")
-                        or data.get("form_details")
-                        or (data.get("data") if isinstance(data.get("data"), dict) else None)
-                    )
-                    if form_obj and isinstance(form_obj, dict):
-                        has_form_keys = any(k in form_obj for k in ("id", "name", "title", "form_name", "custom_field", "fields"))
-                        if has_form_keys:
-                            fname = form_obj.get("name") or form_obj.get("title") or form_obj.get("form_name") or f"Form {fid}"
-                            return {"id": int(form_obj.get("id", fid)), "name": fname, "description": form_obj.get("description") or ""}
-                    if "custom_field" in data or "fields" in data:
-                        return {"id": fid, "name": data.get("name") or data.get("title") or f"Form {fid}", "description": ""}
-            except Exception:
+            async with sem:
+                try:
+                    rf = await client.get(f"{clean_url}/form/details/{fid}", headers=headers, timeout=5.0)
+                    if rf.status_code == 200:
+                        data = rf.json()
+                        if not isinstance(data, dict):
+                            return None
+                        form_obj = (
+                            data.get("form")
+                            or data.get("form_details")
+                            or (data.get("data") if isinstance(data.get("data"), dict) else None)
+                        )
+                        if form_obj and isinstance(form_obj, dict):
+                            has_form_keys = any(k in form_obj for k in ("id", "name", "title", "form_name", "custom_field", "fields"))
+                            if has_form_keys:
+                                fname = form_obj.get("name") or form_obj.get("title") or form_obj.get("form_name") or f"Form {fid}"
+                                return {"id": int(form_obj.get("id", fid)), "name": fname, "description": form_obj.get("description") or ""}
+                        if "custom_field" in data or "fields" in data:
+                            return {"id": fid, "name": data.get("name") or data.get("title") or f"Form {fid}", "description": ""}
+                except Exception:
+                    return None
                 return None
-            return None
 
         tasks = [probe_single_form(fid) for fid in candidate_ids]
         probe_results = await asyncio.gather(*tasks, return_exceptions=True)
