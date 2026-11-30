@@ -1132,3 +1132,32 @@ def render_member_info_pass(
     img.save(output, format="PNG", compress_level=1)
     output.seek(0)
     return output
+
+
+def render_reward_placeholder(title: str = "Reward", points: int = 0) -> io.BytesIO:
+    """Renders a sleek 1200x628 black-background placeholder card for rewards without a CRM image."""
+    W, H = 1200, 628
+    img = Image.new("RGB", (W, H), (12, 12, 16))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([(24, 24), (W - 24, H - 24)], radius=28, fill=(18, 18, 24), outline=(45, 45, 58), width=2)
+
+    font_tag = get_space_grotesk_font(24, weight=600)
+    font_title = get_space_grotesk_font(58, weight=700)
+    font_sub = get_space_grotesk_font(28, weight=500)
+
+    tag = "REDEEMED BY POINT"
+    tb = font_tag.getbbox(tag)
+    draw.text(((W - (tb[2] - tb[0])) // 2, 170), tag, fill=(148, 163, 184), font=font_tag)
+
+    t_clean = str(title or "Reward").strip()[:32]
+    ttb = font_title.getbbox(t_clean)
+    draw.text(((W - (ttb[2] - ttb[0])) // 2, 260), t_clean, fill=(255, 255, 255), font=font_title)
+
+    sub = f"{int(points)} Points" if int(points or 0) > 0 else "Tap GRAB below to redeem"
+    sb = font_sub.getbbox(sub)
+    draw.text(((W - (sb[2] - sb[0])) // 2, 370), sub, fill=(203, 213, 225), font=font_sub)
+
+    output = io.BytesIO()
+    img.save(output, format="PNG", compress_level=1)
+    output.seek(0)
+    return output

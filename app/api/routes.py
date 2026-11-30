@@ -53,7 +53,7 @@ from app.services.tenant_manager import (
     tenant_manager,
 )
 
-from app.services.card_renderer import render_stamp_card, render_member_qr_badge, render_member_info_pass
+from app.services.card_renderer import render_stamp_card, render_member_qr_badge, render_member_info_pass, render_reward_placeholder
 
 from app.mcp.utils.resolver import resolve_user_id
 
@@ -650,6 +650,16 @@ async def prefetch_member_qr_badge(
         "cache_hit": cache_hit,
         "media_url": f"/api/v2/member_qr/{user_id}{suffix}.png",
     }
+
+
+@router.api_route("/api/v2/reward_placeholder.png", methods=["GET", "HEAD"])
+async def get_reward_placeholder_image(
+    title: str = Query("Reward"),
+    points: int = Query(0),
+):
+    """Render a sleek black-background placeholder card for rewards without a CRM poster."""
+    buf = await asyncio.to_thread(render_reward_placeholder, title=title, points=points)
+    return _png_response(buf.getvalue(), max_age=3600)
 
 
 @router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
