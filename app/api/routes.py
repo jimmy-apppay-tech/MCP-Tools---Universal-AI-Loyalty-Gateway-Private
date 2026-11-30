@@ -662,6 +662,40 @@ async def get_reward_placeholder_image(
     return _png_response(buf.getvalue(), max_age=3600)
 
 
+@router.api_route("/api/v2/full_width_image.png", methods=["GET", "HEAD"])
+async def get_full_width_image(
+    url: str = Query(...),
+):
+    """Upscale small CRM ad/promo images to 1080px wide for full-width WhatsApp display."""
+    from urllib.parse import urlparse
+    import io, httpx
+    from PIL import Image
+
+    parsed = urlparse(str(url or "").strip())
+    host = (parsed.hostname or "").lower()
+    allowed = ("app360.my", "digitaloceanspaces.com", "cloudinary.com", "amazonaws.com")
+    if parsed.scheme not in ("http", "https") or not any(h in host for h in allowed):
+        return Response(status_code=400, content="Invalid image host")
+
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        resp = await client.get(str(url).strip())
+    if resp.status_code != 200:
+        return Response(status_code=502, content="Upstream image fetch failed")
+
+    def _upscale(raw: bytes) -> bytes:
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        w, h = im.size
+        if w < 1080 and w > 0:
+            new_h = max(1, int(round(h * (1080 / w))))
+            im = im.resize((1080, new_h), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, format="PNG", compress_level=1)
+        return out.getvalue()
+
+    png_bytes = await asyncio.to_thread(_upscale, resp.content)
+    return _png_response(png_bytes, max_age=3600)
+
+
 @router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/member_pass/{user_id}.png", methods=["GET", "HEAD"])
 async def get_visual_member_info_pass(
