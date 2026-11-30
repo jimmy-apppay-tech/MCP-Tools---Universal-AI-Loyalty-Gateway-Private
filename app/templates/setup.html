@@ -452,6 +452,15 @@
               <div class="step-desc">Deploy & connect live</div>
             </div>
           </div>
+
+          <!-- Step 4 Indicator -->
+          <div class="step-item" id="indicatorStep4">
+            <div class="step-circle" id="circleStep4">4</div>
+            <div class="step-content">
+              <div class="step-label">Live Dashboard</div>
+              <div class="step-desc">Manage forms & Meta Flow</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -591,7 +600,26 @@
           </svg>
           <span>Deploy & connect now</span>
         </button>
-        <button type="button" class="btn" id="btnEditConfig" onclick="editConfiguration()" style="margin-top:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">
+
+        <div class="progress-bar-wrapper" id="activateProgressBar">
+          <div class="progress-bar-fill"></div>
+        </div>
+
+        <div id="activateStatus" class="status-box"></div>
+      </div>
+
+      <!-- Step 4: Live Dashboard -->
+      <div id="stepDashboard" class="hidden-step">
+        <div class="panel-header">
+          <h1>Live Dashboard</h1>
+          <p id="dashTenantInfo">Your CRM adapter is live and connected.</p>
+        </div>
+
+        <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;margin-bottom:16px;font-size:13px;color:#166534;">
+          <strong>Connected & Live</strong> — Changes you make here hot-reload immediately without restarting the server.
+        </div>
+
+        <button type="button" class="btn" id="btnEditConfig" onclick="editConfiguration()" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">
           <span>Edit Configuration</span>
         </button>
 
@@ -603,6 +631,7 @@
           </div>
           <div id="metaFlowStatus" style="margin-top:6px;font-size:12px;color:#475569;"></div>
         </div>
+      </div>
 
         <div class="progress-bar-wrapper" id="activateProgressBar">
           <div class="progress-bar-fill"></div>
@@ -966,6 +995,7 @@
 
     function editConfiguration() {
       document.getElementById('stepActivate').classList.add('hidden-step');
+      document.getElementById('stepDashboard').classList.add('hidden-step');
       document.getElementById('stepForms').classList.remove('hidden-step');
     }
 
@@ -1027,6 +1057,14 @@
           document.getElementById('circleStep3').innerHTML = svgMiniCheck();
           showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is live and connected.`);
           btn.style.display = 'none';
+          setTimeout(() => {
+            document.getElementById('stepActivate').classList.add('hidden-step');
+            document.getElementById('stepDashboard').classList.remove('hidden-step');
+            const infoEl = document.getElementById('dashTenantInfo');
+            if (infoEl) infoEl.textContent = `Tenant '${data.tenant_id}' is live and connected.`;
+            const s4 = document.getElementById('indicatorStep4');
+            if (s4) s4.classList.add('active');
+          }, 600);
         } else {
           showStatus(status, 'error', svgError() + `Deployment error: ${data.error}`);
         }
