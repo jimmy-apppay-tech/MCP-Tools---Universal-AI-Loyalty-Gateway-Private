@@ -2585,6 +2585,42 @@ async def preview_crm_form_endpoint(request: Request):
     )
 
 
+@router.post("/api/v2/setup/sync_meta_flow")
+async def sync_meta_flow_setup_endpoint(request: Request):
+    """Compiles/syncs a CRM form to Meta WhatsApp Flow from /setup."""
+    from app.mcp.domains.account_lifecycle import manage_member_account
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    tenant_id = str(body.get("tenant_id") or "").strip() or None
+    form_id = body.get("form_id")
+    flow_id = str(body.get("flow_id") or "").strip()
+    waba_id = str(body.get("waba_id") or "").strip()
+
+    if not form_id:
+        return {"success": False, "error": "Missing form_id"}
+
+    action = "sync_meta_flow" if flow_id else "compile_meta_flow"
+    data = {}
+    if flow_id:
+        data["flow_id"] = flow_id
+    if waba_id:
+        data["waba_id"] = waba_id
+
+    try:
+        res = await manage_member_account(
+            action=action,
+            form_id=int(form_id),
+            data=data,
+            tenant_id=tenant_id,
+        )
+        return {"success": res.get("status") != "error", "result": res}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @router.post("/api/v2/setup/generate_yaml")
 async def generate_crm_yaml_endpoint(request: Request):
     """Generates the CRM YAML configuration."""

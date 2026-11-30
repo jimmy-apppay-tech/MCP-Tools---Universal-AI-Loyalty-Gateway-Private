@@ -595,6 +595,15 @@
           <span>Edit Configuration</span>
         </button>
 
+        <div style="margin-top:16px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+          <div style="font-weight:600;font-size:13px;margin-bottom:6px;">Sync Form to Meta WhatsApp Flow</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" id="metaFlowId" placeholder="Meta Flow ID (optional, leave blank to compile)" style="flex:2;min-width:180px;">
+            <button type="button" onclick="handleSyncMetaFlow()" style="padding:8px 14px;border-radius:6px;border:none;background:#0f172a;color:#fff;cursor:pointer;font-size:13px;">Sync to Meta Flow</button>
+          </div>
+          <div id="metaFlowStatus" style="margin-top:6px;font-size:12px;color:#475569;"></div>
+        </div>
+
         <div class="progress-bar-wrapper" id="activateProgressBar">
           <div class="progress-bar-fill"></div>
         </div>
@@ -958,6 +967,36 @@
     function editConfiguration() {
       document.getElementById('stepActivate').classList.add('hidden-step');
       document.getElementById('stepForms').classList.remove('hidden-step');
+    }
+
+    async function handleSyncMetaFlow() {
+      const statusEl = document.getElementById('metaFlowStatus');
+      const flowId = (document.getElementById('metaFlowId')?.value || '').trim();
+      const tenantId = (document.getElementById('tenantId')?.value || '').trim();
+      const selReg = document.getElementById('selRegForm');
+      const customReg = document.getElementById('customRegFormId');
+      const formId = selReg?.value === 'custom' ? (customReg?.value || '').trim() : selReg?.value;
+
+      if (!formId) {
+        statusEl.innerHTML = '<span style="color:#dc2626;">Please select a Registration/Form ID first.</span>';
+        return;
+      }
+      statusEl.innerHTML = '<span style="color:#64748b;">Syncing to Meta Flow...</span>';
+      try {
+        const res = await fetch('/api/v2/setup/sync_meta_flow', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id: tenantId, form_id: Number(formId), flow_id: flowId })
+        });
+        const data = await res.json();
+        if (data.success) {
+          statusEl.innerHTML = `<span style="color:#16a34a;">Synced successfully (form ${formId}).</span>`;
+        } else {
+          statusEl.innerHTML = `<span style="color:#dc2626;">Sync failed: ${data.error || data.result?.message || 'Unknown error'}</span>`;
+        }
+      } catch (e) {
+        statusEl.innerHTML = '<span style="color:#dc2626;">Request failed.</span>';
+      }
     }
 
     async function handleActivateTenant() {
