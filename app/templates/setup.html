@@ -994,8 +994,9 @@
     }
 
     function editConfiguration() {
-      document.getElementById('stepActivate').classList.add('hidden-step');
-      document.getElementById('stepDashboard').classList.add('hidden-step');
+      document.getElementById('stepActivate').style.display = 'none';
+      document.getElementById('stepDashboard').style.display = 'none';
+      document.getElementById('stepForms').style.display = 'block';
       document.getElementById('stepForms').classList.remove('hidden-step');
     }
 
@@ -1058,7 +1059,8 @@
           showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is live and connected.`);
           btn.style.display = 'none';
           setTimeout(() => {
-            document.getElementById('stepActivate').classList.add('hidden-step');
+            document.getElementById('stepActivate').style.display = 'none';
+            document.getElementById('stepDashboard').style.display = 'block';
             document.getElementById('stepDashboard').classList.remove('hidden-step');
             const infoEl = document.getElementById('dashTenantInfo');
             if (infoEl) infoEl.textContent = `Tenant '${data.tenant_id}' is live and connected.`;
