@@ -139,6 +139,9 @@ endpoints:
       status: available
     response_mapping:
       stamps: rewards.data|stamps|[]
+  stamp_claim:
+    method: POST
+    path: /user/reward/stamp/claim
   outlet_categories:
     method: GET
     path: /outlet_categories

@@ -162,8 +162,8 @@ SCHEMA_MANAGE_REDEMPTION = {
             },
             "action": {
                 "type": "string",
-                "description": "Redemption operation: 'list_redeemable', 'show_pass', 'quote', 'claim', 'barcode'",
-                "enum": ["list_redeemable", "show_pass", "quote", "claim", "barcode"]
+                "description": "Redemption operation: 'list_redeemable', 'show_pass', 'quote', 'claim', 'claim_stamp', 'barcode'",
+                "enum": ["list_redeemable", "show_pass", "quote", "claim", "claim_stamp", "barcode"]
             },
             "voucher_or_campaign_id": {
                 "type": "string",
@@ -439,6 +439,20 @@ async def execute_redemption(
             "password_verified": True,
             "message": f"Successfully redeemed {reward_amount}x reward voucher into your wallet.",
             "crm_response": claim_res
+        }
+
+    # Action 3b: Claim Completed Stamp Card (POST /user/reward/stamp/claim)
+    elif action == "claim_stamp":
+        claim_res = await driver.call_endpoint("stamp_claim", json_body={"user_id": actual_uid})
+        cache_manager.delete_prefix(f"stamp:{actual_uid}:")
+        cache_manager.delete_prefix(f"voucher:{actual_uid}:")
+        ok = isinstance(claim_res, dict) and str(claim_res.get("code") or "") in ("000", "200", "0", "") and claim_res.get("status") != "error"
+        return {
+            "status": "success" if ok else "error",
+            "action": "claim_stamp",
+            "user_id": str(actual_uid),
+            "message": "🎉 Stamp reward claimed successfully! Your reward is now in your wallet." if ok else str(claim_res.get("message") if isinstance(claim_res, dict) else "Could not claim stamp reward."),
+            "crm_response": claim_res,
         }
 
     # Action 4: Optical Barcode Generator for Cashier Scanner (15-min TTL)
