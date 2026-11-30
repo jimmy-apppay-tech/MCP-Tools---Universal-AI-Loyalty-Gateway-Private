@@ -615,21 +615,26 @@
           <p id="dashTenantInfo">Your CRM adapter is live and connected.</p>
         </div>
 
-        <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;margin-bottom:16px;font-size:13px;color:#166534;">
-          <strong>Connected & Live</strong> — Changes you make here hot-reload immediately without restarting the server.
+        <div style="padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;margin-bottom:20px;font-size:13px;color:#166534;">
+          <strong>Connected & Live</strong> — Changes you make here take effect immediately without restarting the server.
         </div>
 
-        <button type="button" class="btn" id="btnEditConfig" onclick="editConfiguration()" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">
-          <span>Edit Configuration</span>
-        </button>
+        <div style="padding:16px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:14px;">
+          <div style="font-weight:600;font-size:14px;color:#0f172a;margin-bottom:4px;">1. Manage CRM Forms</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Change your Registration, Profile, Feedback, or Custom Forms anytime.</div>
+          <button type="button" class="btn" id="btnEditConfig" onclick="editConfiguration()" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">
+            <span>Edit Forms & Settings</span>
+          </button>
+        </div>
 
-        <div style="margin-top:16px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
-          <div style="font-weight:600;font-size:13px;margin-bottom:6px;">Sync Form to Meta WhatsApp Flow</div>
+        <div style="padding:16px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+          <div style="font-weight:600;font-size:14px;color:#0f172a;margin-bottom:4px;">2. Sync to Meta WhatsApp Flow (Optional)</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Push your selected form fields to Meta WhatsApp Flow. Leave the Flow ID blank to compile a new Flow JSON.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input type="text" id="metaFlowId" placeholder="Meta Flow ID (optional, leave blank to compile)" style="flex:2;min-width:180px;">
-            <button type="button" onclick="handleSyncMetaFlow()" style="padding:8px 14px;border-radius:6px;border:none;background:#0f172a;color:#fff;cursor:pointer;font-size:13px;">Sync to Meta Flow</button>
+            <input type="text" id="metaFlowId" placeholder="Meta Flow ID (optional)" style="flex:2;min-width:180px;">
+            <button type="button" onclick="handleSyncMetaFlow()" style="padding:10px 16px;border-radius:8px;border:none;background:#0f172a;color:#fff;cursor:pointer;font-size:13px;font-weight:500;">Sync to Meta Flow</button>
           </div>
-          <div id="metaFlowStatus" style="margin-top:6px;font-size:12px;color:#475569;"></div>
+          <div id="metaFlowStatus" style="margin-top:8px;font-size:12px;color:#475569;"></div>
         </div>
       </div>
 
