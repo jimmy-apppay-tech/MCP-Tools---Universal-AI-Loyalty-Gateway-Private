@@ -72,6 +72,8 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
         result["point_history"] = trimmed_points
         result["point_total"] = len(records)
         result["point_has_more"] = (offset + limit) < len(records)
+        result["point_balance"] = int(res_pt.get("balance") or 0) if isinstance(res_pt, dict) else 0
+        result["balance"] = result["point_balance"]
 
     # Purchase Receipts / Invoices
     if type in ("all", "spend"):
