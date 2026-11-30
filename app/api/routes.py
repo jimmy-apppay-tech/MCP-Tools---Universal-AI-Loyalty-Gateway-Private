@@ -408,18 +408,20 @@ async def get_visual_stamp_card(
                             except Exception as ex_img:
                                 logger.warning(f"Could not download campaign image for stamp card: {ex_img}")
 
-                        # 1. Primary: Direct numerical trigger_value from CRM
-                        trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
-                        if trig_val is not None:
-                            try:
-                                tv_float = float(trig_val)
-                                if tv_float > 0:
-                                    target_stamps = int(tv_float)
-                            except (ValueError, TypeError):
-                                pass
+                        # Only use trigger_value/regex as stamp target if this is NOT a point-redemption campaign
+                        is_point_claim = str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() == "point"
+                        if not is_point_claim:
+                            trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                            if trig_val is not None:
+                                try:
+                                    tv_float = float(trig_val)
+                                    if tv_float > 0:
+                                        target_stamps = int(tv_float)
+                                except (ValueError, TypeError):
+                                    pass
 
                         # 2. Secondary fallback: Regex scan on subtitle / title / content
-                        if not target_stamps or target_stamps == 8:
+                        if not is_point_claim and (not target_stamps or target_stamps == 8):
                             for target_cand in [reward_subtitle, reward_text, cd_info.get("content", "")]:
                                 if target_cand:
                                     m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
