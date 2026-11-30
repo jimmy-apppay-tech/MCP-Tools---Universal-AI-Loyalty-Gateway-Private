@@ -881,10 +881,10 @@ def render_member_qr_badge(
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_space_grotesk_font(36, weight=700)
-    font_name = get_space_grotesk_font(34, weight=700)
-    font_tier = get_space_grotesk_font(22, weight=600)
-    font_num = get_space_grotesk_font(26, weight=600)
+    font_brand = get_space_grotesk_font(44, weight=700)
+    font_name = get_space_grotesk_font(42, weight=700)
+    font_tier = get_space_grotesk_font(28, weight=600)
+    font_num = get_space_grotesk_font(32, weight=600)
 
     # 1. Compact 1-Row Header: Logo + Merchant (Left), Member Name + Tier Icon & Tier (Right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
@@ -924,7 +924,7 @@ def render_member_qr_badge(
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
 
-    qr_size = 610
+    qr_size = 520
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=2)
