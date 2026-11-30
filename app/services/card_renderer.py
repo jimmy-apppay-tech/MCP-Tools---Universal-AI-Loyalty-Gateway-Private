@@ -940,13 +940,13 @@ def render_member_qr_badge(
     if num_text:
         bc_bars = _generate_code128_auto(num_text)
         if bc_bars:
-            bc_w = 860
+            bc_w = qr_size
             bar_w = bc_w / len(bc_bars)
             bx_start = (W - bc_w) // 2
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
                     x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 24), (x0 + bar_w, div_y + 124)], fill=(0, 0, 0))
+                    draw.rectangle([(x0, div_y + 34), (x0 + bar_w, div_y + 174)], fill=(0, 0, 0))
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
         draw.text(((W - nw) // 2, div_y + 138), num_text, fill=(30, 30, 34), font=font_num)
