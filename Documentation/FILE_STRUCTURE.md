@@ -1,33 +1,25 @@
-# Project File Structure
+# File Structure
 
 ```text
 .
 ├── app/
-│   ├── main.py                  # FastAPI entry point & tenant context middleware
-│   ├── api/
-│   │   └── routes.py            # MCP endpoints (/mcp, /sse, /mcp/messages), /health, and asset routes
-│   ├── core/
-│   │   ├── config.py            # Environment settings (OASIS_BASE_URL, CRM_API_KEY, etc.)
-│   │   ├── audit_ledger.py      # Async SQLite audit logging (data/audit_ledger.db)
-│   │   ├── cache.py             # Caching layer
-│   │   └── security_vault.py    # Credential & security helpers
+│   ├── main.py                  # FastAPI app & tenant middleware
+│   ├── api/routes.py            # MCP endpoints, /health, and image/asset routes
+│   ├── core/                    # Config, cache, audit_ledger, security
 │   ├── mcp/
-│   │   ├── registry.py          # Central registry & dispatcher for the 12 MCP tools
-│   │   ├── consolidated_tools.py
-│   │   ├── tools.py
-│   │   └── domains/             # Modular tool implementations (member, vouchers, loyalty, outlets, etc.)
-│   └── services/                # CRM client, tenant manager, card renderer, dynamic form engine
-├── config/
-│   └── crm/                     # YAML CRM adapter configurations (app360.yaml, template.yaml)
-├── data/                        # Local runtime SQLite database (audit_ledger.db)
+│   │   ├── registry.py          # Registers the 12 MCP tools
+│   │   └── domains/             # Tool handlers (member, vouchers, loyalty, outlets, etc.)
+│   └── services/                # CRM client, tenant manager, card renderer, forms
+├── config/crm/                  # CRM YAML configs (app360.yaml, template.yaml)
+├── data/                        # Local SQLite DB (audit_ledger.db)
 ├── Documentation/
-│   ├── MCP_SPEC.md              # MCP endpoints, headers, and 12 tools reference
+│   ├── MCP_SPEC.md              # Endpoints, headers, and tools list
 │   └── FILE_STRUCTURE.md        # This file
-├── tests/                       # Automated test suite
-├── .env.example                 # Example environment variables
-├── Dockerfile                   # Container build configuration
-├── Procfile                     # Process start command
-├── render.yaml                  # Render deployment configuration
-├── requirements.txt             # Python dependencies
-└── README.md                    # Project overview & quick start
+├── tests/                       # Tests
+├── .env.example                 # Sample env vars
+├── Dockerfile
+├── Procfile
+├── render.yaml
+├── requirements.txt
+└── README.md
 ```
