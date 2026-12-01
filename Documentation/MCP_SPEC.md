@@ -18,6 +18,7 @@
 
 ## Tools
 
+All tools are called via `POST /mcp` (`method: "tools/call"`).  
 `*` = required · `user_id` accepts a **user ID, phone number, or referral code**.
 
 | Tool Name | What It Does | Parameters | Output |
