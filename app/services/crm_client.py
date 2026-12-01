@@ -7,11 +7,11 @@ logger = logging.getLogger("oasis_crm")
 
 class OasisCRMClient:
     def __init__(self):
-        self.base_url = settings.OASIS_BASE_URL.rstrip("/")
-        self.api_key = settings.OASIS_API_KEY
+        self.base_url = settings.CRM_BASE_URL.rstrip("/")
+        self.api_key = settings.CRM_API_KEY
         self.headers = {
             "apikey": self.api_key,
-            "User-Agent": "Oasis-Universal-MCP-Gateway/1.0.0 (FastAPI; Enterprise Client)"
+            "User-Agent": "Universal-Loyalty-MCP-Gateway/1.0.0 (FastAPI; Enterprise Client)"
         }
 
     async def get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

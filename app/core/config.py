@@ -3,8 +3,8 @@ from pydantic_settings import BaseSettings
 from typing import List
 
 class Settings(BaseSettings):
-    OASIS_BASE_URL: str = "https://oasis.api.app360.my/client"
-    OASIS_API_KEY: str = ""
+    CRM_BASE_URL: str = "https://oasis.api.app360.my/client"
+    CRM_API_KEY: str = ""
     
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000

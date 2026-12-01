@@ -108,7 +108,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
             headers = {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "license_key": token_val or os.getenv("OASIS_API_KEY", ""),
+                "license_key": token_val or os.getenv("CRM_API_KEY", ""),
                 "apikey": crm_token,
                 "token": crm_token,
                 "platform": "web"

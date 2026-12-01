@@ -16,7 +16,7 @@ def generate_crm_token(path, api_key):
 
 def submit_support_ticket(phone, topic_id, message_text, email="", attachment_url=None):
     api_key = os.getenv("CRM_API_KEY", "")
-    license_key = os.getenv("OASIS_API_KEY", "")
+    license_key = os.getenv("CRM_API_KEY", "")
     path = "user/form/submit/113"
     token = generate_crm_token(path, api_key)
 
@@ -57,7 +57,7 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
 
 def verify_member_password(mobile: str, password: str) -> bool:
     api_key = os.getenv("CRM_API_KEY", "")
-    license_key = os.getenv("OASIS_API_KEY", "")
+    license_key = os.getenv("CRM_API_KEY", "")
     path = "user/login/mobile"
     token = generate_crm_token(path, api_key)
 

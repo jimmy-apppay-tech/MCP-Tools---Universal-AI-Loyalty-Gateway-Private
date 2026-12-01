@@ -527,7 +527,7 @@ async def _render_and_cache_qr_badge(
                 s_hdrs = {
                     "Accept": "application/json",
                     "Content-Type": "application/json",
-                    "license_key": os.getenv("OASIS_API_KEY", ""),
+                    "license_key": os.getenv("CRM_API_KEY", ""),
                     "apikey": s_tok,
                     "token": s_tok,
                     "platform": "web",
@@ -721,7 +721,7 @@ async def get_visual_member_info_pass(
             s_hdrs = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "license_key": os.getenv("OASIS_API_KEY", ""),
+                "license_key": os.getenv("CRM_API_KEY", ""),
                 "apikey": s_tok,
                 "token": s_tok,
                 "platform": "web",
@@ -1202,7 +1202,7 @@ async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verif
 
                 "serverInfo": {
 
-                    "name": "Oasis-Universal-Loyalty-MCP-Server",
+                    "name": "Universal-Loyalty-MCP-Server",
 
                     "version": "2.0.0",
 
@@ -2165,7 +2165,7 @@ async def get_debug_dashboard():
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Oasis AI Gateway — Debug Console</title>
+  <title>Loyalty Gateway — Debug Console</title>
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
   <style>
     body { background-color: #0b0f19; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -2180,7 +2180,7 @@ async def get_debug_dashboard():
     <div class="flex items-center justify-between pb-4 border-b border-gray-800">
       <div>
         <h1 class="text-2xl font-bold text-white flex items-center gap-2">
-          ⚡ Oasis AI Gateway <span class="text-xs px-2 py-0.5 rounded badge-ok font-mono">DEBUG CONSOLE</span>
+          ⚡ Loyalty Gateway <span class="text-xs px-2 py-0.5 rounded badge-ok font-mono">DEBUG CONSOLE</span>
         </h1>
         <p class="text-xs text-gray-400 mt-1">Universal Loyalty MCP Gateway — Live Latency & Log Inspector</p>
       </div>
