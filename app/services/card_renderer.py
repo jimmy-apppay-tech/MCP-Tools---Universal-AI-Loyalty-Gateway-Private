@@ -676,6 +676,43 @@ def render_member_info_pass(
         ("Point Balance", f"{int(points or 0):,}"),
         ("Available Voucher", f"{int(vouchers_count or 0)}"),
     ]
+    def _draw_wallet_icon(size: int, color: tuple) -> Image.Image:
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(s * 0.12, s * 0.28), (s * 0.88, s * 0.82)], radius=int(s * 0.12), fill=color)
+        d.rounded_rectangle([(s * 0.62, s * 0.45), (s * 0.90, s * 0.65)], radius=int(s * 0.08), fill=(255, 255, 255, 230))
+        d.ellipse([(s * 0.68, s * 0.50), (s * 0.78, s * 0.60)], fill=color)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_star_icon(size: int, color: tuple) -> Image.Image:
+        import math
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        cx, cy = s / 2, s / 2
+        r_out, r_in = s * 0.42, s * 0.19
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        d.polygon(pts, fill=color)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_voucher_icon(size: int, color: tuple) -> Image.Image:
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(s * 0.10, s * 0.25), (s * 0.90, s * 0.75)], radius=int(s * 0.10), outline=color, width=int(s * 0.08))
+        d.line([(s * 0.38, s * 0.28), (s * 0.38, s * 0.72)], fill=color, width=int(s * 0.06))
+        return im.resize((size, size), Image.LANCZOS)
+
+    stat_icons = [
+        _draw_wallet_icon(72, text_rgb),
+        _draw_star_icon(72, text_rgb),
+        _draw_voucher_icon(72, text_rgb),
+    ]
     box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
@@ -691,7 +728,9 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 170), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        ic = stat_icons[idx]
+        img.paste(ic, (cx - ic.width // 2, y_top + 60), ic)
+        draw.text((cx - vw // 2, y_top + 190), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
         draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
@@ -1082,6 +1121,43 @@ def render_member_info_pass(
         ("Point Balance", f"{int(points or 0):,}"),
         ("Available Voucher", f"{int(vouchers_count or 0)}"),
     ]
+    def _draw_wallet_icon(size: int, color: tuple) -> Image.Image:
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(s * 0.12, s * 0.28), (s * 0.88, s * 0.82)], radius=int(s * 0.12), fill=color)
+        d.rounded_rectangle([(s * 0.62, s * 0.45), (s * 0.90, s * 0.65)], radius=int(s * 0.08), fill=(255, 255, 255, 230))
+        d.ellipse([(s * 0.68, s * 0.50), (s * 0.78, s * 0.60)], fill=color)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_star_icon(size: int, color: tuple) -> Image.Image:
+        import math
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        cx, cy = s / 2, s / 2
+        r_out, r_in = s * 0.42, s * 0.19
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        d.polygon(pts, fill=color)
+        return im.resize((size, size), Image.LANCZOS)
+
+    def _draw_voucher_icon(size: int, color: tuple) -> Image.Image:
+        s = size * 4
+        im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([(s * 0.10, s * 0.25), (s * 0.90, s * 0.75)], radius=int(s * 0.10), outline=color, width=int(s * 0.08))
+        d.line([(s * 0.38, s * 0.28), (s * 0.38, s * 0.72)], fill=color, width=int(s * 0.06))
+        return im.resize((size, size), Image.LANCZOS)
+
+    stat_icons = [
+        _draw_wallet_icon(72, text_rgb),
+        _draw_star_icon(72, text_rgb),
+        _draw_voucher_icon(72, text_rgb),
+    ]
     box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
@@ -1097,7 +1173,9 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 170), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        ic = stat_icons[idx]
+        img.paste(ic, (cx - ic.width // 2, y_top + 60), ic)
+        draw.text((cx - vw // 2, y_top + 190), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
         draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
