@@ -413,8 +413,8 @@ async def execute_redemption(
 
         prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
         contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
-        ver = await verify_member_password(contact_num, pwd)
-        if not ver or not ver.get("valid"):
+        ver = verify_member_password(contact_num, pwd)
+        if not ver:
             return {
                 "status": "invalid_password",
                 "valid": False,
@@ -451,8 +451,8 @@ async def execute_redemption(
             }
         prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
         contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
-        ver = await verify_member_password(contact_num, pwd)
-        if not ver or not ver.get("valid"):
+        ver = verify_member_password(contact_num, pwd)
+        if not ver:
             return {
                 "status": "invalid_password",
                 "valid": False,
