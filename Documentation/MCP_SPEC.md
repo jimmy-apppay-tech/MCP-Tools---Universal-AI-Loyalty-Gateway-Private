@@ -1,5 +1,7 @@
 # Loyalty Gateway MCP Spec
 
+**Repo:** https://github.com/jimmy-apppay-tech/MCP-Tools---Universal-AI-Loyalty-Gateway-Private
+
 ## Endpoints
 
 Replace `<INTERNAL_HOST_URL>` with your internal server URL.
