@@ -882,7 +882,7 @@ def render_member_qr_badge(
     draw = ImageDraw.Draw(img)
 
     font_brand = get_space_grotesk_font(44, weight=700)
-    font_name = get_space_grotesk_font(52, weight=700)
+    font_name = get_space_grotesk_font(60, weight=700)
     font_tier = get_space_grotesk_font(28, weight=600)
     font_num = get_space_grotesk_font(32, weight=600)
 
@@ -890,22 +890,22 @@ def render_member_qr_badge(
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
     mw = nb_name[2] - nb_name[0]
-    draw.text(((W - mw) // 2, 24), m_name, fill=text_rgb, font=font_name)
+    draw.text(((W - mw) // 2, 28), m_name, fill=text_rgb, font=font_name)
 
     # 2. Full-Width 1000px White Scan Card: Top = 620x620 QR, Bottom = 1D Barcode + Number
-    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 104, W - 40, H - 36
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 118, W - 40, H - 36
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
 
-    qr_size = 620
+    qr_size = 610
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=0)
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
-        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 24))
+        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 42))
 
-    div_y = sc_y1 + 24 + qr_size + 22
+    div_y = sc_y1 + 42 + qr_size + 26
     draw.line([(sc_x1 + 48, div_y), (sc_x2 - 48, div_y)], fill=(226, 232, 240), width=2)
 
     num_text = str(barcode_data or member_id or "").strip()
