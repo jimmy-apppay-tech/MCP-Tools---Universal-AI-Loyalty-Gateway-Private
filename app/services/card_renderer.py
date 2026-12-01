@@ -882,31 +882,31 @@ def render_member_qr_badge(
     draw = ImageDraw.Draw(img)
 
     font_brand = get_space_grotesk_font(44, weight=700)
-    font_name = get_space_grotesk_font(60, weight=700)
+    font_name = get_space_grotesk_font(64, weight=700)
     font_tier = get_space_grotesk_font(28, weight=600)
-    font_num = get_space_grotesk_font(32, weight=600)
+    font_num = get_space_grotesk_font(38, weight=700)
 
-    # 1. Compact 1-Row Header: Member Name only (no merchant/tier logo or tier name)
+    # 1. Full-Frame White Scan Card with uniform outer CRM border
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 40, W - 40, H - 40
+    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=36, fill=(255, 255, 255))
+
+    # Member Name inside top of white card
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
     mw = nb_name[2] - nb_name[0]
-    draw.text(((W - mw) // 2, 28), m_name, fill=text_rgb, font=font_name)
+    draw.text(((W - mw) // 2, sc_y1 + 36), m_name, fill=(15, 23, 42), font=font_name)
 
-    # 2. Full-Width 1000px White Scan Card: Top = 620x620 QR, Bottom = 1D Barcode + Number
-    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 118, W - 40, H - 36
-    draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
-
-    qr_size = 610
+    qr_size = 560
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=0)
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
-        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 42))
+        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 126))
 
-    div_y = sc_y1 + 42 + qr_size + 26
-    draw.line([(sc_x1 + 48, div_y), (sc_x2 - 48, div_y)], fill=(226, 232, 240), width=2)
+    div_y = sc_y1 + 126 + qr_size + 28
+    draw.line([(sc_x1 + 56, div_y), (sc_x2 - 56, div_y)], fill=(226, 232, 240), width=2)
 
     num_text = str(barcode_data or member_id or "").strip()
     if num_text:
@@ -918,10 +918,10 @@ def render_member_qr_badge(
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
                     x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 24), (x0 + bar_w, div_y + 164)], fill=(0, 0, 0))
+                    draw.rectangle([(x0, div_y + 26), (x0 + bar_w, div_y + 156)], fill=(0, 0, 0))
         nb = font_num.getbbox(num_text)
         nw = nb[2] - nb[0]
-        draw.text(((W - nw) // 2, div_y + 180), num_text, fill=(30, 30, 34), font=font_num)
+        draw.text(((W - nw) // 2, div_y + 178), num_text, fill=(15, 23, 42), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
