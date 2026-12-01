@@ -14,7 +14,7 @@
 ## Headers
 
 - `x-tenant-id: <tenant_id>` (or `?tenant_id=<tenant_id>`)
-- `Authorization: Bearer <bearer_secret_key>` or `x-api-key: <bearer_secret_key>`
+- `Authorization: Bearer bearer_token_mcptools` or `x-api-key: bearer_token_mcptools`
 
 ## Tools
 
