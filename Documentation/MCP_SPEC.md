@@ -4,14 +4,12 @@
 
 ## Endpoints
 
-Replace `<INTERNAL_HOST_URL>` with your internal server URL.
-
 | Purpose | Method | Endpoint |
 | :--- | :--- | :--- |
-| MCP HTTP | `POST` | `<INTERNAL_HOST_URL>/mcp` |
-| MCP SSE | `GET` | `<INTERNAL_HOST_URL>/sse` |
-| MCP SSE Messages | `POST` | `<INTERNAL_HOST_URL>/mcp/messages` |
-| Health Check | `GET` | `<INTERNAL_HOST_URL>/health` |
+| MCP HTTP | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp` |
+| MCP SSE | `GET` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/sse` |
+| MCP SSE Messages | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/messages` |
+| Health Check | `GET` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health` |
 
 ## Headers
 
