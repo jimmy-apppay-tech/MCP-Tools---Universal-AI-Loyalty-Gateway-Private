@@ -886,46 +886,35 @@ def render_member_qr_badge(
     font_tier = get_space_grotesk_font(28, weight=600)
     font_num = get_space_grotesk_font(32, weight=600)
 
-    # 1. Compact 1-Row Header: Logo + Merchant (Left), Member Name + Tier Icon & Tier (Right)
-    resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
-    emblem = _get_cached_emblem(resolved_logo, l_diam=84)
-    if emblem:
-        img.paste(emblem, (44, 32), emblem)
-    else:
-        draw.ellipse([(44, 32), (128, 116)], fill=(255, 255, 255))
-        draw.text((72, 50), (brand_name or "O")[0].upper(), fill=(22, 22, 24), font=font_brand)
-
-    brand_clean = (brand_name or "Oasis").strip().upper()
-    draw.text((146, 52), brand_clean, fill=text_rgb, font=font_brand)
-
+    # 1. Compact 1-Row Header: Member Name (Left), Tier & Tier Icon (Right) — no merchant logo/name
     m_name = (member_name or "Member").strip().title()
-    nb_name = font_name.getbbox(m_name)
+    draw.text((44, 28), m_name, fill=text_rgb, font=font_name)
+
     t_clean = (tier_name or "Default").strip().title()
     tb = font_tier.getbbox(t_clean)
     tw = tb[2] - tb[0]
 
-    tier_diam = 84
+    tier_diam = 64
     tier_x = W - 44 - tier_diam
     tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
     if tier_badge is not None:
-        ty = 32 + (tier_diam - tier_badge.height) // 2
+        ty = 20 + (tier_diam - tier_badge.height) // 2
         tx = tier_x + (tier_diam - tier_badge.width) // 2
         img.paste(tier_badge, (tx, ty), tier_badge)
     else:
-        draw.ellipse([(tier_x, 32), (tier_x + tier_diam, 32 + tier_diam)], fill=(255, 255, 255))
-        fb_icon = _draw_tier_icon(size=48, color=card_bg_rgb)
-        img.paste(fb_icon, (tier_x + (tier_diam - 48) // 2, 32 + (tier_diam - 48) // 2), fb_icon)
+        draw.ellipse([(tier_x, 20), (tier_x + tier_diam, 20 + tier_diam)], fill=(255, 255, 255))
+        fb_icon = _draw_tier_icon(size=38, color=card_bg_rgb)
+        img.paste(fb_icon, (tier_x + (tier_diam - 38) // 2, 20 + (tier_diam - 38) // 2), fb_icon)
 
-    tx_right = tier_x - 18
-    draw.text((tx_right - tw, 82), t_clean, fill=muted_rgb, font=font_tier)
-    draw.text((tx_right - (nb_name[2] - nb_name[0]), 36), m_name, fill=text_rgb, font=font_name)
+    tx_right = tier_x - 16
+    draw.text((tx_right - tw, 36), t_clean, fill=muted_rgb, font=font_tier)
 
-    # 2. Full-Width 1000px White Scan Card: Left = 620x620 QR, Right = Vertical 1D Barcode + Rotated Number
-    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 140, W - 40, H - 40
+    # 2. Full-Width 1000px White Scan Card: Left = 640x640 QR, Right = Vertical 1D Barcode + Rotated Number
+    sc_x1, sc_y1, sc_x2, sc_y2 = 40, 104, W - 40, H - 36
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=32, fill=(255, 255, 255))
     sc_h = sc_y2 - sc_y1
 
-    qr_size = 620
+    qr_size = 640
     qr_x = sc_x1 + 40
     qr_y = sc_y1 + (sc_h - qr_size) // 2
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
