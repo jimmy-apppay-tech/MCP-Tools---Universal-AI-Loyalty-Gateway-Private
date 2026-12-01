@@ -605,18 +605,18 @@ def render_member_info_pass(
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
     stat_border_rgb = tuple(max(0, min(255, c + (-24 if is_light_bg else 24))) for c in card_bg_rgb)
 
-    W, H = 1080, 560
+    W, H = 1080, 1080
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_space_grotesk_font(34, weight=700)
-    font_hdr_tag = get_space_grotesk_font(24, weight=700)
-    font_tier = get_space_grotesk_font(21, weight=600)
-    font_name = get_space_grotesk_font(42, weight=700)
-    font_hp = get_space_grotesk_font(24, weight=500)
-    font_bday = get_space_grotesk_font(24, weight=500)
-    font_stat_lbl = get_space_grotesk_font(22, weight=600)
-    font_stat_val = get_space_grotesk_font(44, weight=700)
+    font_brand = get_space_grotesk_font(40, weight=700)
+    font_hdr_tag = get_space_grotesk_font(28, weight=700)
+    font_tier = get_space_grotesk_font(26, weight=600)
+    font_name = get_space_grotesk_font(64, weight=700)
+    font_hp = get_space_grotesk_font(34, weight=500)
+    font_bday = get_space_grotesk_font(34, weight=500)
+    font_stat_lbl = get_space_grotesk_font(28, weight=600)
+    font_stat_val = get_space_grotesk_font(54, weight=700)
 
     # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
@@ -1011,18 +1011,18 @@ def render_member_info_pass(
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
     stat_border_rgb = tuple(max(0, min(255, c + (-24 if is_light_bg else 24))) for c in card_bg_rgb)
 
-    W, H = 1080, 560
+    W, H = 1080, 1080
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_space_grotesk_font(34, weight=700)
-    font_hdr_tag = get_space_grotesk_font(24, weight=700)
-    font_tier = get_space_grotesk_font(21, weight=600)
-    font_name = get_space_grotesk_font(42, weight=700)
-    font_hp = get_space_grotesk_font(24, weight=500)
-    font_bday = get_space_grotesk_font(24, weight=500)
-    font_stat_lbl = get_space_grotesk_font(22, weight=600)
-    font_stat_val = get_space_grotesk_font(44, weight=700)
+    font_brand = get_space_grotesk_font(40, weight=700)
+    font_hdr_tag = get_space_grotesk_font(28, weight=700)
+    font_tier = get_space_grotesk_font(26, weight=600)
+    font_name = get_space_grotesk_font(64, weight=700)
+    font_hp = get_space_grotesk_font(34, weight=500)
+    font_bday = get_space_grotesk_font(34, weight=500)
+    font_stat_lbl = get_space_grotesk_font(28, weight=600)
+    font_stat_val = get_space_grotesk_font(54, weight=700)
 
     # 1. Compact Header: App Logo + Merchant Name (left), "My Profile" label (right)
     resolved_logo = logo_path or "https://prod-app360.sfo3.digitaloceanspaces.com/dev/oasis/images/merchant/fb6fdd6925d98eb26fbe01a0a7957f70aab8c1a6.png"
