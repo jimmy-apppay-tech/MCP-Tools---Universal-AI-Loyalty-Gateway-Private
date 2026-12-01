@@ -882,32 +882,15 @@ def render_member_qr_badge(
     draw = ImageDraw.Draw(img)
 
     font_brand = get_space_grotesk_font(44, weight=700)
-    font_name = get_space_grotesk_font(42, weight=700)
+    font_name = get_space_grotesk_font(52, weight=700)
     font_tier = get_space_grotesk_font(28, weight=600)
     font_num = get_space_grotesk_font(32, weight=600)
 
-    # 1. Compact 1-Row Header: Member Name (Left), Tier & Tier Icon (Right) — no merchant logo/name
+    # 1. Compact 1-Row Header: Member Name only (no merchant/tier logo or tier name)
     m_name = (member_name or "Member").strip().title()
-    draw.text((44, 28), m_name, fill=text_rgb, font=font_name)
-
-    t_clean = (tier_name or "Default").strip().title()
-    tb = font_tier.getbbox(t_clean)
-    tw = tb[2] - tb[0]
-
-    tier_diam = 64
-    tier_x = W - 44 - tier_diam
-    tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
-    if tier_badge is not None:
-        ty = 20 + (tier_diam - tier_badge.height) // 2
-        tx = tier_x + (tier_diam - tier_badge.width) // 2
-        img.paste(tier_badge, (tx, ty), tier_badge)
-    else:
-        draw.ellipse([(tier_x, 20), (tier_x + tier_diam, 20 + tier_diam)], fill=(255, 255, 255))
-        fb_icon = _draw_tier_icon(size=38, color=card_bg_rgb)
-        img.paste(fb_icon, (tier_x + (tier_diam - 38) // 2, 20 + (tier_diam - 38) // 2), fb_icon)
-
-    tx_right = tier_x - 16
-    draw.text((tx_right - tw, 36), t_clean, fill=muted_rgb, font=font_tier)
+    nb_name = font_name.getbbox(m_name)
+    mw = nb_name[2] - nb_name[0]
+    draw.text(((W - mw) // 2, 24), m_name, fill=text_rgb, font=font_name)
 
     # 2. Full-Width 1000px White Scan Card: Top = 620x620 QR, Bottom = 1D Barcode + Number
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 104, W - 40, H - 36
@@ -916,7 +899,7 @@ def render_member_qr_badge(
     qr_size = 620
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
-        qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=2)
+        qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=0)
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
