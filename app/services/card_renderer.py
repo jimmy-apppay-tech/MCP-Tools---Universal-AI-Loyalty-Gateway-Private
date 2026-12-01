@@ -605,7 +605,7 @@ def render_member_info_pass(
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
     stat_border_rgb = tuple(max(0, min(255, c + (-24 if is_light_bg else 24))) for c in card_bg_rgb)
 
-    W, H = 1080, 1080
+    W, H = 1080, 760
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
@@ -713,7 +713,7 @@ def render_member_info_pass(
         _draw_star_icon(72, text_rgb),
         _draw_voucher_icon(72, text_rgb),
     ]
-    box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
+    box_w, gap, y_top, y_bot = 294, 19, 416, H - 64
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
         bx2 = bx1 + box_w
@@ -729,9 +729,9 @@ def render_member_info_pass(
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
         ic = stat_icons[idx]
-        img.paste(ic, (cx - ic.width // 2, y_top + 60), ic)
-        draw.text((cx - vw // 2, y_top + 190), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
-        draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
+        img.paste(ic, (cx - ic.width // 2, y_top + 28), ic)
+        draw.text((cx - vw // 2, y_top + 120), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        draw.text((cx - lw // 2, y_bot - 54), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
@@ -916,7 +916,7 @@ def render_member_qr_badge(
     border_rgb = _shift_rgb(card_bg_rgb, -28 if is_light_bg else 28)
     muted_rgb = text_rgb
 
-    W, H = 1080, 1080
+    W, H = 1080, 760
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
@@ -1050,7 +1050,7 @@ def render_member_info_pass(
     is_light_bg = (0.299 * card_bg_rgb[0] + 0.587 * card_bg_rgb[1] + 0.114 * card_bg_rgb[2]) > 150
     stat_border_rgb = tuple(max(0, min(255, c + (-24 if is_light_bg else 24))) for c in card_bg_rgb)
 
-    W, H = 1080, 1080
+    W, H = 1080, 760
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
@@ -1158,7 +1158,7 @@ def render_member_info_pass(
         _draw_star_icon(72, text_rgb),
         _draw_voucher_icon(72, text_rgb),
     ]
-    box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
+    box_w, gap, y_top, y_bot = 294, 19, 416, H - 64
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
         bx2 = bx1 + box_w
@@ -1174,9 +1174,9 @@ def render_member_info_pass(
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
         ic = stat_icons[idx]
-        img.paste(ic, (cx - ic.width // 2, y_top + 60), ic)
-        draw.text((cx - vw // 2, y_top + 190), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
-        draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
+        img.paste(ic, (cx - ic.width // 2, y_top + 28), ic)
+        draw.text((cx - vw // 2, y_top + 120), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        draw.text((cx - lw // 2, y_bot - 54), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
