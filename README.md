@@ -22,7 +22,7 @@ A FastAPI-based **Model Context Protocol (MCP)** gateway connecting AI agents to
 Copy `.env.example` to `.env` and set your internal CRM API credentials:
 
 ```env
-OASIS_BASE_URL=<INTERNAL_CRM_API_URL>
+CRM_BASE_URL=<INTERNAL_CRM_API_URL>
 CRM_API_KEY=<INTERNAL_CRM_API_KEY>
 CRM_CONFIG_PATH=config/crm/app360.yaml
 ENVIRONMENT=production
