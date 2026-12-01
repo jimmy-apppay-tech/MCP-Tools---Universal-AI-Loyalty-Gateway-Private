@@ -527,7 +527,7 @@ async def _render_and_cache_qr_badge(
                 s_hdrs = {
                     "Accept": "application/json",
                     "Content-Type": "application/json",
-                    "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                    "license_key": os.getenv("OASIS_API_KEY", ""),
                     "apikey": s_tok,
                     "token": s_tok,
                     "platform": "web",
@@ -721,7 +721,7 @@ async def get_visual_member_info_pass(
             s_hdrs = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                "license_key": os.getenv("OASIS_API_KEY", ""),
                 "apikey": s_tok,
                 "token": s_tok,
                 "platform": "web",

@@ -4,7 +4,7 @@ from typing import List
 
 class Settings(BaseSettings):
     OASIS_BASE_URL: str = "https://oasis.api.app360.my/client"
-    OASIS_API_KEY: str = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+    OASIS_API_KEY: str = ""
     
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000

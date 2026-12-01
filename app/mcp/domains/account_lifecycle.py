@@ -283,7 +283,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
                 s_hdrs = {
                     "Accept": "application/json",
                     "Content-Type": "application/json",
-                    "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                    "license_key": os.getenv("OASIS_API_KEY", ""),
                     "apikey": s_tok,
                     "token": s_tok,
                     "platform": "web",
@@ -1572,8 +1572,8 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
 
-            api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
-            license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
+            api_key = os.getenv("CRM_API_KEY", "")
+            license_key = os.getenv("OASIS_API_KEY", "")
             path = "user/login/mobile"
             token = generate_crm_token(path, api_key)
             headers = {
@@ -1649,7 +1649,7 @@ async def execute(
             headers = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "license_key": "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                "license_key": os.getenv("OASIS_API_KEY", ""),
                 "apikey": token,
                 "token": token,
                 "userid": str(uid),

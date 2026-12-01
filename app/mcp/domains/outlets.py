@@ -102,13 +102,13 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     # Queries all outlets in merchant database (both categorized and uncategorized)
     if clean_domain:
         try:
-            api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+            api_key = os.getenv("CRM_API_KEY", "")
             endpoint_path = "user/outlets"
             crm_token = generate_crm_token(endpoint_path, api_key)
             headers = {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "license_key": token_val or "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274",
+                "license_key": token_val or os.getenv("OASIS_API_KEY", ""),
                 "apikey": crm_token,
                 "token": crm_token,
                 "platform": "web"
