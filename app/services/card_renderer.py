@@ -644,45 +644,45 @@ def render_member_info_pass(
     hp_text = f"+{raw_hp}" if raw_hp.isdigit() and not raw_hp.startswith("+") else raw_hp
     bday_text = _fmt_bday(birthday)
 
-    draw.text((80, 150), m_name, fill=(15, 23, 42), font=font_name)
+    draw.text((80, 152), m_name, fill=(15, 23, 42), font=font_name)
 
     icon_color = text_rgb if is_light_bg else card_bg_rgb
-    phone_ic = _draw_phone_icon(size=24, color=icon_color)
-    cal_ic = _draw_calendar_icon(size=24, color=icon_color)
-    img.paste(phone_ic, (80, 214), phone_ic)
-    draw.text((114, 212), hp_text, fill=(51, 65, 85), font=font_hp)
-    img.paste(cal_ic, (80, 252), cal_ic)
-    draw.text((114, 250), bday_text, fill=(51, 65, 85), font=font_bday)
+    phone_ic = _draw_phone_icon(size=32, color=icon_color)
+    cal_ic = _draw_calendar_icon(size=32, color=icon_color)
+    img.paste(phone_ic, (80, 244), phone_ic)
+    draw.text((126, 240), hp_text, fill=(51, 65, 85), font=font_hp)
+    img.paste(cal_ic, (80, 304), cal_ic)
+    draw.text((126, 300), bday_text, fill=(51, 65, 85), font=font_bday)
 
-    tier_diam = 86
+    tier_diam = 140
     t_clean = (tier_name or "Member").strip().title()
     t_b = font_tier.getbbox(t_clean)
     tw = t_b[2] - t_b[0]
-    right_cx = max(860, W - 80 - max(tier_diam, tw) // 2)
+    right_cx = max(840, W - 80 - max(tier_diam, tw) // 2)
     tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
     if tier_badge is not None:
-        ty = 148 + (tier_diam - tier_badge.height) // 2
+        ty = 150 + (tier_diam - tier_badge.height) // 2
         tx = right_cx - tier_badge.width // 2
         img.paste(tier_badge, (tx, ty), tier_badge)
-    draw.text((right_cx - tw // 2, 248), t_clean, fill=(30, 41, 59), font=font_tier)
+    draw.text((right_cx - tw // 2, 306), t_clean, fill=(30, 41, 59), font=font_tier)
 
     # Divider
-    draw.line([(80, 304), (1000, 304)], fill=(226, 232, 240), width=2)
+    draw.line([(80, 380), (1000, 380)], fill=(226, 232, 240), width=2)
 
-    # 3-Column Compact App-Themed Stat Cards
+    # 3-Column Tall App-Themed Stat Cards
     cur = (currency or "RM").strip()
     stats = [
         ("Balance", f"{cur} {float(wallet_balance or 0.0):.2f}"),
         ("Point Balance", f"{int(points or 0):,}"),
         ("Available Voucher", f"{int(vouchers_count or 0)}"),
     ]
-    box_w, gap, y_top, y_bot = 294, 19, 332, 492
+    box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
         bx2 = bx1 + box_w
         draw.rounded_rectangle(
             [(bx1, y_top), (bx2, y_bot)],
-            radius=20,
+            radius=28,
             fill=card_bg_rgb,
             outline=stat_border_rgb,
             width=2,
@@ -691,8 +691,8 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 30), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
-        draw.text((cx - lw // 2, y_top + 100), lbl, fill=text_rgb, font=font_stat_lbl)
+        draw.text((cx - vw // 2, y_top + 170), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
@@ -1050,45 +1050,45 @@ def render_member_info_pass(
     hp_text = f"+{raw_hp}" if raw_hp.isdigit() and not raw_hp.startswith("+") else raw_hp
     bday_text = _fmt_bday(birthday)
 
-    draw.text((80, 150), m_name, fill=(15, 23, 42), font=font_name)
+    draw.text((80, 152), m_name, fill=(15, 23, 42), font=font_name)
 
     icon_color = text_rgb if is_light_bg else card_bg_rgb
-    phone_ic = _draw_phone_icon(size=24, color=icon_color)
-    cal_ic = _draw_calendar_icon(size=24, color=icon_color)
-    img.paste(phone_ic, (80, 214), phone_ic)
-    draw.text((114, 212), hp_text, fill=(51, 65, 85), font=font_hp)
-    img.paste(cal_ic, (80, 252), cal_ic)
-    draw.text((114, 250), bday_text, fill=(51, 65, 85), font=font_bday)
+    phone_ic = _draw_phone_icon(size=32, color=icon_color)
+    cal_ic = _draw_calendar_icon(size=32, color=icon_color)
+    img.paste(phone_ic, (80, 244), phone_ic)
+    draw.text((126, 240), hp_text, fill=(51, 65, 85), font=font_hp)
+    img.paste(cal_ic, (80, 304), cal_ic)
+    draw.text((126, 300), bday_text, fill=(51, 65, 85), font=font_bday)
 
-    tier_diam = 86
+    tier_diam = 140
     t_clean = (tier_name or "Member").strip().title()
     t_b = font_tier.getbbox(t_clean)
     tw = t_b[2] - t_b[0]
-    right_cx = max(860, W - 80 - max(tier_diam, tw) // 2)
+    right_cx = max(840, W - 80 - max(tier_diam, tw) // 2)
     tier_badge = _get_cached_tier_icon(str(tier_image).strip(), size=tier_diam) if tier_image else None
     if tier_badge is not None:
-        ty = 148 + (tier_diam - tier_badge.height) // 2
+        ty = 150 + (tier_diam - tier_badge.height) // 2
         tx = right_cx - tier_badge.width // 2
         img.paste(tier_badge, (tx, ty), tier_badge)
-    draw.text((right_cx - tw // 2, 248), t_clean, fill=(30, 41, 59), font=font_tier)
+    draw.text((right_cx - tw // 2, 306), t_clean, fill=(30, 41, 59), font=font_tier)
 
     # Divider
-    draw.line([(80, 304), (1000, 304)], fill=(226, 232, 240), width=2)
+    draw.line([(80, 380), (1000, 380)], fill=(226, 232, 240), width=2)
 
-    # 3-Column Compact App-Themed Stat Cards
+    # 3-Column Tall App-Themed Stat Cards
     cur = (currency or "RM").strip()
     stats = [
         ("Balance", f"{cur} {float(wallet_balance or 0.0):.2f}"),
         ("Point Balance", f"{int(points or 0):,}"),
         ("Available Voucher", f"{int(vouchers_count or 0)}"),
     ]
-    box_w, gap, y_top, y_bot = 294, 19, 332, 492
+    box_w, gap, y_top, y_bot = 294, 19, 416, H - 72
     for idx, (lbl, val) in enumerate(stats):
         bx1 = 80 + idx * (box_w + gap)
         bx2 = bx1 + box_w
         draw.rounded_rectangle(
             [(bx1, y_top), (bx2, y_bot)],
-            radius=20,
+            radius=28,
             fill=card_bg_rgb,
             outline=stat_border_rgb,
             width=2,
@@ -1097,8 +1097,8 @@ def render_member_info_pass(
         vb = font_stat_val.getbbox(val)
         lw, vw = lb[2] - lb[0], vb[2] - vb[0]
         cx = bx1 + box_w // 2
-        draw.text((cx - vw // 2, y_top + 30), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
-        draw.text((cx - lw // 2, y_top + 100), lbl, fill=text_rgb, font=font_stat_lbl)
+        draw.text((cx - vw // 2, y_top + 170), val, fill=text_rgb, font=font_stat_val, stroke_width=1, stroke_fill=text_rgb)
+        draw.text((cx - lw // 2, y_bot - 90), lbl, fill=text_rgb, font=font_stat_lbl)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
