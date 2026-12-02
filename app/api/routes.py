@@ -1152,9 +1152,40 @@ async def get_google_wallet_pass(
 
 # ------------------------------------------------------------------------------
 
-@router.post("/mcp")
+READ_TOOL_NAMES = {
+    "member_profile", "member_points_transaction", "member_transaction_history",
+    "member_status", "form_schema", "voucher_wallet", "voucher_list",
+    "voucher_pass", "member_tier_list", "outlet_list", "marketing_info",
+    # Legacy aliases
+    "member_get_profile", "get_member_profile", "member_get_history", "get_member_history",
+    "voucher_list_available", "list_available_vouchers", "loyalty_get_rules_and_tiers",
+    "get_program_rules_and_tiers", "store_list_outlets", "lookup_outlets",
+    "marketing_get_promos_and_faq", "explore_offers_and_faq",
+}
 
-async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verify_client_key)):
+WRITE_TOOL_NAMES = {
+    "member_register", "member_update_profile", "reward_claim",
+    # Legacy aliases
+    "member_manage_account", "manage_member_account", "voucher_claim_or_redeem",
+    "manage_voucher_redemption",
+}
+
+ADMIN_TOOL_NAMES = {"admin_meta_flow"}
+
+
+def verify_admin_key(request: Request, client_key: str = Depends(verify_client_key)) -> str:
+    admin_key = os.getenv("ADMIN_API_KEY", "").strip()
+    if admin_key:
+        auth_header = request.headers.get("Authorization", "")
+        token = request.headers.get("X-API-Key", "").strip()
+        if auth_header.startswith("Bearer "):
+            token = auth_header.split("Bearer ", 1)[1].strip()
+        if token != admin_key:
+            raise HTTPException(status_code=403, detail="Invalid Admin API Key.")
+    return client_key
+
+
+async def _handle_mcp_jsonrpc(request: Request, allowed_tools: Optional[set] = None):
 
     try:
 
@@ -1221,6 +1252,8 @@ async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verif
     elif method == "tools/list":
 
         tools_list = CONSOLIDATED_TOOL_SCHEMAS if ACTIVE_TOOL_MODE == "consolidated" else TOOL_SCHEMAS
+        if allowed_tools is not None:
+            tools_list = [t for t in tools_list if t.get("name") in allowed_tools]
 
         return {
 
@@ -1243,6 +1276,12 @@ async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verif
     elif method == "tools/call":
 
         tool_name = params.get("name")
+        if allowed_tools is not None and tool_name not in allowed_tools:
+            return {
+                "jsonrpc": jsonrpc,
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Tool '{tool_name}' is not allowed on this endpoint."},
+            }
 
         arguments = params.get("arguments", {})
         if not isinstance(arguments, dict):
@@ -1351,6 +1390,26 @@ async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verif
             }
 
         }
+
+
+@router.post("/mcp")
+async def mcp_jsonrpc_endpoint(request: Request, client_key: str = Depends(verify_client_key)):
+    return await _handle_mcp_jsonrpc(request, allowed_tools=None)
+
+
+@router.post("/mcp/read")
+async def mcp_read_endpoint(request: Request, client_key: str = Depends(verify_client_key)):
+    return await _handle_mcp_jsonrpc(request, allowed_tools=READ_TOOL_NAMES)
+
+
+@router.post("/mcp/write")
+async def mcp_write_endpoint(request: Request, client_key: str = Depends(verify_client_key)):
+    return await _handle_mcp_jsonrpc(request, allowed_tools=WRITE_TOOL_NAMES)
+
+
+@router.post("/mcp/meta-flow")
+async def mcp_meta_flow_endpoint(request: Request, client_key: str = Depends(verify_admin_key)):
+    return await _handle_mcp_jsonrpc(request, allowed_tools=ADMIN_TOOL_NAMES)
 
 
 
