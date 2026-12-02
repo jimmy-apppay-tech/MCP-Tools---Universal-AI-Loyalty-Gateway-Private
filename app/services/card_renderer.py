@@ -916,7 +916,7 @@ def render_member_qr_badge(
     border_rgb = _shift_rgb(card_bg_rgb, -28 if is_light_bg else 28)
     muted_rgb = text_rgb
 
-    W, H = 1080, 760
+    W, H = 1080, 1080
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
