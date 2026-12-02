@@ -1,3 +1,4 @@
+import os
 import sys, os, asyncio, json, httpx
 
 path_m = r'c:\Users\user\Desktop\Work\Work 3 - MCP Tools - Universal AI Loyalty Gateway\scripts\updated_member_classifier_v9.js'
@@ -8,7 +9,7 @@ path_g = r'c:\Users\user\Desktop\Work\Work 3 - MCP Tools - Universal AI Loyalty 
 with open(path_g, 'r', encoding='utf-8') as f:
     code_g = f.read()
 
-N8N_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1MzAyMWMwZi0wOGQ2LTRmZTItYTQ3NS0yY2YxNjJhMDI2YjYiLCJpc3MiOiJuOG4iLCJhdWQiOiJwdWJsaWMtYXBpIiwianRpIjoiYTVhZDdlN2QtOTY4OC00NzZiLThiOGYtNzFkNzFlMjdjZDMwIiwiaWF0IjoxNzk0Mjg0ODMxLCJleHAiOjE3OTY4MzIwMDB9.2L2OJ6y1YIcZA82smgKYvD19ckZxd8FOeoOq4nfrlcQ'
+N8N_KEY = os.getenv("N8N_API_KEY", "")
 WF_ID = 'qbs6EG2nSNfcB4w2'
 headers = {'X-N8N-API-KEY': N8N_KEY}
 

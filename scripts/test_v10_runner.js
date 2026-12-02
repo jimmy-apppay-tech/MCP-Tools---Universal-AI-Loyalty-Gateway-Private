@@ -1,3 +1,4 @@
+
 const fs = require('fs');
 
 const code = fs.readFileSync('scripts/updated_member_classifier_v10.js', 'utf-8');
@@ -23,6 +24,7 @@ function runTest(userText, outlets = []) {
   };
   const $getWorkflowStaticData = () => ({ sessions: {} });
   
+  // Wrap code in function
   const fn = new Function('$', '$getWorkflowStaticData', code);
   return fn($, $getWorkflowStaticData);
 }
@@ -35,14 +37,17 @@ const mockOutlets = [
 console.log('=== TEST 1: "hi" ===');
 const res1 = runTest('hi', mockOutlets);
 console.log('FastPath:', res1.is_fast_path);
-console.log(res1.output);
+console.log('Output:
+' + res1.output);
 
 console.log('\n=== TEST 2: "any nearest outlet?" ===');
 const res2 = runTest('any nearest outlet?', mockOutlets);
 console.log('FastPath:', res2.is_fast_path);
-console.log(res2.output);
+console.log('Output:
+' + res2.output);
 
 console.log('\n=== TEST 3: "i now at puchong" ===');
 const res3 = runTest('i now at puchong', mockOutlets);
 console.log('FastPath:', res3.is_fast_path);
-console.log(res3.output);
+console.log('Output:
+' + res3.output);
