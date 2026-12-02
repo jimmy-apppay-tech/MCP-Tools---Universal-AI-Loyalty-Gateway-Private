@@ -1421,6 +1421,43 @@ async def mcp_messages_post(request: Request, client_key: str = Depends(verify_c
     return await mcp_jsonrpc_endpoint(request, client_key=client_key)
 
 
+@router.post("/mcp")
+async def mcp_streamable_http_post(request: Request, client_key: str = Depends(verify_client_key)):
+    """
+    MCP Streamable HTTP Transport (2025-03-26 spec).
+    Handles JSON-RPC requests directly over POST /mcp with Mcp-Session-Id support.
+    """
+    session_id = request.headers.get("mcp-session-id") or uuid.uuid4().hex
+    resp = await mcp_jsonrpc_endpoint(request, client_key=client_key)
+    headers = {"Mcp-Session-Id": session_id}
+    if resp is None:
+        return Response(status_code=202, headers=headers)
+    return JSONResponse(content=resp, headers=headers)
+
+
+@router.get("/mcp")
+async def mcp_streamable_http_get(request: Request, client_key: str = Depends(verify_client_key)):
+    """
+    Optional SSE stream for server-initiated notifications under MCP Streamable HTTP.
+    """
+    async def event_generator():
+        while True:
+            if await request.is_disconnected():
+                break
+            yield {"event": "ping", "data": "{}"}
+            await asyncio.sleep(15)
+
+    return EventSourceResponse(event_generator())
+
+
+@router.delete("/mcp")
+async def mcp_streamable_http_delete(request: Request, client_key: str = Depends(verify_client_key)):
+    """
+    Session termination endpoint under MCP Streamable HTTP.
+    """
+    return JSONResponse(content={"status": "closed"})
+
+
 
 # ------------------------------------------------------------------------------
 
