@@ -1,37 +1,40 @@
 # Loyalty Gateway MCP Spec
 
-**Repo:** https://github.com/jimmy-apppay-tech/MCP-Tools---Universal-AI-Loyalty-Gateway-Private
-
 ## Endpoints
 
 | Purpose | Method | Endpoint |
 | :--- | :--- | :--- |
-| MCP HTTP | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp` |
-| MCP SSE | `GET` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/sse` |
-| MCP SSE Messages | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/messages` |
+| MCP Read (Streamable HTTP) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/read` |
+| MCP Write (Streamable HTTP) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/write` |
+| MCP Meta Flow (Admin Key) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/meta-flow` |
+| Verify Password (Starts Verified Session) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/security/verify_password` |
 | Health Check | `GET` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health` |
 
 ## Headers
 
 - `x-tenant-id: <tenant_id>` (or `?tenant_id=<tenant_id>`)
-- `Authorization: Bearer bearer_token_mcptools` or `x-api-key: bearer_token_mcptools`
+- `Authorization: Bearer <api_key>` or `x-api-key: <api_key>`
+- `/mcp/meta-flow` requires a separate `<admin_api_key>`.
 
 ## Tools
 
-All tools are called via `POST /mcp` (`method: "tools/call"`).  
-`*` = required · `user_id` accepts a **user ID, phone number, or referral code**.
+`*` = required · `user_id` accepts a **CRM user ID or phone number**.  
+*(Note: For a single-call member snapshot, use `member_profile` with `fields: ["basic", "tier", "wallet", "points", "vouchers"]`. Only expose the tools your agent needs.)*
 
-| Tool Name | What It Does | Parameters | Output |
-| :--- | :--- | :--- | :--- |
-| `member_get_profile` | Get member profile, tier, points, wallet balance, and QR code. | `user_id*` | `user_id`, `fullname`, `membership_tier`, `point_balance`, `wallet_stored_cash`, `active_vouchers[]`, `qr_scanner_token` |
-| `member_get_history` | Get member points history and purchase receipts. | `user_id*`, `type`, `limit`, `offset` | `user_id`, `point_history[]`, `transactions[]` |
-| `member_manage_account` | Check registration status, get form fields, and register new members. | `action*`, `user_id`, `form_id`, `include`, `data` | `status`, `user_id`, `form_schema`, `message` |
-| `voucher_list_available` | List member's available vouchers and coupons. | `user_id*`, `status` | `user_id`, `count`, `vouchers[]` (`id`, `title`, `code`, `expires_at`) |
-| `voucher_claim_or_redeem` | Browse rewards, claim vouchers with points, or generate a cashier QR/barcode. | `user_id*`, `action*`, `voucher_or_campaign_id`, `password`, `pin`, `reward_amount`, `idempotency_key` | `status`, `rewards[]`, `barcode`, `cashier_redemption_code` |
-| `loyalty_get_rules_and_tiers` | Get membership tier rules and stamp card progress. | `user_id` | `tiers[]`, `earn_rate`, `stamp_card` (`current_stamps`, `target_stamps`) |
-| `store_list_outlets` | Search store locations, hours, phone numbers, and map links. | `state_or_city`, `keyword` | `total_outlets_found`, `outlets[]` (`outlet_name`, `address`, `operating_hours`, `google_maps_url`) |
-| `marketing_get_promos_and_faq` | Get active promotions, campaigns, and FAQs. | `category`, `campaign_id`, `limit` | `promotions[]`, `campaigns[]`, `banners[]`, `faqs[]` |
-| `marketing_send_notification` | Send a notification to members via WhatsApp, In-App, Email, or SMS. | `title*`, `message*`, `user_id`, `channel`, `target` | `status`, `message` |
-| `support_submit_ticket_or_feedback` | Submit customer feedback or support tickets and get a tracking ID. | `user_id*`, `topic*`, `message*` | `status`, `ticket_id`, `feedback_url` |
-| `agent_get_skill_guide` | Get step-by-step guides for `redemption`, `registration`, or `cards`. | `skill*` | `skill`, `guide` |
-| `form_handle_conversation` | Handle single-message chat form submissions for registration or profile updates. | `user_phone*`, `form_type`, `user_input`, `action` | `status`, `user_id`, `message` |
+| Tool Name | Access | What It Does | CRM API | Parameters | Output |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `member_profile` | Read | Get member profile, tier, points, wallet, vouchers, stamps, or QR (fetch only required info via `fields`). | `GET /details/user/{id}`, `/user/point/{id}`, `/user/reward/{id}`, `/user/card/{id}`, `/member/rewards/stamp` | `user_id / phone*`, `fields[]` (`basic`, `tier`, `wallet`, `points`, `vouchers`, `stamps`, `card`, `qr`, `referral`) | Returns only requested `fields` (e.g. `fields=["points"]` → `user_id`, `point_balance`) |
+| `member_points_transaction` | Read | Get member points history. | `GET /user/point/{id}` | `user_id / phone*`, `limit`, `offset` | `user_id`, `point_balance`, `point_history[]` |
+| `member_transaction` | Read | Get member purchase receipts & spend history. | `GET /user/transaction/{id}` | `user_id / phone*`, `limit`, `offset` | `user_id`, `transactions[]` |
+| `member_status` | Read | Check if a phone number is already registered or available. | `GET /search/user` | `user_id / phone*` | `status` (`already_registered`, `available`), `user_id` |
+| `form_schema` | Read | Get dynamic registration or profile form fields. | `GET /form/details/{id}` | `form_id` | `form_schema`, `required_fields[]` |
+| `member_register` | Write | Register a new member. | `POST /register` | `data{}*`, `idempotency_key` | `status`, `user_id`, `message` |
+| `member_update_profile` | Write (Verified Session) | Update an existing member's profile. | `POST /profile/update` | `user_id / phone*`, `data{}*` | `status`, `user_id`, `message` |
+| `voucher_owned_list` | Read | List vouchers the member already owns in their wallet. | `GET /user/reward/{id}` | `user_id / phone*`, `status` (`active`, `used`, `all`) | `user_id`, `count`, `vouchers[]` (`id`, `title`, `code`, `expires_at`) |
+| `voucher_list` | Read | List rewards available to claim with points, or check point cost. | `GET /campaign/search`, `/campaign/details/{id}` | `user_id / phone*`, `action*` (`list_redeemable`, `quote`), `voucher_or_campaign_id` | `status`, `point_balance`, `rewards[]` |
+| `voucher_pass` | Read (Verified Session) | Generate a cashier QR or 15-minute barcode to use an owned voucher. | `GET /user/reward/{id}` | `user_id / phone*`, `action*` (`show_pass`, `barcode`), `voucher_or_campaign_id*`, `password` (deprecated) | `status`, `barcode`, `cashier_redemption_code` |
+| `reward_claim` | Write (Verified Session) | Spend points or stamps to claim a reward into the member's wallet. | `POST /reward/claim`, `POST /user/reward/stamp/claim` | `user_id / phone*`, `action*` (`claim`, `claim_stamp`), `voucher_or_campaign_id*`, `reward_amount`, `idempotency_key`, `password` (deprecated) | `status`, `rewards[]`, `message` |
+| `member_tier_list` | Read | Get membership tier rules and earn/rebate rates. | `GET /tiers` | *(None)* | `tiers[]`, `earn_rate` |
+| `outlet_list` | Read | Search store locations, hours, phone numbers, and map links. | `GET /outlet` | `state_or_city`, `keyword` | `total_outlets_found`, `outlets[]` (`outlet_name`, `address`, `operating_hours`, `google_maps_url`) |
+| `marketing_info` | Read | Get active promotions, campaigns, banners, and info pages. | `GET /post/promo`, `/post/banner`, `/post/info`, `/campaign/search` | `category` (`all`, `campaigns`, `promotions`, `banners`, `deals`, `info`), `campaign_id`, `limit` | `promotions[]`, `campaigns[]`, `banners[]`, `info_pages[]` |
+| `admin_meta_flow` | Admin Only | Compile or sync WhatsApp Meta Flows (hidden from chatbot). | `GET /form/details/{id}` + Meta Graph API | `action*` (`compile_meta_flow`, `sync_meta_flow`), `form_id` | `status`, `flow_id`, `message` |

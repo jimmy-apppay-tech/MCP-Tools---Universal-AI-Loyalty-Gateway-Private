@@ -23,15 +23,8 @@
       color: var(--text);
       line-height: 1.6;
     }
-    .container {
-      max-width: 1100px;
-      margin: 0 auto;
-    }
-    h1 {
-      margin-top: 0;
-      font-size: 1.8rem;
-      color: #0f172a;
-    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    h1 { margin-top: 0; font-size: 1.8rem; color: #0f172a; }
     h2 {
       margin-top: 32px;
       font-size: 1.25rem;
@@ -39,14 +32,13 @@
       border-bottom: 1px solid var(--border);
       padding-bottom: 6px;
     }
-    p, li { color: var(--text); }
     .muted { color: var(--muted); font-size: 0.95rem; }
     code {
       background: var(--code-bg);
       color: #3f6212;
       padding: 2px 6px;
       border-radius: 4px;
-      font-size: 0.9em;
+      font-size: 0.88em;
     }
     table {
       width: 100%;
@@ -62,22 +54,22 @@
       padding: 10px 12px;
       border-bottom: 1px solid var(--border);
       vertical-align: top;
-      font-size: 0.92rem;
+      font-size: 0.88rem;
     }
-    th {
-      background: #f7fee7;
-      color: #365314;
-      font-weight: 600;
-    }
+    th { background: #f7fee7; color: #365314; font-weight: 600; }
     tr:last-child td { border-bottom: none; }
     .badge {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 4px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       background: #ecfccb;
       color: #3f6212;
+    }
+    .badge-admin {
+      background: #fef3c7;
+      color: #92400e;
     }
   </style>
 </head>
@@ -95,9 +87,10 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td>MCP HTTP</td><td><span class="badge">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp</code></td></tr>
-        <tr><td>MCP SSE</td><td><span class="badge">GET</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/sse</code></td></tr>
-        <tr><td>MCP SSE Messages</td><td><span class="badge">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/messages</code></td></tr>
+        <tr><td>MCP Read (Streamable HTTP)</td><td><span class="badge">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/read</code></td></tr>
+        <tr><td>MCP Write (Streamable HTTP)</td><td><span class="badge">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/write</code></td></tr>
+        <tr><td>MCP Meta Flow (Admin Key)</td><td><span class="badge badge-admin">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/meta-flow</code></td></tr>
+        <tr><td>Verify Password (Starts Verified Session)</td><td><span class="badge">POST</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/security/verify_password</code></td></tr>
         <tr><td>Health Check</td><td><span class="badge">GET</span></td><td><code>https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health</code></td></tr>
       </tbody>
     </table>
@@ -105,93 +98,40 @@
     <h2>Headers</h2>
     <ul>
       <li><code>x-tenant-id: &lt;tenant_id&gt;</code> (or <code>?tenant_id=&lt;tenant_id&gt;</code>)</li>
-      <li><code>Authorization: Bearer bearer_token_mcptools</code> or <code>x-api-key: bearer_token_mcptools</code></li>
+      <li><code>Authorization: Bearer &lt;api_key&gt;</code> or <code>x-api-key: &lt;api_key&gt;</code></li>
+      <li><code>/mcp/meta-flow</code> requires a separate <code>&lt;admin_api_key&gt;</code>.</li>
     </ul>
 
     <h2>Tools</h2>
-    <p class="muted">All tools are called via <code>POST /mcp</code> (<code>method: "tools/call"</code>). &nbsp;·&nbsp; <code>*</code> = required &nbsp;·&nbsp; <code>user_id</code> accepts a <strong>user ID, phone number, or referral code</strong>.</p>
+    <p class="muted"><code>*</code> = required &nbsp;·&nbsp; <code>user_id</code> accepts a <strong>CRM user ID or phone number</strong>.<br/>
+    <em>Note: For a single-call member snapshot, use <code>member_profile</code> with <code>fields: ["basic", "tier", "wallet", "points", "vouchers"]</code>. Only expose the tools your agent needs.</em></p>
     <table>
       <thead>
         <tr>
           <th>Tool Name</th>
+          <th>Access</th>
           <th>What It Does</th>
+          <th>CRM API</th>
           <th>Parameters</th>
           <th>Output</th>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <td><code>member_get_profile</code></td>
-          <td>Get member profile, tier, points, wallet balance, and QR code.</td>
-          <td><code>user_id*</code></td>
-          <td><code>user_id</code>, <code>fullname</code>, <code>membership_tier</code>, <code>point_balance</code>, <code>wallet_stored_cash</code>, <code>active_vouchers[]</code>, <code>qr_scanner_token</code></td>
-        </tr>
-        <tr>
-          <td><code>member_get_history</code></td>
-          <td>Get member points history and purchase receipts.</td>
-          <td><code>user_id*</code>, <code>type</code>, <code>limit</code>, <code>offset</code></td>
-          <td><code>user_id</code>, <code>point_history[]</code>, <code>transactions[]</code></td>
-        </tr>
-        <tr>
-          <td><code>member_manage_account</code></td>
-          <td>Check registration status, get form fields, and register new members.</td>
-          <td><code>action*</code>, <code>user_id</code>, <code>form_id</code>, <code>include</code>, <code>data</code></td>
-          <td><code>status</code>, <code>user_id</code>, <code>form_schema</code>, <code>message</code></td>
-        </tr>
-        <tr>
-          <td><code>voucher_list_available</code></td>
-          <td>List member's available vouchers and coupons.</td>
-          <td><code>user_id*</code>, <code>status</code></td>
-          <td><code>user_id</code>, <code>count</code>, <code>vouchers[]</code> (<code>id</code>, <code>title</code>, <code>code</code>, <code>expires_at</code>)</td>
-        </tr>
-        <tr>
-          <td><code>voucher_claim_or_redeem</code></td>
-          <td>Browse rewards, claim vouchers with points, or generate a cashier QR/barcode.</td>
-          <td><code>user_id*</code>, <code>action*</code>, <code>voucher_or_campaign_id</code>, <code>password</code>, <code>pin</code>, <code>reward_amount</code>, <code>idempotency_key</code></td>
-          <td><code>status</code>, <code>rewards[]</code>, <code>barcode</code>, <code>cashier_redemption_code</code></td>
-        </tr>
-        <tr>
-          <td><code>loyalty_get_rules_and_tiers</code></td>
-          <td>Get membership tier rules and stamp card progress.</td>
-          <td><code>user_id</code></td>
-          <td><code>tiers[]</code>, <code>earn_rate</code>, <code>stamp_card</code> (<code>current_stamps</code>, <code>target_stamps</code>)</td>
-        </tr>
-        <tr>
-          <td><code>store_list_outlets</code></td>
-          <td>Search store locations, hours, phone numbers, and map links.</td>
-          <td><code>state_or_city</code>, <code>keyword</code></td>
-          <td><code>total_outlets_found</code>, <code>outlets[]</code> (<code>outlet_name</code>, <code>address</code>, <code>operating_hours</code>, <code>google_maps_url</code>)</td>
-        </tr>
-        <tr>
-          <td><code>marketing_get_promos_and_faq</code></td>
-          <td>Get active promotions, campaigns, and FAQs.</td>
-          <td><code>category</code>, <code>campaign_id</code>, <code>limit</code></td>
-          <td><code>promotions[]</code>, <code>campaigns[]</code>, <code>banners[]</code>, <code>faqs[]</code></td>
-        </tr>
-        <tr>
-          <td><code>marketing_send_notification</code></td>
-          <td>Send a notification to members via WhatsApp, In-App, Email, or SMS.</td>
-          <td><code>title*</code>, <code>message*</code>, <code>user_id</code>, <code>channel</code>, <code>target</code></td>
-          <td><code>status</code>, <code>message</code></td>
-        </tr>
-        <tr>
-          <td><code>support_submit_ticket_or_feedback</code></td>
-          <td>Submit customer feedback or support tickets and get a tracking ID.</td>
-          <td><code>user_id*</code>, <code>topic*</code>, <code>message*</code></td>
-          <td><code>status</code>, <code>ticket_id</code>, <code>feedback_url</code></td>
-        </tr>
-        <tr>
-          <td><code>agent_get_skill_guide</code></td>
-          <td>Get step-by-step guides for <code>redemption</code>, <code>registration</code>, or <code>cards</code>.</td>
-          <td><code>skill*</code></td>
-          <td><code>skill</code>, <code>guide</code></td>
-        </tr>
-        <tr>
-          <td><code>form_handle_conversation</code></td>
-          <td>Handle single-message chat form submissions for registration or profile updates.</td>
-          <td><code>user_phone*</code>, <code>form_type</code>, <code>user_input</code>, <code>action</code></td>
-          <td><code>status</code>, <code>user_id</code>, <code>message</code></td>
-        </tr>
+        <tr><td><code>member_profile</code></td><td><span class="badge">Read</span></td><td>Get member profile, tier, points, wallet, vouchers, stamps, or QR (fetch only required info via <code>fields</code>).</td><td><code>GET /details/user/{id}</code>, <code>/user/point/{id}</code>, <code>/user/reward/{id}</code>, <code>/user/card/{id}</code>, <code>/member/rewards/stamp</code></td><td><code>user_id / phone*</code>, <code>fields[]</code> (<code>basic</code>, <code>tier</code>, <code>wallet</code>, <code>points</code>, <code>vouchers</code>, <code>stamps</code>, <code>card</code>, <code>qr</code>, <code>referral</code>)</td><td>Returns only requested <code>fields</code> (e.g. <code>fields=["points"]</code> &rarr; <code>user_id</code>, <code>point_balance</code>)</td></tr>
+        <tr><td><code>member_points_transaction</code></td><td><span class="badge">Read</span></td><td>Get member points history.</td><td><code>GET /user/point/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>point_balance</code>, <code>point_history[]</code></td></tr>
+        <tr><td><code>member_transaction</code></td><td><span class="badge">Read</span></td><td>Get member purchase receipts &amp; spend history.</td><td><code>GET /user/transaction/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>transactions[]</code></td></tr>
+        <tr><td><code>member_status</code></td><td><span class="badge">Read</span></td><td>Check if a phone number is already registered or available.</td><td><code>GET /search/user</code></td><td><code>user_id / phone*</code></td><td><code>status</code> (<code>already_registered</code>, <code>available</code>), <code>user_id</code></td></tr>
+        <tr><td><code>form_schema</code></td><td><span class="badge">Read</span></td><td>Get dynamic registration or profile form fields.</td><td><code>GET /form/details/{id}</code></td><td><code>form_id</code></td><td><code>form_schema</code>, <code>required_fields[]</code></td></tr>
+        <tr><td><code>member_register</code></td><td><span class="badge">Write</span></td><td>Register a new member.</td><td><code>POST /register</code></td><td><code>data{}*</code>, <code>idempotency_key</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
+        <tr><td><code>member_update_profile</code></td><td><span class="badge">Write (Verified Session)</span></td><td>Update an existing member's profile.</td><td><code>POST /profile/update</code></td><td><code>user_id / phone*</code>, <code>data{}*</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
+        <tr><td><code>voucher_owned_list</code></td><td><span class="badge">Read</span></td><td>List vouchers the member already owns in their wallet.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>status</code> (<code>active</code>, <code>used</code>, <code>all</code>)</td><td><code>user_id</code>, <code>count</code>, <code>vouchers[]</code> (<code>id</code>, <code>title</code>, <code>code</code>, <code>expires_at</code>)</td></tr>
+        <tr><td><code>voucher_list</code></td><td><span class="badge">Read</span></td><td>List rewards available to claim with points, or check point cost.</td><td><code>GET /campaign/search</code>, <code>/campaign/details/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>list_redeemable</code>, <code>quote</code>), <code>voucher_or_campaign_id</code></td><td><code>status</code>, <code>point_balance</code>, <code>rewards[]</code></td></tr>
+        <tr><td><code>voucher_pass</code></td><td><span class="badge">Read (Verified Session)</span></td><td>Generate a cashier QR or 15-minute barcode to use an owned voucher.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>show_pass</code>, <code>barcode</code>), <code>voucher_or_campaign_id*</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>barcode</code>, <code>cashier_redemption_code</code></td></tr>
+        <tr><td><code>reward_claim</code></td><td><span class="badge">Write (Verified Session)</span></td><td>Spend points or stamps to claim a reward into the member's wallet.</td><td><code>POST /reward/claim</code>, <code>POST /user/reward/stamp/claim</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>claim</code>, <code>claim_stamp</code>), <code>voucher_or_campaign_id*</code>, <code>reward_amount</code>, <code>idempotency_key</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>rewards[]</code>, <code>message</code></td></tr>
+        <tr><td><code>member_tier_list</code></td><td><span class="badge">Read</span></td><td>Get membership tier rules and earn/rebate rates.</td><td><code>GET /tiers</code></td><td><em>(None)</em></td><td><code>tiers[]</code>, <code>earn_rate</code></td></tr>
+        <tr><td><code>outlet_list</code></td><td><span class="badge">Read</span></td><td>Search store locations, hours, phone numbers, and map links.</td><td><code>GET /outlet</code></td><td><code>state_or_city</code>, <code>keyword</code></td><td><code>total_outlets_found</code>, <code>outlets[]</code> (<code>outlet_name</code>, <code>address</code>, <code>operating_hours</code>, <code>google_maps_url</code>)</td></tr>
+        <tr><td><code>marketing_info</code></td><td><span class="badge">Read</span></td><td>Get active promotions, campaigns, banners, and info pages.</td><td><code>GET /post/promo</code>, <code>/post/banner</code>, <code>/post/info</code>, <code>/campaign/search</code></td><td><code>category</code> (<code>all</code>, <code>campaigns</code>, <code>promotions</code>, <code>banners</code>, <code>deals</code>, <code>info</code>), <code>campaign_id</code>, <code>limit</code></td><td><code>promotions[]</code>, <code>campaigns[]</code>, <code>banners[]</code>, <code>info_pages[]</code></td></tr>
+        <tr><td><code>admin_meta_flow</code></td><td><span class="badge badge-admin">Admin Only</span></td><td>Compile or sync WhatsApp Meta Flows (hidden from chatbot).</td><td><code>GET /form/details/{id}</code> + Meta Graph API</td><td><code>action*</code> (<code>compile_meta_flow</code>, <code>sync_meta_flow</code>), <code>form_id</code></td><td><code>status</code>, <code>flow_id</code>, <code>message</code></td></tr>
       </tbody>
     </table>
   </div>
