@@ -1572,6 +1572,7 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
 
+            import os
             api_key = os.getenv("CRM_API_KEY", "")
             license_key = os.getenv("CRM_API_KEY", "")
             path = "user/login/mobile"
