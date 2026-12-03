@@ -4,11 +4,11 @@
 
 | Purpose | Method | Endpoint |
 | :--- | :--- | :--- |
-| MCP Read (Streamable HTTP) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/read` |
-| MCP Write (Streamable HTTP) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/write` |
-| MCP Meta Flow (Admin Key) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/mcp/meta-flow` |
-| Verify Password (Starts Verified Session) | `POST` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/security/verify_password` |
-| Health Check | `GET` | `https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/health` |
+| MCP Read (Streamable HTTP) | `POST` | `http://app360-mcp:8000/mcp/read` |
+| MCP Write (Streamable HTTP) | `POST` | `http://app360-mcp:8000/mcp/write` |
+| MCP Meta Flow (Admin Key) | `POST` | `http://app360-mcp:8000/mcp/meta-flow` |
+| Verify Password (Starts Verified Session) | `POST` | `http://app360-mcp:8000/api/v2/security/verify_password` |
+| Health Check | `GET` | `http://app360-mcp:8000/health` |
 
 ## Headers
 
