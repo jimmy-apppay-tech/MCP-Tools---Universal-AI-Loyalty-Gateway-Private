@@ -1153,8 +1153,8 @@ async def get_google_wallet_pass(
 # ------------------------------------------------------------------------------
 
 READ_TOOL_NAMES = {
-    "member_profile", "member_points_transaction", "member_transaction_history",
-    "member_status", "form_schema", "voucher_wallet", "voucher_list",
+    "member_profile", "member_points_transaction", "member_transaction",
+    "member_status", "form_schema", "voucher_owned_list", "voucher_list",
     "voucher_pass", "member_tier_list", "outlet_list", "marketing_info",
     # Legacy aliases
     "member_get_profile", "get_member_profile", "member_get_history", "get_member_history",

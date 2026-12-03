@@ -75,7 +75,7 @@ CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
         ["user_id"],
     ),
     _schema(
-        "member_transaction_history",
+        "member_transaction",
         "Get member purchase receipts & spend history.",
         {"user_id": _USER_ID_PROP, "limit": {"type": "integer"}, "offset": {"type": "integer"}},
         ["user_id"],
@@ -104,7 +104,7 @@ CONSOLIDATED_TOOL_SCHEMAS: List[Dict[str, Any]] = [
         ["user_id", "data"],
     ),
     _schema(
-        "voucher_wallet",
+        "voucher_owned_list",
         "List vouchers the member already owns in their wallet.",
         {"user_id": _USER_ID_PROP, "status": {"type": "string", "enum": ["active", "used", "all"]}},
         ["user_id"],
@@ -170,12 +170,12 @@ TOOL_DISPATCH_MAP = {
     # 15 Ideal MCP Tools
     "member_profile": member_profile.execute,
     "member_points_transaction": _exec_points_tx,
-    "member_transaction_history": _exec_spend_tx,
+    "member_transaction": _exec_spend_tx,
     "member_status": _exec_member_status,
     "form_schema": _exec_form_schema,
     "member_register": _exec_member_register,
     "member_update_profile": _exec_member_update_profile,
-    "voucher_wallet": vouchers.execute_list_vouchers,
+    "voucher_owned_list": vouchers.execute_list_vouchers,
     "voucher_list": vouchers.execute_redemption,
     "voucher_pass": vouchers.execute_redemption,
     "reward_claim": vouchers.execute_redemption,
