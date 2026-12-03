@@ -104,7 +104,7 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
     if clean_domain:
         try:
             api_key = os.getenv("CRM_API_KEY", "")
-            endpoint_path = "user/outlets"
+            endpoint_path = "outlet"
             crm_token = generate_crm_token(endpoint_path, api_key)
             headers = {
                 "Content-Type": "application/json",
