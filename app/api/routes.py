@@ -854,7 +854,11 @@ async def get_dynamic_voucher_photo(
     path_str = request.url.path.lower()
     is_pass = "voucher_pass" in path_str or "pass" in (version or "").lower() or "pass" in orig_uid.lower()
 
-    requested_cache_key = f"voucher:{'pass:' if is_pass else ''}{user_id}:{version or ''}"
+    q_code = request.query_params.get("code", "")
+    q_idx = request.query_params.get("idx", "")
+    q_raw = request.query_params.get("raw", "")
+    q_suffix = f":{q_code}:{q_idx}:{q_raw}"
+    requested_cache_key = f"voucher:{'pass:' if is_pass else ''}{user_id}:{version or ''}{q_suffix}"
     cached_bytes = cache_manager.get_bytes(
         requested_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
     )
@@ -863,7 +867,7 @@ async def get_dynamic_voucher_photo(
 
     driver = tenant_manager.get_driver(tid)
     actual_uid = await resolve_user_id(user_id) or user_id
-    canonical_cache_key = f"voucher:{'pass:' if is_pass else ''}{actual_uid}:{version or ''}"
+    canonical_cache_key = f"voucher:{'pass:' if is_pass else ''}{actual_uid}:{version or ''}{q_suffix}"
     if canonical_cache_key != requested_cache_key:
         cached_bytes = cache_manager.get_bytes(
             canonical_cache_key, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid
