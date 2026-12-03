@@ -1591,16 +1591,7 @@ async def execute(
                 resp = await client.post(
                     f"https://oasis.crm.app360.my/{path}",
                     headers=headers,
-                    json={
-                        "mobile": clean_contact,
-                        "password": password,
-                        "push_token": None,
-                        "platform": "web",
-                        "device_type": "WhatsApp",
-                        "platform_token": f"wa_{clean_contact}",
-                        "os_version": "1.0",
-                        "manufacturer": None,
-                    }
+                    json={"mobile": clean_contact, "password": password}
                 )
             res = resp.json() if resp.status_code == 200 else {}
 
