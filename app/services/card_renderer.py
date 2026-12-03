@@ -922,47 +922,53 @@ def render_member_qr_badge(
     img = Image.new("RGB", (W, H), card_bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    font_brand = get_space_grotesk_font(44, weight=700)
-    font_name = get_space_grotesk_font(64, weight=700)
-    font_tier = get_space_grotesk_font(28, weight=600)
-    font_num = get_space_grotesk_font(38, weight=700)
+    font_brand = get_font(44, bold=True)
+    font_name = get_font(64, bold=True)
+    font_tier = get_font(28, bold=True)
+    font_num = get_font(48, bold=True)
 
     # 1. Full-Frame White Scan Card with uniform outer CRM border
     sc_x1, sc_y1, sc_x2, sc_y2 = 40, 40, W - 40, H - 40
     draw.rounded_rectangle([(sc_x1, sc_y1), (sc_x2, sc_y2)], radius=36, fill=(255, 255, 255))
 
-    # Member Name inside top of white card
+    # Member Name inside top of white card (equal 32px top/bottom spacing)
     m_name = (member_name or "Member").strip().title()
     nb_name = font_name.getbbox(m_name)
     mw = nb_name[2] - nb_name[0]
-    draw.text(((W - mw) // 2, sc_y1 + 36), m_name, fill=(15, 23, 42), font=font_name)
+    mh = nb_name[3] - nb_name[1]
+    draw.text(((W - mw) // 2, sc_y1 + 32), m_name, fill=(15, 23, 42), font=font_name)
 
-    qr_size = 560
+    qr_y = sc_y1 + 32 + mh + 32
+    qr_size = 550
     qr_payload = str(qr_data or barcode_data or member_id or "").strip()
     if qr_payload:
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=0)
         qr.add_data(qr_payload)
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((qr_size, qr_size), Image.NEAREST)
-        img.paste(qr_img, ((W - qr_size) // 2, sc_y1 + 126))
+        img.paste(qr_img, ((W - qr_size) // 2, qr_y))
 
-    div_y = sc_y1 + 126 + qr_size + 28
+    div_y = qr_y + qr_size + 28
     draw.line([(sc_x1 + 56, div_y), (sc_x2 - 56, div_y)], fill=(226, 232, 240), width=2)
 
     num_text = str(barcode_data or member_id or "").strip()
     if num_text:
+        nb = font_num.getbbox(num_text)
+        nw = nb[2] - nb[0]
+        nh = nb[3] - nb[1]
+        num_y = sc_y2 - 32 - nh
+        bc_top = div_y + 24
+        bc_bot = num_y - 24
         bc_bars = _generate_code128_auto(num_text)
-        if bc_bars:
+        if bc_bars and bc_bot > bc_top:
             bc_w = qr_size
             bar_w = bc_w / len(bc_bars)
             bx_start = (W - bc_w) // 2
             for bi, bit in enumerate(bc_bars):
                 if bit == 1:
                     x0 = bx_start + bi * bar_w
-                    draw.rectangle([(x0, div_y + 26), (x0 + bar_w, div_y + 156)], fill=(0, 0, 0))
-        nb = font_num.getbbox(num_text)
-        nw = nb[2] - nb[0]
-        draw.text(((W - nw) // 2, div_y + 178), num_text, fill=(15, 23, 42), font=font_num)
+                    draw.rectangle([(x0, bc_top), (x0 + bar_w, bc_bot)], fill=(0, 0, 0))
+        draw.text(((W - nw) // 2, num_y), num_text, fill=(15, 23, 42), font=font_num)
 
     output = io.BytesIO()
     img.save(output, format="PNG", compress_level=1)
