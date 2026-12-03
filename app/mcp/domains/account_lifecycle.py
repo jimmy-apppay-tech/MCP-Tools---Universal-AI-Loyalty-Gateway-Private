@@ -1663,7 +1663,8 @@ async def execute(
                 body = resp.json()
                 if str(body.get("code")) == "000":
                     return {"status": "success", "valid": True, "user_id": str(uid)}
-            if resp.status_code == 401:
+                return {"status": "invalid_token", "valid": False, "message": body.get("message") or "Invalid Token"}
+            if resp.status_code in (401, 403):
                 return {"status": "invalid_token", "valid": False, "message": "Invalid Token"}
             return {"status": "error", "valid": True, "message": f"HTTP {resp.status_code}"}
         except Exception as e:
