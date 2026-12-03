@@ -1664,7 +1664,11 @@ async def execute(
                 body = resp.json()
                 if str(body.get("code")) == "000":
                     return {"status": "success", "valid": True, "user_id": str(uid)}
-                return {"status": "invalid_token", "valid": False, "message": body.get("message") or "Invalid Token"}
+                msg = str(body.get("message") or "")
+                code_str = str(body.get("code") or "")
+                if code_str in ("401", "403") or any(k in msg.lower() for k in ("token", "unauthorized", "expired", "login")):
+                    return {"status": "invalid_token", "valid": False, "message": msg or "Invalid Token"}
+                return {"status": "error", "valid": True, "message": msg or f"CRM code {code_str}"}
             if resp.status_code in (401, 403):
                 return {"status": "invalid_token", "valid": False, "message": "Invalid Token"}
             return {"status": "error", "valid": True, "message": f"HTTP {resp.status_code}"}
