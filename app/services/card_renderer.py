@@ -20,9 +20,11 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 @lru_cache(maxsize=32)
 def get_font(size: int, bold: bool = False, extra_bold: bool = False):
+    m_fname = "Montserrat-Bold.ttf" if (bold or extra_bold) else "Montserrat-Regular.ttf"
     j_fname = "PlusJakartaSans-ExtraBold.ttf" if extra_bold else ("PlusJakartaSans-Bold.ttf" if bold else "PlusJakartaSans-Regular.ttf")
     fname = "arialbd.ttf" if (bold or extra_bold) else "arial.ttf"
     candidates = [
+        os.path.join("app", "assets", "fonts", m_fname),
         os.path.join("app", "assets", "fonts", j_fname),
         os.path.join("app", "assets", "fonts", "PlusJakartaSans-Bold.ttf" if (bold or extra_bold) else "PlusJakartaSans-Regular.ttf"),
         os.path.join("app", "assets", "fonts", fname),
