@@ -286,7 +286,7 @@ async def _fetch_tenant_marketing_and_profile_schema(driver, profile_form_id: in
                     "license_key": os.getenv("CRM_API_KEY", ""),
                     "apikey": s_tok,
                     "token": s_tok,
-                    "platform": "web",
+                    "platform": "android",
                     "App-Version": "4.4.23",
                 }
                 async with httpx.AsyncClient(timeout=3.0) as client:
@@ -1581,7 +1581,7 @@ async def execute(
                 "license_key": license_key,
                 "apikey": token,
                 "token": token,
-                "platform": "web",
+                "platform": "android",
                 "App-Version": "4.4.23",
                 "User-Agent": "Mozilla/5.0"
             }
@@ -1653,7 +1653,7 @@ async def execute(
                 "apikey": token,
                 "token": token,
                 "userid": str(uid),
-                "platform": "web",
+                "platform": "android",
                 "App-Version": "4.4.23",
                 "User-Agent": "Mozilla/5.0"
             }
