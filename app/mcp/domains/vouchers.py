@@ -278,7 +278,8 @@ async def execute_redemption(
         cache_manager.delete_prefix(f"voucher:pass:{clean_phone}")
 
         ts = int(time.time())
-        pass_url = f"https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/voucher_pass/{clean_phone}_{ts}.png"
+        _img_base = os.getenv("IMAGE_BASE_URL", "http://app360-mcp:8000").rstrip("/")
+        pass_url = f"{_img_base}/api/v2/voucher_pass/{clean_phone}_{ts}.png"
 
         return {
             "status": "success",

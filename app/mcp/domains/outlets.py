@@ -143,7 +143,8 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                             img_obj = o.get("image")
                             img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
                             if not img_url:
-                                img_url = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/assets/default_outlet.png"
+                                _img_base = os.getenv("IMAGE_BASE_URL", "http://app360-mcp:8000").rstrip("/")
+                                img_url = f"{_img_base}/api/v2/assets/default_outlet.png"
 
                             maps_url = None
                             if is_valid_malaysian_coord(lat, lng):
@@ -199,7 +200,8 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
                                 img_obj = o.get("image")
                                 img_url = img_obj.get("src") if isinstance(img_obj, dict) else (img_obj if isinstance(img_obj, str) else None)
                                 if not img_url:
-                                    img_url = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/v2/assets/default_outlet.png"
+                                    _img_base = os.getenv("IMAGE_BASE_URL", "http://app360-mcp:8000").rstrip("/")
+                                    img_url = f"{_img_base}/api/v2/assets/default_outlet.png"
 
                                 maps_url = None
                                 if is_valid_malaysian_coord(lat, lng):
