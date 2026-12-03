@@ -26,7 +26,7 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
         "license_key": license_key,
         "apikey": token,
         "token": token,
-        "platform": "web",
+        "platform": "android",
         "App-Version": "4.4.23",
         "User-Agent": "Mozilla/5.0"
     }
@@ -67,7 +67,7 @@ def verify_member_password(mobile: str, password: str) -> bool:
         "license_key": license_key,
         "apikey": token,
         "token": token,
-        "platform": "web",
+        "platform": "android",
         "App-Version": "4.4.23",
         "User-Agent": "Mozilla/5.0"
     }
@@ -86,6 +86,6 @@ def verify_member_password(mobile: str, password: str) -> bool:
         with httpx.Client(timeout=10.0) as client:
             r = client.post(url, headers=headers, json=payload)
             data = r.json()
-            return (data.get("code") == "000" and "user" in data)
+            return (str(data.get("code")) == "000" and "user" in data)
     except Exception as e:
         return False
