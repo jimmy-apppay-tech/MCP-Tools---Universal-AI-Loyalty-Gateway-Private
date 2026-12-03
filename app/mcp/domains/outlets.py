@@ -6,6 +6,7 @@ Fetches all outlets directly from CRM (including uncategorized ones).
 """
 
 import asyncio
+import os
 import re
 import time
 import random

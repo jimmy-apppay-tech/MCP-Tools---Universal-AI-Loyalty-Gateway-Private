@@ -4,6 +4,7 @@ Conforms strictly to MCP Tools Input and Output V3.xlsx and Oasis CRM schemas.
 Includes payload trimming to save ~70% token overhead for LLM context windows.
 """
 
+import os
 import time
 import uuid
 from typing import Dict, Any, List, Optional
