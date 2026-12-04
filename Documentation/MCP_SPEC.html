@@ -96,11 +96,18 @@
     </table>
 
     <h2>Headers</h2>
+    <p class="muted">All tools use the same headers:</p>
     <ul>
+      <li><code>Content-Type: application/json</code></li>
       <li><code>x-tenant-id: &lt;tenant_id&gt;</code> (or <code>?tenant_id=&lt;tenant_id&gt;</code>)</li>
       <li><code>Authorization: Bearer &lt;api_key&gt;</code> or <code>x-api-key: &lt;api_key&gt;</code> <em>(use your CRM API key)</em></li>
       <li><code>/mcp/meta-flow</code> requires a separate <code>&lt;admin_api_key&gt;</code>.</li>
     </ul>
+    <pre style="background:#f1f5f9;color:#1e293b;padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:0.85rem;border:1px solid #e2e8f0;">curl -X POST http://app360-mcp:8000/mcp/read \
+  -H "Content-Type: application/json" \
+  -H "x-tenant-id: &lt;tenant_id&gt;" \
+  -H "Authorization: Bearer &lt;api_key&gt;" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"601130516004","fields":["points"]}}}'</pre>
 
     <h2>Tools</h2>
     <p class="muted"><code>*</code> = required &nbsp;·&nbsp; <code>user_id</code> accepts a <strong>CRM user ID or phone number</strong>.<br/>

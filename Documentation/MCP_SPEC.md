@@ -12,9 +12,22 @@
 
 ## Headers
 
+All tools use the same headers:
+
+- `Content-Type: application/json`
 - `x-tenant-id: <tenant_id>` (or `?tenant_id=<tenant_id>`)
 - `Authorization: Bearer <api_key>` or `x-api-key: <api_key>` *(use your CRM API key)*
 - `/mcp/meta-flow` requires a separate `<admin_api_key>`.
+
+### Example Request
+
+```bash
+curl -X POST http://app360-mcp:8000/mcp/read \
+  -H "Content-Type: application/json" \
+  -H "x-tenant-id: <tenant_id>" \
+  -H "Authorization: Bearer <api_key>" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"601130516004","fields":["points"]}}}'
+```
 
 ## Tools
 
