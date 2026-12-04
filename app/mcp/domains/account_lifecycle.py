@@ -1,4 +1,4 @@
-
+import os
 
 MALAYSIA_STATES = {
 
@@ -1133,7 +1133,6 @@ async def execute(
             }
 
         # sync_meta_flow: push compiled flow JSON to Meta Graph API
-        import os
         flow_id = str(data.get("flow_id") or kwargs.get("flow_id") or os.getenv("META_FLOW_ID", "")).strip()
         meta_token = str(data.get("meta_token") or kwargs.get("meta_token") or os.getenv("META_WA_ACCESS_TOKEN", "")).strip()
         if not flow_id or not meta_token:
@@ -1572,7 +1571,6 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
 
-            import os
             api_key = os.getenv("CRM_API_KEY", "")
             license_key = os.getenv("CRM_API_KEY", "")
             path = "user/login/mobile"
