@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
     DEFAULT_TENANT_ID: str = "oasis"
     TENANT_API_KEYS_JSON: str = ""
-    ALLOWED_ORIGINS: str = "https://n8n.app360.my"
-    IMAGE_BASE_URL: str = "http://app360-mcp:8000"
+    ALLOWED_ORIGINS: str = "https://n8n.app360.my,https://mcp-tools-universal-ai-loyalty-gateway.onrender.com"
+    IMAGE_BASE_URL: str = "https://mcp-tools-universal-ai-loyalty-gateway.onrender.com"
 
     # Google Wallet Configuration
     GOOGLE_WALLET_ISSUER_ID: str = ""
