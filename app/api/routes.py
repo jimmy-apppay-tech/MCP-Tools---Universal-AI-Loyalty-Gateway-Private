@@ -527,7 +527,7 @@ async def _render_and_cache_qr_badge(
                 s_hdrs = {
                     "Accept": "application/json",
                     "Content-Type": "application/json",
-                    "license_key": os.getenv("CRM_API_KEY", ""),
+                    "license_key": os.getenv("API_INT_KEY") or os.getenv("API_EXT_KEY") or os.getenv("CRM_API_KEY", ""),
                     "apikey": s_tok,
                     "token": s_tok,
                     "platform": "web",
@@ -721,7 +721,7 @@ async def get_visual_member_info_pass(
             s_hdrs = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "license_key": os.getenv("CRM_API_KEY", ""),
+                "license_key": os.getenv("API_INT_KEY") or os.getenv("API_EXT_KEY") or os.getenv("CRM_API_KEY", ""),
                 "apikey": s_tok,
                 "token": s_tok,
                 "platform": "web",

@@ -16,7 +16,7 @@ def generate_crm_token(path, api_key):
     return ne + token_middle + hex_time
 
 def submit_support_ticket(phone, topic_id, message_text, email="", attachment_url=None):
-    api_key = os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+    api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
     license_key = api_key
     path = "user/form/submit/113"
     token = generate_crm_token(path, api_key)
@@ -57,7 +57,7 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
 # Test call removed to prevent import side effects
 
 def verify_member_password(mobile: str, password: str) -> bool:
-    api_key = os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+    api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
     license_key = api_key
     path = "user/login/mobile"
     token = generate_crm_token(path, api_key)

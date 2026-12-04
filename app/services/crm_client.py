@@ -8,7 +8,7 @@ logger = logging.getLogger("oasis_crm")
 class OasisCRMClient:
     def __init__(self):
         self.base_url = settings.CRM_BASE_URL.rstrip("/")
-        self.api_key = settings.CRM_API_KEY
+        self.api_key = settings.API_EXT_KEY or settings.CRM_API_KEY
         self.headers = {
             "apikey": self.api_key,
             "User-Agent": "Universal-Loyalty-MCP-Gateway/1.0.0 (FastAPI; Enterprise Client)"

@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     CRM_BASE_URL: str = "https://oasis.api.app360.my/client"
     CRM_API_KEY: str = ""
     CRM_MOBILE_API_KEY: str = ""
+    API_EXT_KEY: str = ""
+    API_INT_KEY: str = ""
     
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000
@@ -16,6 +18,8 @@ class Settings(BaseSettings):
     ALLOWED_CLIENT_API_KEYS: str = "client-key-enterprise-demo,client-key-whatsapp-bot,client-key-telegram-bot"
     CRM_API_KEY: str = ""
     CRM_MOBILE_API_KEY: str = ""
+    API_EXT_KEY: str = ""
+    API_INT_KEY: str = ""
     
     MAX_PIN_ATTEMPTS: int = 3
     EPHEMERAL_BARCODE_TTL_SECONDS: int = 900  # 15 minutes
@@ -38,8 +42,9 @@ class Settings(BaseSettings):
 
     def get_allowed_keys_list(self) -> List[str]:
         keys = [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]
-        if self.CRM_API_KEY and self.CRM_API_KEY.strip() not in keys:
-            keys.append(self.CRM_API_KEY.strip())
+        for extra in (self.API_EXT_KEY, self.CRM_API_KEY):
+            if extra and extra.strip() not in keys:
+                keys.append(extra.strip())
         return keys
 
     def get_allowed_origins_list(self) -> List[str]:

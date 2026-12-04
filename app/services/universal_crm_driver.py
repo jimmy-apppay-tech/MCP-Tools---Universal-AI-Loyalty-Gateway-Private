@@ -214,13 +214,15 @@ class UniversalCRMDriver:
     def _resolve_auth_token(self, auth: Dict[str, Any]) -> str:
         token_env = auth.get("token_env") or auth.get("env_key")
         if token_env:
+            if token_env == "CRM_API_KEY":
+                return os.getenv("API_EXT_KEY") or os.getenv("CRM_API_KEY") or auth.get("default_token", "") or ""
             return os.getenv(token_env) or auth.get("default_token", "") or ""
         if self.tenant_id:
             tenant_env = f"CRM_API_KEY_{self.tenant_id.upper().replace('-', '_')}"
             if os.getenv(tenant_env):
                 return os.getenv(tenant_env, "")
         if self.tenant_id in (None, "oasis", "app360"):
-            return os.getenv("CRM_API_KEY") or auth.get("default_token", "") or ""
+            return os.getenv("API_EXT_KEY") or os.getenv("CRM_API_KEY") or auth.get("default_token", "") or ""
         return auth.get("default_token", "") or ""
 
     def _build_auth_headers(self) -> Dict[str, str]:
