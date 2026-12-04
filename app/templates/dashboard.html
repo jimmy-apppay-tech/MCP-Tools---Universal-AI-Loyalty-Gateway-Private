@@ -409,16 +409,25 @@
         const res = await fetch('/api/v2/setup/meta_flows');
         const data = await res.json();
         if (data.success && Array.isArray(data.flows)) {
-          const rows = data.flows.map(f => {
+          const cards = data.flows.map(f => {
             const st = f.status || '-';
             const actionBtn = st === 'DRAFT'
               ? `<button class="action-btn danger" onclick="manageFlow('${f.id}','DRAFT')">Delete</button>`
               : (st === 'PUBLISHED'
                 ? `<button class="action-btn" onclick="manageFlow('${f.id}','PUBLISHED')">Deprecate</button>`
-                : '—');
-            return `<tr><td><div style="font-weight:600;">${f.name || '-'}</div><div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-size:0.72rem;margin-top:2px;">${f.id}</div></td><td><span class="${st === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${st}</span></td><td>${actionBtn}</td></tr>`;
+                : '');
+            return `<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                <span style="font-weight:600;font-size:0.85rem;word-break:break-word;">${f.name || '-'}</span>
+                <span class="${st === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${st}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-size:0.74rem;">${f.id}</span>
+                ${actionBtn}
+              </div>
+            </div>`;
           }).join('');
-          openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, `<table class="field-table"><thead><tr><th>Flow Name / ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`);
+          openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, cards);
         } else {
           openDrawer('Existing Meta Flows', data, 'err');
         }
