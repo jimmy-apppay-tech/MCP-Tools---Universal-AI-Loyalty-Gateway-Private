@@ -2655,15 +2655,16 @@ async def dashboard_clear_cache(request: Request):
 
 @router.get("/api/v2/dashboard/tools_status")
 async def dashboard_tools_status():
-    """Returns all registered MCP tools and their active status."""
-    from app.mcp.consolidated_tools import CONSOLIDATED_TOOL_SCHEMAS, CONSOLIDATED_TOOL_HANDLERS
+    """Returns all 15 canonical MCP tools from registry.py and their HTTP-style status."""
+    from app.mcp.registry import ALL_TOOLS, TOOL_HANDLERS
     tools = []
-    for schema in CONSOLIDATED_TOOL_SCHEMAS:
+    for schema in ALL_TOOLS:
         name = schema.get("name", "")
+        ok = name in TOOL_HANDLERS
         tools.append({
             "name": name,
-            "description": (schema.get("description") or "").split("\n")[0][:90],
-            "active": name in CONSOLIDATED_TOOL_HANDLERS,
+            "status": "200 OK" if ok else "404 Not Found",
+            "ok": ok,
         })
     return {"success": True, "count": len(tools), "tools": tools}
 

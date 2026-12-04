@@ -335,8 +335,8 @@
         setStatus('healthStatus', data, hRes.ok ? 'ok' : 'err');
         const tData = await tRes.json();
         if (tData.success && Array.isArray(tData.tools)) {
-          const rows = tData.tools.map(t => `<tr><td><strong>${t.name}</strong></td><td style="color:var(--text-muted);">${t.description}</td><td><span class="${t.active ? 'req-yes' : 'req-no'}">${t.active ? 'Active' : 'Missing'}</span></td></tr>`).join('');
-          document.getElementById('toolsTableBox').innerHTML = `<div style="font-weight:600;margin-bottom:8px;">Loaded MCP Tools (${tData.count})</div><table class="field-table"><thead><tr><th>Tool</th><th>Description</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+          const rows = tData.tools.map(t => `<tr><td><strong>${t.name}</strong></td><td><span class="${t.ok ? 'req-yes' : 'req-no'}">${t.status}</span></td></tr>`).join('');
+          document.getElementById('toolsTableBox').innerHTML = `<div style="font-weight:600;margin-bottom:8px;">Loaded MCP Tools (${tData.count})</div><table class="field-table"><thead><tr><th>Tool</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
         }
       } catch (e) {
         setStatus('healthStatus', e.message, 'err');
