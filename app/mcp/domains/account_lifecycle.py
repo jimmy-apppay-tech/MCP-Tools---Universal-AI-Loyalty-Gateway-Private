@@ -1594,8 +1594,10 @@ async def execute(
             res = resp.json() if resp.status_code == 200 else {}
 
             if isinstance(res, dict) and str(res.get("code")) == "000":
-                actual_uid = str(res.get("user", {}).get("id") or uid)
-                member_secret = res.get("secret")
+                u_obj = res.get("user") if isinstance(res.get("user"), dict) else {}
+                d_obj = res.get("data") if isinstance(res.get("data"), dict) else {}
+                actual_uid = str(u_obj.get("id") or uid)
+                member_secret = res.get("secret") or u_obj.get("secret") or d_obj.get("secret") or res.get("token")
                 if member_secret:
                     cache_manager.set(f"member_secret:{actual_uid}", str(member_secret), ttl_seconds=86400 * 30, tenant_id=driver.tenant_id)
                     try:
