@@ -168,6 +168,25 @@
     .field-table tr:last-child td { border-bottom: none; }
     .req-yes { color: #166534; font-weight: 600; }
     .req-no { color: var(--text-muted); }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 440px;
+      max-width: 92vw;
+      height: 100vh;
+      background: #ffffff;
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.08);
+      padding: 24px;
+      display: none;
+      flex-direction: column;
+      z-index: 50;
+    }
+    .drawer.open { display: flex; }
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .drawer-close { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 600; }
+    .drawer-body { flex: 1; overflow-y: auto; margin-top: 0; max-height: none; }
     @media (max-width: 780px) {
       .app-layout { grid-template-columns: 1fr; }
       .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
@@ -250,6 +269,14 @@
     </main>
   </div>
 
+  <aside id="rightDrawer" class="drawer">
+    <div class="drawer-header">
+      <strong id="drawerTitle">Details</strong>
+      <button class="drawer-close" onclick="closeDrawer()">&times;</button>
+    </div>
+    <div id="drawerBody" class="status-box drawer-body"></div>
+  </aside>
+
   <script>
     const params = new URLSearchParams(window.location.search);
     const tenantId = params.get('tenant') || 'oasis';
@@ -295,28 +322,38 @@
       }
     }
 
+    function openDrawer(title, content, cls = '') {
+      document.getElementById('drawerTitle').textContent = title;
+      const body = document.getElementById('drawerBody');
+      body.className = 'status-box drawer-body ' + cls;
+      body.textContent = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+      document.getElementById('rightDrawer').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('rightDrawer').classList.remove('open');
+    }
+
     async function previewFlowJson() {
       const formId = Number(document.getElementById('formId').value || 1);
-      document.getElementById('flowStatus').style.display = 'block';
-      setStatus('flowStatus', 'Generating Flow JSON...');
+      openDrawer(`Flow JSON (Form ${formId})`, 'Generating Flow JSON...');
       try {
         const res = await fetch(`/api/v2/flow/compiled_json?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
         const data = await res.json();
-        setStatus('flowStatus', data, res.ok ? 'ok' : 'err');
+        openDrawer(`Flow JSON (Form ${formId})`, data, res.ok ? 'ok' : 'err');
       } catch (e) {
-        setStatus('flowStatus', e.message, 'err');
+        openDrawer(`Flow JSON (Form ${formId})`, e.message, 'err');
       }
     }
 
     async function loadFlows() {
-      document.getElementById('flowStatus').style.display = 'block';
-      setStatus('flowStatus', 'Loading Meta Flows...');
+      openDrawer('Existing Meta Flows', 'Loading Meta Flows...');
       try {
         const res = await fetch('/api/v2/setup/meta_flows');
         const data = await res.json();
-        setStatus('flowStatus', data, data.success ? 'ok' : 'err');
+        openDrawer('Existing Meta Flows', data, data.success ? 'ok' : 'err');
       } catch (e) {
-        setStatus('flowStatus', e.message, 'err');
+        openDrawer('Existing Meta Flows', e.message, 'err');
       }
     }
 
@@ -354,8 +391,9 @@
     }
 
     async function publishNewFlow() {
-      const btn = document.getElementById('publishBtn');
       const formId = Number(document.getElementById('formId').value || 1);
+      if (!confirm(`Create and publish a new Meta WhatsApp Flow for Form ${formId}? This will replace the active Flow ID.`)) return;
+      const btn = document.getElementById('publishBtn');
       btn.disabled = true;
       btn.textContent = 'Publishing...';
       document.getElementById('flowStatus').style.display = 'block';
