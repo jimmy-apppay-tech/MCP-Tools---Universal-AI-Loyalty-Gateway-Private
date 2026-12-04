@@ -199,11 +199,11 @@
           </div>
         </div>
         <div class="btn-row">
-          <button class="btn-primary" onclick="checkFlowStatus()">Check Schema Changes</button>
-          <button class="btn-secondary" onclick="publishNewFlow()">Create &amp; Publish New Meta Flow</button>
-          <button class="btn-secondary" onclick="loadFlows()">List Existing Meta Flows</button>
+          <button class="btn-primary" onclick="checkFlowStatus()">1. Check CRM Changes</button>
+          <button class="btn-secondary" onclick="publishNewFlow()">2. Publish New Flow to Meta</button>
+          <button class="btn-secondary" onclick="loadFlows()">List Meta Flows</button>
         </div>
-        <div id="flowStatus" class="status-box">Ready</div>
+        <div id="flowStatus" class="status-box">Checking current flow status...</div>
       </section>
 
       <!-- Health Panel -->
@@ -323,6 +323,7 @@
     }
 
     checkHealth();
+    checkFlowStatus();
   </script>
 </body>
 </html>
