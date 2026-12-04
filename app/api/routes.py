@@ -2658,9 +2658,11 @@ async def dashboard_tools_status():
     """Returns all 15 canonical MCP tools from registry.py and their HTTP-style status."""
     try:
         from app.mcp.registry import TOOL_DISPATCH_MAP
+        canonical = READ_TOOL_NAMES | WRITE_TOOL_NAMES | ADMIN_TOOL_NAMES
         tools = [
             {"name": name, "status": "200 OK", "ok": True}
             for name in TOOL_DISPATCH_MAP.keys()
+            if name in canonical
         ]
         return {"success": True, "count": len(tools), "tools": tools}
     except Exception as e:
