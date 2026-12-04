@@ -203,6 +203,13 @@
           <button class="btn-secondary" onclick="publishNewFlow()">2. Publish New Flow to Meta</button>
           <button class="btn-secondary" onclick="loadFlows()">List Meta Flows</button>
         </div>
+        <div id="flowCompare" style="margin-top:16px; display:none;">
+          <div style="font-size:0.85rem; font-weight:600; margin-bottom:8px;" id="activeFlowBanner"></div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="status-box" style="margin-top:0;" id="oldFieldsBox"></div>
+            <div class="status-box" style="margin-top:0;" id="liveFieldsBox"></div>
+          </div>
+        </div>
         <div id="flowStatus" class="status-box">Checking current flow status...</div>
       </section>
 
@@ -299,6 +306,16 @@
       try {
         const res = await fetch(`/api/v2/dashboard/flow_status?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
         const data = await res.json();
+        if (data.success) {
+          document.getElementById('flowCompare').style.display = 'block';
+          document.getElementById('activeFlowBanner').textContent = `Active Meta Flow ID: ${data.active_flow_id || 'None'} | Changes detected: ${data.diff?.changed ? 'YES' : 'No'}`;
+          const fmt = (cols, title) => {
+            if (!cols || !cols.length) return `${title}\n(No fields recorded yet)`;
+            return `${title} (${cols.length})\n` + cols.map(c => `• ${c.name || c.label || c.id} [${c.type || 'text'}]${c.required || c.is_required ? ' *' : ''}`).join('\n');
+          };
+          document.getElementById('oldFieldsBox').textContent = fmt(data.old_fields, 'Current on Meta');
+          document.getElementById('liveFieldsBox').textContent = fmt(data.live_fields, 'Live in CRM');
+        }
         setStatus('flowStatus', data, data.success ? 'ok' : 'err');
       } catch (e) {
         setStatus('flowStatus', e.message, 'err');

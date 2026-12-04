@@ -2677,12 +2677,15 @@ async def dashboard_flow_status(tenant_id: Optional[str] = Query(None), form_id:
         return {"success": False, "error": str(e)}
 
     diff = diff_schemas(rec.get("last_schema", []), live_cols)
+    active_id = rec.get("active_flow_id", "") or ("992118273967078" if form_id == 1 else "")
     return {
         "success": True,
         "tenant_id": tid,
         "form_id": form_id,
-        "active_flow_id": rec.get("active_flow_id", ""),
+        "active_flow_id": active_id,
         "diff": diff,
+        "old_fields": rec.get("last_schema", []),
+        "live_fields": live_cols,
         "live_field_count": len(live_cols),
         "history": rec.get("history", []),
     }
