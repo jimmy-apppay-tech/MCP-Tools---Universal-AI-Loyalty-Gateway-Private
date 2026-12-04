@@ -197,7 +197,7 @@
       overflow: hidden;
       transition: width 0.2s ease, padding 0.2s ease;
     }
-    .drawer.open { width: 380px; padding: 24px; border-left-width: 1px; }
+    .drawer.open { width: 440px; padding: 24px; border-left-width: 1px; }
     .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .drawer-close { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 600; }
     .drawer-body { flex: 1; overflow-y: auto; margin-top: 0; max-height: none; }
@@ -291,15 +291,14 @@
         <div id="cacheStatus" class="status-box">Ready</div>
       </section>
     </main>
-  </div>
 
-  <aside id="rightDrawer" class="drawer">
-    <div class="drawer-header">
-      <strong id="drawerTitle">Details</strong>
-      <button class="drawer-close" onclick="closeDrawer()">&times;</button>
-    </div>
-    <div id="drawerBody" class="status-box drawer-body"></div>
-  </aside>
+    <aside id="rightDrawer" class="drawer">
+      <div class="drawer-header">
+        <strong id="drawerTitle">Details</strong>
+        <button class="drawer-close" onclick="closeDrawer()">&times;</button>
+      </div>
+      <div id="drawerBody" class="status-box drawer-body"></div>
+    </aside>
   </div>
 
   <script>
