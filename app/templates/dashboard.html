@@ -205,6 +205,7 @@
         <div class="btn-row">
           <button class="btn-primary" onclick="checkFlowStatus()">1. Check CRM Changes</button>
           <button class="btn-secondary" onclick="publishNewFlow()">2. Publish New Flow to Meta</button>
+          <button class="btn-secondary" onclick="previewFlowJson()">Preview Flow JSON</button>
           <button class="btn-secondary" onclick="loadFlows()">List Meta Flows</button>
         </div>
         <div id="flowCompare" style="margin-top:16px; display:none;">
@@ -290,6 +291,19 @@
         setStatus('cacheStatus', data, data.success ? 'ok' : 'err');
       } catch (e) {
         setStatus('cacheStatus', e.message, 'err');
+      }
+    }
+
+    async function previewFlowJson() {
+      const formId = Number(document.getElementById('formId').value || 1);
+      document.getElementById('flowStatus').style.display = 'block';
+      setStatus('flowStatus', 'Generating Flow JSON...');
+      try {
+        const res = await fetch(`/api/v2/flow/compiled_json?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
+        const data = await res.json();
+        setStatus('flowStatus', data, res.ok ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('flowStatus', e.message, 'err');
       }
     }
 
