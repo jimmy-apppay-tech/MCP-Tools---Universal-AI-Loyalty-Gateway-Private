@@ -188,15 +188,13 @@
       <section id="panel-flows" class="panel active">
         <h2 class="section-title">WhatsApp Flow Sync &amp; Schema Diff</h2>
         <p class="section-sub">Compare live CRM form fields against the last published Meta Flow, then create &amp; publish a new Flow if changed.</p>
-        <div class="grid-2">
-          <div>
-            <label for="formId">CRM Form ID</label>
-            <input id="formId" type="number" value="1" />
-          </div>
-          <div>
-            <label for="flowName">New Flow Name (optional)</label>
-            <input id="flowName" placeholder="e.g. oasis_reg_v2" />
-          </div>
+        <div style="max-width: 380px; margin-bottom: 16px;">
+          <label for="formId">CRM Form</label>
+          <select id="formId" onchange="checkFlowStatus()">
+            <option value="1">Form 1 — Registration Form</option>
+            <option value="2">Form 2 — Member Profile Form</option>
+            <option value="113">Form 113 — Support / Feedback Form</option>
+          </select>
         </div>
         <div class="btn-row">
           <button class="btn-primary" onclick="checkFlowStatus()">1. Check CRM Changes</button>
@@ -324,13 +322,12 @@
 
     async function publishNewFlow() {
       const formId = Number(document.getElementById('formId').value || 1);
-      const flowName = document.getElementById('flowName').value.trim();
       setStatus('flowStatus', 'Creating, uploading, and publishing new Meta Flow...');
       try {
         const res = await fetch('/api/v2/dashboard/publish_new_flow', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenant_id: tenantId, form_id: formId, flow_name: flowName || undefined })
+          body: JSON.stringify({ tenant_id: tenantId, form_id: formId })
         });
         const data = await res.json();
         setStatus('flowStatus', data, data.success ? 'ok' : 'err');
