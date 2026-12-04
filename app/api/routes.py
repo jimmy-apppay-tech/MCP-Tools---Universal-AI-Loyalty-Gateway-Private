@@ -2653,6 +2653,115 @@ async def dashboard_clear_cache(request: Request):
     return {"success": True, "cleared_prefix": prefix}
 
 
+@router.get("/api/v2/dashboard/active_flow")
+async def dashboard_active_flow(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
+    """Returns the currently active Meta Flow ID for a tenant & form."""
+    from app.services.flow_registry import get_flow_record
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    rec = get_flow_record(tid, form_id)
+    return {"success": True, "tenant_id": tid, "form_id": form_id, "active_flow_id": rec.get("active_flow_id", "")}
+
+
+@router.get("/api/v2/dashboard/flow_status")
+async def dashboard_flow_status(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
+    """Compares live CRM form schema against the last-synced schema and returns diff + history."""
+    from app.services.flow_registry import get_flow_record, diff_schemas
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    rec = get_flow_record(tid, form_id)
+    try:
+        with tenant_manager.tenant_context(tid):
+            driver = tenant_manager.get_driver(tid)
+            res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+            live_cols = res.get("columns", []) if isinstance(res, dict) else []
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+    diff = diff_schemas(rec.get("last_schema", []), live_cols)
+    return {
+        "success": True,
+        "tenant_id": tid,
+        "form_id": form_id,
+        "active_flow_id": rec.get("active_flow_id", ""),
+        "diff": diff,
+        "live_field_count": len(live_cols),
+        "history": rec.get("history", []),
+    }
+
+
+@router.post("/api/v2/dashboard/publish_new_flow")
+async def dashboard_publish_new_flow(request: Request):
+    """Creates a new Meta WhatsApp Flow, uploads compiled CRM Form JSON, publishes it, and saves Active Flow ID."""
+    import httpx
+    from app.services.flow_registry import record_published_flow
+    from app.services.whatsapp_flow_compiler import compile_crm_form_to_whatsapp_flow
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    tid = str(body.get("tenant_id") or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    form_id = int(body.get("form_id") or 1)
+    flow_name = str(body.get("flow_name") or f"{tid}_form_{form_id}_{int(time.time())}").strip()
+
+    waba_id = os.getenv("WABA_ID", "").strip()
+    token = (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
+    if not waba_id or not token:
+        return {"success": False, "error": "WABA_ID and META_ACCESS_TOKEN must be configured in .env."}
+
+    try:
+        with tenant_manager.tenant_context(tid):
+            driver = tenant_manager.get_driver(tid)
+            brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()
+            res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
+            cols = res.get("columns", []) if isinstance(res, dict) else []
+            flow_json = compile_crm_form_to_whatsapp_flow(cols, brand_name=brand_name, form_id=form_id)
+    except Exception as e:
+        return {"success": False, "error": f"CRM form compile failed: {e}"}
+
+    headers = {"Authorization": f"Bearer {token}"}
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        # 1. Create new Meta Flow
+        create_resp = await client.post(
+            f"https://graph.facebook.com/v21.0/{waba_id}/flows",
+            headers=headers,
+            json={"name": flow_name, "categories": ["SIGN_UP"]},
+        )
+        create_data = create_resp.json()
+        new_flow_id = str(create_data.get("id") or "")
+        if not new_flow_id:
+            return {"success": False, "error": f"Create flow failed: {create_data}"}
+
+        # 2. Upload flow.json asset
+        asset_resp = await client.post(
+            f"https://graph.facebook.com/v21.0/{new_flow_id}/assets",
+            headers=headers,
+            data={"name": "flow.json", "asset_type": "FLOW_JSON"},
+            files={"file": ("flow.json", json.dumps(flow_json), "application/json")},
+        )
+        asset_data = asset_resp.json()
+        if not asset_data.get("success", True) and "error" in asset_data:
+            return {"success": False, "error": f"Upload flow.json failed: {asset_data}"}
+
+        # 3. Publish flow
+        pub_resp = await client.post(
+            f"https://graph.facebook.com/v21.0/{new_flow_id}/publish",
+            headers=headers,
+        )
+        pub_data = pub_resp.json()
+        if "error" in pub_data:
+            return {"success": False, "error": f"Publish failed: {pub_data}"}
+
+    entry = record_published_flow(tid, form_id, new_flow_id, cols, status="PUBLISHED")
+    return {
+        "success": True,
+        "tenant_id": tid,
+        "form_id": form_id,
+        "new_flow_id": new_flow_id,
+        "history": entry.get("history", []),
+    }
+
+
 @router.post("/api/v2/setup/probe")
 async def probe_crm_setup(request: Request):
     """Probes CRM connectivity and auto-discovers forms."""

@@ -72,19 +72,20 @@
 
       <!-- WhatsApp Flow Sync Card -->
       <div class="card" style="grid-column: 1 / -1;">
-        <h2>WhatsApp Flow Sync</h2>
-        <p>Push updated CRM registration/profile form fields to Meta WhatsApp Flows.</p>
+        <h2>WhatsApp Flow Sync &amp; Schema Diff</h2>
+        <p>Compare live CRM form fields against the last published Meta Flow, then create &amp; publish a new Flow if changed.</p>
         <div class="grid">
-          <div>
-            <label for="flowId">Meta Flow ID</label>
-            <input id="flowId" placeholder="e.g. 1617884362862024" />
-          </div>
           <div>
             <label for="formId">CRM Form ID</label>
             <input id="formId" type="number" value="1" />
           </div>
+          <div>
+            <label for="flowName">New Flow Name (optional)</label>
+            <input id="flowName" placeholder="e.g. oasis_reg_v2" />
+          </div>
         </div>
-        <button onclick="syncFlow()">Push Flow Update to Meta</button>
+        <button onclick="checkFlowStatus()">Check Schema Changes</button>
+        <button class="secondary" onclick="publishNewFlow()">Create &amp; Publish New Meta Flow</button>
         <button class="secondary" onclick="loadFlows()">List Existing Meta Flows</button>
         <div id="flowStatus" class="status">Ready</div>
       </div>
@@ -140,16 +141,27 @@
       }
     }
 
-    async function syncFlow() {
-      const flowId = document.getElementById('flowId').value.trim();
+    async function checkFlowStatus() {
       const formId = Number(document.getElementById('formId').value || 1);
-      if (!flowId) return setStatus('flowStatus', 'Please enter a Meta Flow ID.', 'err');
-      setStatus('flowStatus', 'Syncing flow to Meta...');
+      setStatus('flowStatus', 'Comparing CRM schema with last published flow...');
       try {
-        const res = await fetch('/api/v2/setup/sync_meta_flow', {
+        const res = await fetch(`/api/v2/dashboard/flow_status?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
+        const data = await res.json();
+        setStatus('flowStatus', data, data.success ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('flowStatus', e.message, 'err');
+      }
+    }
+
+    async function publishNewFlow() {
+      const formId = Number(document.getElementById('formId').value || 1);
+      const flowName = document.getElementById('flowName').value.trim();
+      setStatus('flowStatus', 'Creating, uploading, and publishing new Meta Flow...');
+      try {
+        const res = await fetch('/api/v2/dashboard/publish_new_flow', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenant_id: tenantId, flow_id: flowId, form_id: formId })
+          body: JSON.stringify({ tenant_id: tenantId, form_id: formId, flow_name: flowName || undefined })
         });
         const data = await res.json();
         setStatus('flowStatus', data, data.success ? 'ok' : 'err');
