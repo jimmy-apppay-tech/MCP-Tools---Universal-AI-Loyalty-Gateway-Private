@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
 
-    ALLOWED_CLIENT_API_KEYS: str = "client-key-enterprise-demo,client-key-whatsapp-bot,client-key-telegram-bot"
+    ALLOWED_CLIENT_API_KEYS: str = "client-key-whatsapp-bot"
 
     # Redis & Multi-Tenant Configuration
     REDIS_URL: str = ""
