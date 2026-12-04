@@ -1571,8 +1571,8 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
 
-            api_key = os.getenv("CRM_API_KEY", "")
-            license_key = os.getenv("CRM_API_KEY", "")
+            api_key = os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+            license_key = api_key
             path = "user/login/mobile"
             token = generate_crm_token(path, api_key)
             headers = {
@@ -1653,7 +1653,7 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
             path = "user/profile"
-            api_key = os.getenv("CRM_API_KEY", "")
+            api_key = os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
             api_tok = generate_crm_token(path, api_key)
             user_tok = generate_crm_token(path, secret)
             headers = {
