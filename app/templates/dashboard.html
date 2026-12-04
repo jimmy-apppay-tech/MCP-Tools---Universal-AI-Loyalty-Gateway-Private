@@ -264,11 +264,12 @@
       <!-- Health Panel -->
       <section id="panel-health" class="panel">
         <h2 class="section-title">Gateway Health</h2>
-        <p class="section-sub">Check server status, active mode, and loaded tools.</p>
+        <p class="section-sub">Check server status and loaded MCP tools.</p>
         <div class="btn-row">
           <button class="btn-primary" onclick="checkHealth()">Check Health</button>
         </div>
         <div id="healthStatus" class="status-box">Ready</div>
+        <div id="toolsTableBox" style="margin-top:16px;"></div>
       </section>
 
       <!-- Cache Panel -->
@@ -326,9 +327,17 @@
     async function checkHealth() {
       setStatus('healthStatus', 'Checking...');
       try {
-        const res = await fetch('/health');
-        const data = await res.json();
-        setStatus('healthStatus', data, res.ok ? 'ok' : 'err');
+        const [hRes, tRes] = await Promise.all([
+          fetch('/health'),
+          fetch('/api/v2/dashboard/tools_status')
+        ]);
+        const data = await hRes.json();
+        setStatus('healthStatus', data, hRes.ok ? 'ok' : 'err');
+        const tData = await tRes.json();
+        if (tData.success && Array.isArray(tData.tools)) {
+          const rows = tData.tools.map(t => `<tr><td><strong>${t.name}</strong></td><td style="color:var(--text-muted);">${t.description}</td><td><span class="${t.active ? 'req-yes' : 'req-no'}">${t.active ? 'Active' : 'Missing'}</span></td></tr>`).join('');
+          document.getElementById('toolsTableBox').innerHTML = `<div style="font-weight:600;margin-bottom:8px;">Loaded MCP Tools (${tData.count})</div><table class="field-table"><thead><tr><th>Tool</th><th>Description</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+        }
       } catch (e) {
         setStatus('healthStatus', e.message, 'err');
       }

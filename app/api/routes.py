@@ -2653,6 +2653,21 @@ async def dashboard_clear_cache(request: Request):
     return {"success": True, "cleared_prefix": prefix}
 
 
+@router.get("/api/v2/dashboard/tools_status")
+async def dashboard_tools_status():
+    """Returns all registered MCP tools and their active status."""
+    from app.mcp.consolidated_tools import CONSOLIDATED_TOOL_SCHEMAS, CONSOLIDATED_TOOL_HANDLERS
+    tools = []
+    for schema in CONSOLIDATED_TOOL_SCHEMAS:
+        name = schema.get("name", "")
+        tools.append({
+            "name": name,
+            "description": (schema.get("description") or "").split("\n")[0][:90],
+            "active": name in CONSOLIDATED_TOOL_HANDLERS,
+        })
+    return {"success": True, "count": len(tools), "tools": tools}
+
+
 @router.get("/api/v2/dashboard/active_flow")
 async def dashboard_active_flow(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
     """Returns the currently active Meta Flow ID for a tenant & form."""
