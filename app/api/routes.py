@@ -2781,6 +2781,32 @@ async def dashboard_publish_new_flow(request: Request):
     }
 
 
+@router.post("/api/v2/dashboard/manage_flow")
+async def dashboard_manage_flow(request: Request):
+    """Deletes a DRAFT Meta Flow or deprecates a PUBLISHED Meta Flow."""
+    import httpx
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    flow_id = str(body.get("flow_id") or "").strip()
+    status = str(body.get("status") or "").strip().upper()
+    token = (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
+    if not flow_id or not token:
+        return {"success": False, "error": "Missing flow_id or META_ACCESS_TOKEN."}
+
+    headers = {"Authorization": f"Bearer {token}"}
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        if status == "DRAFT":
+            resp = await client.delete(f"https://graph.facebook.com/v21.0/{flow_id}", headers=headers)
+        else:
+            resp = await client.post(f"https://graph.facebook.com/v21.0/{flow_id}/deprecate", headers=headers)
+        data = resp.json()
+    if "error" in data:
+        return {"success": False, "error": data["error"]}
+    return {"success": True, "flow_id": flow_id, "result": data}
+
+
 @router.post("/api/v2/setup/probe")
 async def probe_crm_setup(request: Request):
     """Probes CRM connectivity and auto-discovers forms."""

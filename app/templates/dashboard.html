@@ -366,13 +366,38 @@
         const res = await fetch('/api/v2/setup/meta_flows');
         const data = await res.json();
         if (data.success && Array.isArray(data.flows)) {
-          const rows = data.flows.map(f => `<tr><td><strong>${f.name || '-'}</strong><br><span style="color:var(--text-muted);font-size:0.75rem;">${f.id}</span></td><td><span class="${f.status === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${f.status || '-'}</span></td></tr>`).join('');
-          openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, `<table class="field-table"><thead><tr><th>Flow Name / ID</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`);
+          const rows = data.flows.map(f => {
+            const st = f.status || '-';
+            const actionBtn = st === 'DRAFT'
+              ? `<button class="drawer-close" style="color:#b91c1c;" onclick="manageFlow('${f.id}','DRAFT')">Delete</button>`
+              : (st === 'PUBLISHED'
+                ? `<button class="drawer-close" onclick="manageFlow('${f.id}','PUBLISHED')">Deprecate</button>`
+                : '—');
+            return `<tr><td><strong>${f.name || '-'}</strong><br><span style="color:var(--text-muted);font-size:0.75rem;">${f.id}</span></td><td><span class="${st === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${st}</span></td><td>${actionBtn}</td></tr>`;
+          }).join('');
+          openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, `<table class="field-table"><thead><tr><th>Flow Name / ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`);
         } else {
           openDrawer('Existing Meta Flows', data, 'err');
         }
       } catch (e) {
         openDrawer('Existing Meta Flows', e.message, 'err');
+      }
+    }
+
+    async function manageFlow(flowId, status) {
+      const verb = status === 'DRAFT' ? 'Delete' : 'Deprecate';
+      if (!confirm(`${verb} Meta Flow ${flowId}?`)) return;
+      try {
+        const res = await fetch('/api/v2/dashboard/manage_flow', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ flow_id: flowId, status })
+        });
+        const data = await res.json();
+        if (data.success) loadFlows();
+        else alert('Error: ' + JSON.stringify(data.error));
+      } catch (e) {
+        alert('Error: ' + e.message);
       }
     }
 
