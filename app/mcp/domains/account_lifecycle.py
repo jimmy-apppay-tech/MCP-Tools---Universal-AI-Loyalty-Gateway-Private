@@ -1646,13 +1646,15 @@ async def execute(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
             path = "user/profile"
-            token = generate_crm_token(path, secret)
+            api_key = os.getenv("CRM_API_KEY", "")
+            api_tok = generate_crm_token(path, api_key)
+            user_tok = generate_crm_token(path, secret)
             headers = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "license_key": os.getenv("CRM_API_KEY", ""),
-                "apikey": token,
-                "token": token,
+                "license_key": api_key,
+                "apikey": api_tok,
+                "token": user_tok,
                 "userid": str(uid),
                 "platform": "android",
                 "App-Version": "4.4.23",
