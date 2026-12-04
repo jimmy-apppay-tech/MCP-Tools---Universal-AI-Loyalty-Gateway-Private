@@ -184,8 +184,14 @@
     .field-table th { text-align: left; padding: 8px 10px; background: #f8fafc; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); }
     .field-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; color: var(--text); }
     .field-table tr:last-child td { border-bottom: none; }
-    .req-yes { color: #166534; font-weight: 600; }
-    .req-no { color: var(--text-muted); }
+    .req-yes { display: inline-block; background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .req-no { display: inline-block; background: #f1f5f9; color: #475569; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; }
+    .row-added { background: #f0fdf4 !important; }
+    .row-removed { background: #fef2f2 !important; }
+    .row-modified { background: #fffbeb !important; }
+    .banner-ok { background: #f0fdf4 !important; border-color: #bbf7d0 !important; color: #166534 !important; }
+    .banner-warn { background: #fffbeb !important; border-color: #fde68a !important; color: #92400e !important; }
+    .mono-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 6px; cursor: pointer; }
     .drawer {
       width: 0;
       flex-shrink: 0;
@@ -242,17 +248,22 @@
           </div>
           <div>
             <label for="flowName">Flow Name</label>
-            <input id="flowName" placeholder="Optional (auto _v2)" />
+            <input id="flowName" placeholder="e.g. oasis_reg" />
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">Leave blank to auto-create &lt;tenant&gt;_form_&lt;id&gt;_v2</div>
           </div>
         </div>
-        <div class="btn-row">
-          <button class="btn-primary" onclick="checkFlowStatus()">1. Check</button>
-          <button class="btn-secondary" id="publishBtn" onclick="publishNewFlow()">2. Publish</button>
-          <button class="btn-secondary" onclick="previewFlowJson()">JSON</button>
-          <button class="btn-secondary" onclick="loadFlows()">Meta Flows</button>
+        <div class="btn-row" style="justify-content:space-between; align-items:center;">
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn-primary" id="checkBtn" onclick="checkFlowStatus()">1. Check</button>
+            <button class="btn-secondary" id="publishBtn" onclick="publishNewFlow()" disabled>2. Publish</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-secondary" onclick="previewFlowJson()">JSON</button>
+            <button class="btn-secondary" onclick="loadFlows()">Meta Flows</button>
+          </div>
         </div>
         <div id="flowCompare" style="margin-top:18px; display:none;">
-          <div style="font-size:0.85rem; font-weight:600; margin-bottom:14px; padding:10px 14px; background:#f8fafc; border:1px solid var(--border); border-radius:10px;" id="activeFlowBanner"></div>
+          <div style="font-size:0.85rem; font-weight:600; margin-bottom:14px; padding:10px 14px; background:#f8fafc; border:1px solid var(--border); border-radius:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;" id="activeFlowBanner"></div>
           <div class="grid-2" style="margin-bottom:0; gap:20px;">
             <div id="oldFieldsBox"></div>
             <div id="liveFieldsBox"></div>
@@ -437,36 +448,69 @@
       }
     }
 
+    let _lastDiff = null;
+
+    function copyFlowId(id) {
+      if (!id || id === 'None') return;
+      navigator.clipboard?.writeText(id);
+    }
+
     async function checkFlowStatus() {
       const formId = Number(document.getElementById('formId').value || 1);
-      setStatus('flowStatus', 'Comparing CRM schema with last published flow...');
+      const checkBtn = document.getElementById('checkBtn');
+      const pubBtn = document.getElementById('publishBtn');
+      checkBtn.disabled = true;
+      checkBtn.textContent = 'Checking...';
       try {
         const res = await fetch(`/api/v2/dashboard/flow_status?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
         const data = await res.json();
         if (data.success) {
           document.getElementById('flowCompare').style.display = 'block';
           const d = data.diff || {};
+          _lastDiff = d;
+          const added = new Set(d.added || []);
+          const removed = new Set(d.removed || []);
+          const modified = new Set(d.modified || []);
+
+          const banner = document.getElementById('activeFlowBanner');
+          banner.className = d.changed ? 'banner-warn' : 'banner-ok';
           const summary = d.changed
-            ? `Changes detected (+${(d.added||[]).length} added, -${(d.removed||[]).length} removed, ~${(d.modified||[]).length} modified)`
-            : 'Up to date (no changes)';
-          document.getElementById('activeFlowBanner').textContent = `Active Meta Flow ID: ${data.active_flow_id || 'None'} | ${summary}`;
-          const fmtTable = (cols, title) => {
+            ? `Changes pending (+${added.size} added, -${removed.size} removed, ~${modified.size} modified)`
+            : '0 differences — Up to date';
+          const fid = data.active_flow_id || 'None';
+          const ts = new Date().toLocaleTimeString();
+          banner.innerHTML = `<span>Active Flow: <code class="mono-id" title="Click to copy" onclick="copyFlowId('${fid}')">${fid}</code> &middot; ${summary}</span><span style="font-weight:400;font-size:0.78rem;opacity:0.8;">Checked ${ts}</span>`;
+
+          pubBtn.disabled = !d.changed;
+          pubBtn.className = d.changed ? 'btn-primary' : 'btn-secondary';
+          checkBtn.className = d.changed ? 'btn-secondary' : 'btn-primary';
+
+          const fmtTable = (cols, title, isOld) => {
             if (!cols || !cols.length) return `<div style="font-weight:600;margin-bottom:6px;">${title}</div><div style="color:var(--text-muted);font-size:0.82rem;">(No fields recorded yet)</div>`;
             const rows = cols.map(c => {
+              const label = c.name || c.label || c.id;
               const req = (c.required || c.is_required);
-              return `<tr><td>${c.name || c.label || c.id}</td><td>${c.type || 'text'}</td><td class="${req ? 'req-yes' : 'req-no'}">${req ? 'Yes' : 'No'}</td></tr>`;
+              let rowCls = '';
+              if (!isOld && added.has(label)) rowCls = 'row-added';
+              else if (isOld && removed.has(label)) rowCls = 'row-removed';
+              else if (modified.has(label)) rowCls = 'row-modified';
+              return `<tr class="${rowCls}"><td>${label}</td><td>${c.type || 'text'}</td><td><span class="${req ? 'req-yes' : 'req-no'}">${req ? 'Yes' : 'No'}</span></td></tr>`;
             }).join('');
             return `<div style="font-weight:600;margin-bottom:6px;">${title} (${cols.length})</div><table class="field-table"><thead><tr><th>Name</th><th>Type</th><th>Required</th></tr></thead><tbody>${rows}</tbody></table>`;
           };
-          document.getElementById('oldFieldsBox').innerHTML = fmtTable(data.old_fields, 'Current on Meta');
-          document.getElementById('liveFieldsBox').innerHTML = fmtTable(data.live_fields, 'Live in CRM');
+          document.getElementById('oldFieldsBox').innerHTML = fmtTable(data.old_fields, 'Current on Meta', true);
+          document.getElementById('liveFieldsBox').innerHTML = fmtTable(data.live_fields, 'Live in CRM', false);
           document.getElementById('flowStatus').style.display = 'none';
         } else {
           document.getElementById('flowStatus').style.display = 'block';
           setStatus('flowStatus', data, 'err');
         }
       } catch (e) {
+        document.getElementById('flowStatus').style.display = 'block';
         setStatus('flowStatus', e.message, 'err');
+      } finally {
+        checkBtn.disabled = false;
+        checkBtn.textContent = '1. Check';
       }
     }
 
