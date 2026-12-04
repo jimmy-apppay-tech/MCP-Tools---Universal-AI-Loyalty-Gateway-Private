@@ -204,7 +204,7 @@
         </div>
         <div class="btn-row">
           <button class="btn-primary" onclick="checkFlowStatus()">1. Check CRM Changes</button>
-          <button class="btn-secondary" onclick="publishNewFlow()">2. Publish New Flow to Meta</button>
+          <button class="btn-secondary" id="publishBtn" onclick="publishNewFlow()">2. Publish New Flow to Meta</button>
           <button class="btn-secondary" onclick="previewFlowJson()">Preview Flow JSON</button>
           <button class="btn-secondary" onclick="loadFlows()">List Meta Flows</button>
         </div>
@@ -353,7 +353,10 @@
     }
 
     async function publishNewFlow() {
+      const btn = document.getElementById('publishBtn');
       const formId = Number(document.getElementById('formId').value || 1);
+      btn.disabled = true;
+      btn.textContent = 'Publishing...';
       document.getElementById('flowStatus').style.display = 'block';
       setStatus('flowStatus', 'Creating, uploading, and publishing new Meta Flow...');
       try {
@@ -366,6 +369,9 @@
         setStatus('flowStatus', data, data.success ? 'ok' : 'err');
       } catch (e) {
         setStatus('flowStatus', e.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '2. Publish New Flow to Meta';
       }
     }
 
