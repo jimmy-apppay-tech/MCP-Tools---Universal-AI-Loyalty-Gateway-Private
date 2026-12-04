@@ -1591,7 +1591,10 @@ async def execute(
                     headers=headers,
                     json={"mobile": clean_contact, "password": password}
                 )
-            res = resp.json() if resp.status_code == 200 else {}
+            try:
+                res = resp.json()
+            except Exception:
+                res = {}
 
             if isinstance(res, dict) and str(res.get("code")) == "000":
                 u_obj = res.get("user") if isinstance(res.get("user"), dict) else {}
@@ -1620,12 +1623,16 @@ async def execute(
                     "message": "Login successful!"
                 }
             else:
+                logger.warning(f"verify_password CRM failed: HTTP {resp.status_code}, body={res}")
                 attempts = cache_manager.record_failed_password_attempt(tenant_id=driver.tenant_id, user_id=uid, sender_phone=clean_contact)
                 return {
                     "status": "wrong",
                     "verified": False,
                     "message": "Incorrect password. Please try again.",
-                    "attempts_left": max(0, 5 - attempts)
+                    "attempts_left": max(0, 5 - attempts),
+                    "crm_status": resp.status_code,
+                    "crm_code": str(res.get("code") or "") if isinstance(res, dict) else "",
+                    "crm_message": str(res.get("message") or "") if isinstance(res, dict) else ""
                 }
         except Exception as e:
             logger.error(f"verify_password error: {e}")
