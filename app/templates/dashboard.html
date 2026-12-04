@@ -288,6 +288,7 @@
     }
 
     async function loadFlows() {
+      document.getElementById('flowStatus').style.display = 'block';
       setStatus('flowStatus', 'Loading Meta Flows...');
       try {
         const res = await fetch('/api/v2/setup/meta_flows');
@@ -306,15 +307,22 @@
         const data = await res.json();
         if (data.success) {
           document.getElementById('flowCompare').style.display = 'block';
-          document.getElementById('activeFlowBanner').textContent = `Active Meta Flow ID: ${data.active_flow_id || 'None'} | Changes detected: ${data.diff?.changed ? 'YES' : 'No'}`;
+          const d = data.diff || {};
+          const summary = d.changed
+            ? `Changes detected (+${(d.added||[]).length} added, -${(d.removed||[]).length} removed, ~${(d.modified||[]).length} modified)`
+            : 'Up to date (no changes)';
+          document.getElementById('activeFlowBanner').textContent = `Active Meta Flow ID: ${data.active_flow_id || 'None'} | ${summary}`;
           const fmt = (cols, title) => {
             if (!cols || !cols.length) return `${title}\n(No fields recorded yet)`;
             return `${title} (${cols.length})\n` + cols.map(c => `• ${c.name || c.label || c.id} [${c.type || 'text'}]${c.required || c.is_required ? ' *' : ''}`).join('\n');
           };
           document.getElementById('oldFieldsBox').textContent = fmt(data.old_fields, 'Current on Meta');
           document.getElementById('liveFieldsBox').textContent = fmt(data.live_fields, 'Live in CRM');
+          document.getElementById('flowStatus').style.display = 'none';
+        } else {
+          document.getElementById('flowStatus').style.display = 'block';
+          setStatus('flowStatus', data, 'err');
         }
-        setStatus('flowStatus', data, data.success ? 'ok' : 'err');
       } catch (e) {
         setStatus('flowStatus', e.message, 'err');
       }
@@ -322,6 +330,7 @@
 
     async function publishNewFlow() {
       const formId = Number(document.getElementById('formId').value || 1);
+      document.getElementById('flowStatus').style.display = 'block';
       setStatus('flowStatus', 'Creating, uploading, and publishing new Meta Flow...');
       try {
         const res = await fetch('/api/v2/dashboard/publish_new_flow', {
