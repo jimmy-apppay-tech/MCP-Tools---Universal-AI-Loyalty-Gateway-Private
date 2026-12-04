@@ -328,6 +328,14 @@
       }
     }
 
+    function openDrawerHtml(title, html) {
+      document.getElementById('drawerTitle').textContent = title;
+      const body = document.getElementById('drawerBody');
+      body.className = 'drawer-body';
+      body.innerHTML = html;
+      document.getElementById('rightDrawer').classList.add('open');
+    }
+
     function openDrawer(title, content, cls = '') {
       document.getElementById('drawerTitle').textContent = title;
       const body = document.getElementById('drawerBody');
@@ -357,7 +365,12 @@
       try {
         const res = await fetch('/api/v2/setup/meta_flows');
         const data = await res.json();
-        openDrawer('Existing Meta Flows', data, data.success ? 'ok' : 'err');
+        if (data.success && Array.isArray(data.flows)) {
+          const rows = data.flows.map(f => `<tr><td><strong>${f.name || '-'}</strong><br><span style="color:var(--text-muted);font-size:0.75rem;">${f.id}</span></td><td><span class="${f.status === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${f.status || '-'}</span></td></tr>`).join('');
+          openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, `<table class="field-table"><thead><tr><th>Flow Name / ID</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`);
+        } else {
+          openDrawer('Existing Meta Flows', data, 'err');
+        }
       } catch (e) {
         openDrawer('Existing Meta Flows', e.message, 'err');
       }
