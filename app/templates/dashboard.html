@@ -330,12 +330,18 @@
           fetch('/health'),
           fetch('/api/v2/dashboard/tools_status')
         ]);
-        const data = await hRes.json();
+        const hText = await hRes.text();
+        let data;
+        try { data = JSON.parse(hText); } catch { data = hText; }
         setStatus('healthStatus', data, hRes.ok ? 'ok' : 'err');
-        const tData = await tRes.json();
+        const tText = await tRes.text();
+        let tData;
+        try { tData = JSON.parse(tText); } catch { tData = { success: false, error: tText }; }
         if (tData.success && Array.isArray(tData.tools)) {
           const rows = tData.tools.map(t => `<tr><td><strong>${t.name}</strong></td><td><span class="${t.ok ? 'req-yes' : 'req-no'}">${t.status}</span></td></tr>`).join('');
           document.getElementById('toolsTableBox').innerHTML = `<div style="font-weight:600;margin-bottom:8px;">Loaded MCP Tools (${tData.count})</div><table class="field-table"><thead><tr><th>Tool</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+        } else {
+          document.getElementById('toolsTableBox').innerHTML = `<div class="status-box err">${tData.error || tText}</div>`;
         }
       } catch (e) {
         setStatus('healthStatus', e.message, 'err');
