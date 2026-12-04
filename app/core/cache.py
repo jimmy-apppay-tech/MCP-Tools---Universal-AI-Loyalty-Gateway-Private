@@ -216,7 +216,7 @@ class HybridCacheManager:
         scoped_uid = self._scoped_key(str(user_id), tenant_id=tenant_id)
         attempts = self._pin_attempts.get(scoped_uid, 0) + 1
         self._pin_attempts[scoped_uid] = attempts
-        if attempts >= settings.MAX_PIN_ATTEMPTS:
+        if attempts >= int(os.getenv("MAX_PIN_ATTEMPTS", "3")):
             self._locked_users[scoped_uid] = time.time() + 900  # 15 min lock
         return attempts
 

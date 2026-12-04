@@ -15,20 +15,12 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     ALLOWED_CLIENT_API_KEYS: str = "client-key-enterprise-demo,client-key-whatsapp-bot,client-key-telegram-bot"
-    MAX_PIN_ATTEMPTS: int = 3
-    OPENAI_API_KEY: str = ""
 
     # Redis & Multi-Tenant Configuration
     REDIS_URL: str = ""
-    DEFAULT_TENANT_ID: str = "oasis"
     TENANT_API_KEYS_JSON: str = ""
     ALLOWED_ORIGINS: str = "https://n8n.app360.my"
     IMAGE_BASE_URL: str = "http://app360-mcp:8000"
-
-    # Google Wallet Configuration
-    GOOGLE_WALLET_ISSUER_ID: str = ""
-    GOOGLE_WALLET_SERVICE_ACCOUNT_FILE: str = "google_wallet_service_account.json"
-    GOOGLE_WALLET_SERVICE_ACCOUNT_JSON: str = ""
 
     def get_allowed_keys_list(self) -> List[str]:
         keys = [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]

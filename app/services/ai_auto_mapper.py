@@ -134,7 +134,7 @@ Only output valid, raw YAML. Do not wrap in markdown quotes if possible, or use 
 
 def generate_crm_yaml(spec_text: str, output_path: str = "config/crm/generated_crm.yaml") -> str:
     """Use AI to auto-generate the CRM adapter YAML from docs/specs."""
-    api_key = settings.OPENAI_API_KEY or os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         print("[ERROR] OPENAI_API_KEY is required to run the AI Auto-Configurator.")
         return ""
