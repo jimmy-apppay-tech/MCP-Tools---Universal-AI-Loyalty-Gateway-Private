@@ -161,6 +161,12 @@
     }
     .status-box.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
     .status-box.err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .field-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-family: 'Inter', sans-serif; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    .field-table th { text-align: left; padding: 8px 10px; background: #f8fafc; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); }
+    .field-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; color: var(--text); }
+    .field-table tr:last-child td { border-bottom: none; }
+    .req-yes { color: #166534; font-weight: 600; }
+    .req-no { color: var(--text-muted); }
     @media (max-width: 780px) {
       .app-layout { grid-template-columns: 1fr; }
       .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
@@ -312,12 +318,16 @@
             ? `Changes detected (+${(d.added||[]).length} added, -${(d.removed||[]).length} removed, ~${(d.modified||[]).length} modified)`
             : 'Up to date (no changes)';
           document.getElementById('activeFlowBanner').textContent = `Active Meta Flow ID: ${data.active_flow_id || 'None'} | ${summary}`;
-          const fmt = (cols, title) => {
-            if (!cols || !cols.length) return `${title}\n(No fields recorded yet)`;
-            return `${title} (${cols.length})\n` + cols.map(c => `• ${c.name || c.label || c.id} [${c.type || 'text'}]${c.required || c.is_required ? ' *' : ''}`).join('\n');
+          const fmtTable = (cols, title) => {
+            if (!cols || !cols.length) return `<div style="font-weight:600;margin-bottom:6px;">${title}</div><div style="color:var(--text-muted);font-size:0.82rem;">(No fields recorded yet)</div>`;
+            const rows = cols.map(c => {
+              const req = (c.required || c.is_required);
+              return `<tr><td>${c.name || c.label || c.id}</td><td>${c.type || 'text'}</td><td class="${req ? 'req-yes' : 'req-no'}">${req ? 'Yes' : 'No'}</td></tr>`;
+            }).join('');
+            return `<div style="font-weight:600;margin-bottom:6px;">${title} (${cols.length})</div><table class="field-table"><thead><tr><th>Name</th><th>Type</th><th>Required</th></tr></thead><tbody>${rows}</tbody></table>`;
           };
-          document.getElementById('oldFieldsBox').textContent = fmt(data.old_fields, 'Current on Meta');
-          document.getElementById('liveFieldsBox').textContent = fmt(data.live_fields, 'Live in CRM');
+          document.getElementById('oldFieldsBox').innerHTML = fmtTable(data.old_fields, 'Current on Meta');
+          document.getElementById('liveFieldsBox').innerHTML = fmtTable(data.live_fields, 'Live in CRM');
           document.getElementById('flowStatus').style.display = 'none';
         } else {
           document.getElementById('flowStatus').style.display = 'block';
