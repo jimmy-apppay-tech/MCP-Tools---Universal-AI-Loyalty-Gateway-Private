@@ -34,12 +34,12 @@
     }
     .app-layout {
       width: 100%;
-      max-width: 980px;
+      max-width: 1200px;
       background: var(--card-bg);
       border-radius: 28px;
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.04);
       display: grid;
-      grid-template-columns: 280px 1fr;
+      grid-template-columns: 230px 1fr;
       overflow: hidden;
       min-height: 580px;
     }
@@ -211,8 +211,8 @@
         <div id="flowCompare" style="margin-top:16px; display:none;">
           <div style="font-size:0.85rem; font-weight:600; margin-bottom:8px;" id="activeFlowBanner"></div>
           <div class="grid-2" style="margin-bottom:0;">
-            <div class="status-box" style="margin-top:0;" id="oldFieldsBox"></div>
-            <div class="status-box" style="margin-top:0;" id="liveFieldsBox"></div>
+            <div id="oldFieldsBox"></div>
+            <div id="liveFieldsBox"></div>
           </div>
         </div>
         <div id="flowStatus" class="status-box">Checking current flow status...</div>
