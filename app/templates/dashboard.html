@@ -206,6 +206,10 @@
     .drawer.open { width: 440px; padding: 24px; border-left-width: 1px; }
     .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .drawer-close { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 600; }
+    .action-btn { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 0.75rem; font-weight: 500; color: #475569; }
+    .action-btn:hover { background: #f8fafc; border-color: #cbd5e1; color: #0f172a; }
+    .action-btn.danger { color: #dc2626; }
+    .action-btn.danger:hover { background: #fef2f2; border-color: #fecaca; }
     .drawer-body { flex: 1; overflow-y: auto; margin-top: 0; max-height: none; }
     @media (max-width: 780px) {
       .app-layout { grid-template-columns: 1fr; }
@@ -416,11 +420,11 @@
           const rows = data.flows.map(f => {
             const st = f.status || '-';
             const actionBtn = st === 'DRAFT'
-              ? `<button class="drawer-close" style="color:#b91c1c;" onclick="manageFlow('${f.id}','DRAFT')">Delete</button>`
+              ? `<button class="action-btn danger" onclick="manageFlow('${f.id}','DRAFT')">Delete</button>`
               : (st === 'PUBLISHED'
-                ? `<button class="drawer-close" onclick="manageFlow('${f.id}','PUBLISHED')">Deprecate</button>`
+                ? `<button class="action-btn" onclick="manageFlow('${f.id}','PUBLISHED')">Deprecate</button>`
                 : '—');
-            return `<tr><td><strong>${f.name || '-'}</strong><br><span style="color:var(--text-muted);font-size:0.75rem;">${f.id}</span></td><td><span class="${st === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${st}</span></td><td>${actionBtn}</td></tr>`;
+            return `<tr><td><div style="font-weight:600;">${f.name || '-'}</div><div style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-size:0.72rem;margin-top:2px;">${f.id}</div></td><td><span class="${st === 'PUBLISHED' ? 'req-yes' : 'req-no'}">${st}</span></td><td>${actionBtn}</td></tr>`;
           }).join('');
           openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, `<table class="field-table"><thead><tr><th>Flow Name / ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`);
         } else {
