@@ -4,29 +4,19 @@ from typing import List
 
 class Settings(BaseSettings):
     CRM_BASE_URL: str = "https://oasis.api.app360.my/client"
-    CRM_API_KEY: str = ""
-    CRM_MOBILE_API_KEY: str = ""
     API_EXT_KEY: str = ""
     API_INT_KEY: str = ""
-    
+    CRM_API_KEY: str = ""
+    CRM_MOBILE_API_KEY: str = ""
+
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
-    
-    GATEWAY_SECRET_KEY: str = "oasis-mcp-secret-key-change-in-production"
+
     ALLOWED_CLIENT_API_KEYS: str = "client-key-enterprise-demo,client-key-whatsapp-bot,client-key-telegram-bot"
-    CRM_API_KEY: str = ""
-    CRM_MOBILE_API_KEY: str = ""
-    API_EXT_KEY: str = ""
-    API_INT_KEY: str = ""
-    
     MAX_PIN_ATTEMPTS: int = 3
-    EPHEMERAL_BARCODE_TTL_SECONDS: int = 900  # 15 minutes
-    RATE_LIMIT_PER_MINUTE: int = 60
-    
     OPENAI_API_KEY: str = ""
-    GEMINI_API_KEY: str = ""
 
     # Redis & Multi-Tenant Configuration
     REDIS_URL: str = ""
