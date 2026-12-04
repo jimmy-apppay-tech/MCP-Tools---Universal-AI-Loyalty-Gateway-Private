@@ -2627,6 +2627,32 @@ async def get_crm_setup_page():
     return HTMLResponse("<h2>Setup template not found</h2>", status_code=404)
 
 
+@router.get("/dashboard", response_class=HTMLResponse)
+async def get_maintenance_dashboard_page():
+    """Serves the Gateway Maintenance Dashboard page."""
+    template_path = os.path.join(os.path.dirname(__file__), "..", "templates", "dashboard.html")
+    if os.path.exists(template_path):
+        with open(template_path, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse("<h2>Dashboard template not found</h2>", status_code=404)
+
+
+@router.post("/api/v2/dashboard/clear_cache")
+async def dashboard_clear_cache(request: Request):
+    """Clears cached QR, voucher, or stamp entries for maintenance."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    prefix = str(body.get("prefix") or "all").strip()
+    if prefix == "all":
+        for p in ("qr:", "voucher:", "stamp:"):
+            cache_manager.delete_prefix(p)
+    else:
+        cache_manager.delete_prefix(prefix)
+    return {"success": True, "cleared_prefix": prefix}
+
+
 @router.post("/api/v2/setup/probe")
 async def probe_crm_setup(request: Request):
     """Probes CRM connectivity and auto-discovers forms."""

@@ -59,7 +59,7 @@ class TenantContextMiddleware:
             await resp(scope, receive, send)
             return
         except (InvalidTenantError, TenantNotFoundError) as exc:
-            if (path in ("/health", "/", "/setup", "/debug") or path.startswith("/api/v2/setup")) and not header_tenant and not query_tenant:
+            if (path in ("/health", "/", "/setup", "/dashboard", "/debug") or path.startswith("/api/v2/setup") or path.startswith("/api/v2/dashboard")) and not header_tenant and not query_tenant:
                 tid = tenant_manager.default_tenant
             else:
                 resp = JSONResponse(

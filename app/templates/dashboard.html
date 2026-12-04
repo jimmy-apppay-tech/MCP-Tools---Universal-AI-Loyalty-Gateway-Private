@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gateway Maintenance Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge { background: rgba(56, 189, 248, 0.15); color: var(--accent); padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    .card p { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 12px; }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; width: 100%; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; color: var(--text); margin-top: 8px; }
+    .status { margin-top: 12px; font-size: 0.85rem; padding: 10px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; }
+    .ok { border-color: var(--success); color: var(--success); }
+    .err { border-color: var(--danger); color: var(--danger); }
+    a { color: var(--accent); text-decoration: none; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Maintenance Dashboard</h1>
+        <span class="badge" id="tenantBadge">Tenant: oasis</span>
+      </div>
+      <a href="/setup">&larr; Back to Setup</a>
+    </header>
+
+    <div class="grid">
+      <!-- Health Card -->
+      <div class="card">
+        <h2>Gateway Health</h2>
+        <p>Check server status and active tenant configuration.</p>
+        <button onclick="checkHealth()">Check Health</button>
+        <div id="healthStatus" class="status">Ready</div>
+      </div>
+
+      <!-- Cache Maintenance Card -->
+      <div class="card">
+        <h2>Cache Maintenance</h2>
+        <p>Clear cached QR passes, vouchers, or stamps without restarting.</p>
+        <label for="cachePrefix">Cache Scope</label>
+        <select id="cachePrefix">
+          <option value="all">All Caches</option>
+          <option value="qr:">Member QR Passes (qr:)</option>
+          <option value="voucher:">Vouchers (voucher:)</option>
+          <option value="stamp:">Stamp Cards (stamp:)</option>
+        </select>
+        <button onclick="clearCache()">Clear Cache</button>
+        <div id="cacheStatus" class="status">Ready</div>
+      </div>
+
+      <!-- WhatsApp Flow Sync Card -->
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>WhatsApp Flow Sync</h2>
+        <p>Push updated CRM registration/profile form fields to Meta WhatsApp Flows.</p>
+        <div class="grid">
+          <div>
+            <label for="flowId">Meta Flow ID</label>
+            <input id="flowId" placeholder="e.g. 1617884362862024" />
+          </div>
+          <div>
+            <label for="formId">CRM Form ID</label>
+            <input id="formId" type="number" value="1" />
+          </div>
+        </div>
+        <button onclick="syncFlow()">Push Flow Update to Meta</button>
+        <button class="secondary" onclick="loadFlows()">List Existing Meta Flows</button>
+        <div id="flowStatus" class="status">Ready</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const tenantId = params.get('tenant') || 'oasis';
+    document.getElementById('tenantBadge').textContent = `Tenant: ${tenantId}`;
+
+    function setStatus(id, msg, cls = '') {
+      const el = document.getElementById(id);
+      el.className = 'status ' + cls;
+      el.textContent = typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2);
+    }
+
+    async function checkHealth() {
+      setStatus('healthStatus', 'Checking...');
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        setStatus('healthStatus', data, res.ok ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('healthStatus', e.message, 'err');
+      }
+    }
+
+    async function clearCache() {
+      const prefix = document.getElementById('cachePrefix').value;
+      setStatus('cacheStatus', 'Clearing...');
+      try {
+        const res = await fetch('/api/v2/dashboard/clear_cache', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id: tenantId, prefix })
+        });
+        const data = await res.json();
+        setStatus('cacheStatus', data, data.success ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('cacheStatus', e.message, 'err');
+      }
+    }
+
+    async function loadFlows() {
+      setStatus('flowStatus', 'Loading Meta Flows...');
+      try {
+        const res = await fetch('/api/v2/setup/meta_flows');
+        const data = await res.json();
+        setStatus('flowStatus', data, data.success ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('flowStatus', e.message, 'err');
+      }
+    }
+
+    async function syncFlow() {
+      const flowId = document.getElementById('flowId').value.trim();
+      const formId = Number(document.getElementById('formId').value || 1);
+      if (!flowId) return setStatus('flowStatus', 'Please enter a Meta Flow ID.', 'err');
+      setStatus('flowStatus', 'Syncing flow to Meta...');
+      try {
+        const res = await fetch('/api/v2/setup/sync_meta_flow', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id: tenantId, flow_id: flowId, form_id: formId })
+        });
+        const data = await res.json();
+        setStatus('flowStatus', data, data.success ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('flowStatus', e.message, 'err');
+      }
+    }
+
+    checkHealth();
+  </script>
+</body>
+</html>

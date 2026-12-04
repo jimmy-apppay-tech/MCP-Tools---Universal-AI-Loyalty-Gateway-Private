@@ -1106,15 +1106,8 @@
           showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is live and connected.`);
           btn.style.display = 'none';
           setTimeout(() => {
-            document.getElementById('stepActivate').style.display = 'none';
-            document.getElementById('stepDashboard').style.display = 'block';
-            document.getElementById('stepDashboard').classList.remove('hidden-step');
-            const infoEl = document.getElementById('dashTenantInfo');
-            if (infoEl) infoEl.textContent = `Tenant '${data.tenant_id}' is live and connected.`;
-            const s4 = document.getElementById('indicatorStep4');
-            if (s4) s4.classList.add('active');
-            loadMetaFlows();
-          }, 600);
+            window.location.href = `/dashboard?tenant=${encodeURIComponent(data.tenant_id || tenantId)}`;
+          }, 800);
         } else {
           showStatus(status, 'error', svgError() + `Deployment error: ${data.error}`);
         }
