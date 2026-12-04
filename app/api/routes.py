@@ -2718,7 +2718,7 @@ async def dashboard_publish_new_flow(request: Request):
             brand_name = driver.get_setting("brand_name") or driver.get_setting("program_name") or tid.title()
             res = await driver.call_and_map("dynamic_form", path_params={"form_id": form_id})
             cols = res.get("columns", []) if isinstance(res, dict) else []
-            flow_json = compile_crm_form_to_whatsapp_flow(cols, brand_name=brand_name, form_id=form_id)
+            flow_json = compile_crm_form_to_whatsapp_flow(cols, brand_name=brand_name)
     except Exception as e:
         return {"success": False, "error": f"CRM form compile failed: {e}"}
 
