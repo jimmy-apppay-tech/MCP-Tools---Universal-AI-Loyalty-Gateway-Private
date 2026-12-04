@@ -85,10 +85,11 @@
       border: 1px solid transparent;
       padding: 10px 14px;
       border-radius: 12px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 500;
       color: var(--text-muted);
       cursor: pointer;
+      white-space: nowrap;
     }
     .nav-btn.active {
       background: #ffffff;
@@ -208,9 +209,9 @@
           <button class="btn-secondary" onclick="previewFlowJson()">Preview Flow JSON</button>
           <button class="btn-secondary" onclick="loadFlows()">List Meta Flows</button>
         </div>
-        <div id="flowCompare" style="margin-top:16px; display:none;">
-          <div style="font-size:0.85rem; font-weight:600; margin-bottom:8px;" id="activeFlowBanner"></div>
-          <div class="grid-2" style="margin-bottom:0;">
+        <div id="flowCompare" style="margin-top:18px; display:none;">
+          <div style="font-size:0.85rem; font-weight:600; margin-bottom:14px; padding:10px 14px; background:#f8fafc; border:1px solid var(--border); border-radius:10px;" id="activeFlowBanner"></div>
+          <div class="grid-2" style="margin-bottom:0; gap:20px;">
             <div id="oldFieldsBox"></div>
             <div id="liveFieldsBox"></div>
           </div>
