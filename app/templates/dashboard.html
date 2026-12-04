@@ -4,77 +4,191 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gateway Maintenance Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --success: #22c55e;
+      --bg: #f2f5f1;
+      --card-bg: #ffffff;
+      --sidebar-bg: #fafcf9;
+      --border: #e2e8f0;
+      --border-focus: #cbd5e1;
+      --text: #1a202c;
+      --text-muted: #718096;
+      --primary: #96f551;
+      --primary-hover: #86e443;
+      --primary-text: #111827;
+      --success: #10b981;
       --danger: #ef4444;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
-    .container { max-width: 900px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-    h1 { margin: 0; font-size: 1.5rem; }
-    .badge { background: rgba(56, 189, 248, 0.15); color: var(--accent); padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
-    .card h2 { margin: 0 0 8px; font-size: 1.1rem; }
-    .card p { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    input, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 12px; }
-    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; width: 100%; }
-    button:hover { opacity: 0.9; }
-    button.secondary { background: #334155; color: var(--text); margin-top: 8px; }
-    .status { margin-top: 12px; font-size: 0.85rem; padding: 10px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; }
-    .ok { border-color: var(--success); color: var(--success); }
-    .err { border-color: var(--danger); color: var(--danger); }
-    a { color: var(--accent); text-decoration: none; font-size: 0.9rem; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app-layout {
+      width: 100%;
+      max-width: 980px;
+      background: var(--card-bg);
+      border-radius: 28px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.04);
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      overflow: hidden;
+      min-height: 580px;
+    }
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      padding: 36px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 24px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #111827;
+    }
+    .tenant-pill {
+      display: inline-block;
+      background: #edf7e5;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 24px;
+    }
+    .nav-group { display: flex; flex-direction: column; gap: 8px; }
+    .nav-btn {
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .nav-btn.active {
+      background: #ffffff;
+      border-color: var(--border);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .back-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .back-link:hover { color: var(--text); }
+    .main { padding: 36px 40px; display: flex; flex-direction: column; gap: 24px; }
+    .section-title { font-size: 1.35rem; font-weight: 600; margin-bottom: 4px; }
+    .section-sub { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 0.82rem; font-weight: 500; color: var(--text-muted); margin-bottom: 6px; }
+    input, select {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--border-focus); }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-text);
+      border: none;
+      border-radius: 12px;
+      padding: 11px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      background: #f8fafc;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 18px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: #f1f5f9; }
+    .status-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .status-box.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .status-box.err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    @media (max-width: 780px) {
+      .app-layout { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
+  <div class="app-layout">
+    <aside class="sidebar">
       <div>
-        <h1>Maintenance Dashboard</h1>
-        <span class="badge" id="tenantBadge">Tenant: oasis</span>
+        <div class="brand-badge"><span class="brand-dot"></span> Gateway Console</div>
+        <div class="tenant-pill" id="tenantBadge">Tenant: oasis</div>
+        <div class="nav-group">
+          <button class="nav-btn active" onclick="switchTab('flows', this)">WhatsApp Flow Sync</button>
+          <button class="nav-btn" onclick="switchTab('health', this)">Gateway Health</button>
+          <button class="nav-btn" onclick="switchTab('cache', this)">Cache Maintenance</button>
+        </div>
       </div>
-      <a href="/setup">&larr; Back to Setup</a>
-    </header>
+      <a class="back-link" href="/setup">&larr; Back to Setup</a>
+    </aside>
 
-    <div class="grid">
-      <!-- Health Card -->
-      <div class="card">
-        <h2>Gateway Health</h2>
-        <p>Check server status and active tenant configuration.</p>
-        <button onclick="checkHealth()">Check Health</button>
-        <div id="healthStatus" class="status">Ready</div>
-      </div>
-
-      <!-- Cache Maintenance Card -->
-      <div class="card">
-        <h2>Cache Maintenance</h2>
-        <p>Clear cached QR passes, vouchers, or stamps without restarting.</p>
-        <label for="cachePrefix">Cache Scope</label>
-        <select id="cachePrefix">
-          <option value="all">All Caches</option>
-          <option value="qr:">Member QR Passes (qr:)</option>
-          <option value="voucher:">Vouchers (voucher:)</option>
-          <option value="stamp:">Stamp Cards (stamp:)</option>
-        </select>
-        <button onclick="clearCache()">Clear Cache</button>
-        <div id="cacheStatus" class="status">Ready</div>
-      </div>
-
-      <!-- WhatsApp Flow Sync Card -->
-      <div class="card" style="grid-column: 1 / -1;">
-        <h2>WhatsApp Flow Sync &amp; Schema Diff</h2>
-        <p>Compare live CRM form fields against the last published Meta Flow, then create &amp; publish a new Flow if changed.</p>
-        <div class="grid">
+    <main class="main">
+      <!-- Flows Panel -->
+      <section id="panel-flows" class="panel active">
+        <h2 class="section-title">WhatsApp Flow Sync &amp; Schema Diff</h2>
+        <p class="section-sub">Compare live CRM form fields against the last published Meta Flow, then create &amp; publish a new Flow if changed.</p>
+        <div class="grid-2">
           <div>
             <label for="formId">CRM Form ID</label>
             <input id="formId" type="number" value="1" />
@@ -84,12 +198,43 @@
             <input id="flowName" placeholder="e.g. oasis_reg_v2" />
           </div>
         </div>
-        <button onclick="checkFlowStatus()">Check Schema Changes</button>
-        <button class="secondary" onclick="publishNewFlow()">Create &amp; Publish New Meta Flow</button>
-        <button class="secondary" onclick="loadFlows()">List Existing Meta Flows</button>
-        <div id="flowStatus" class="status">Ready</div>
-      </div>
-    </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="checkFlowStatus()">Check Schema Changes</button>
+          <button class="btn-secondary" onclick="publishNewFlow()">Create &amp; Publish New Meta Flow</button>
+          <button class="btn-secondary" onclick="loadFlows()">List Existing Meta Flows</button>
+        </div>
+        <div id="flowStatus" class="status-box">Ready</div>
+      </section>
+
+      <!-- Health Panel -->
+      <section id="panel-health" class="panel">
+        <h2 class="section-title">Gateway Health</h2>
+        <p class="section-sub">Check server status, active mode, and loaded tools.</p>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="checkHealth()">Check Health</button>
+        </div>
+        <div id="healthStatus" class="status-box">Ready</div>
+      </section>
+
+      <!-- Cache Panel -->
+      <section id="panel-cache" class="panel">
+        <h2 class="section-title">Cache Maintenance</h2>
+        <p class="section-sub">Clear cached QR passes, vouchers, or stamps without restarting.</p>
+        <div style="max-width: 360px; margin-bottom: 12px;">
+          <label for="cachePrefix">Cache Scope</label>
+          <select id="cachePrefix">
+            <option value="all">All Caches</option>
+            <option value="qr:">Member QR Passes (qr:)</option>
+            <option value="voucher:">Vouchers (voucher:)</option>
+            <option value="stamp:">Stamp Cards (stamp:)</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="clearCache()">Clear Cache</button>
+        </div>
+        <div id="cacheStatus" class="status-box">Ready</div>
+      </section>
+    </main>
   </div>
 
   <script>
@@ -97,9 +242,16 @@
     const tenantId = params.get('tenant') || 'oasis';
     document.getElementById('tenantBadge').textContent = `Tenant: ${tenantId}`;
 
+    function switchTab(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('panel-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
     function setStatus(id, msg, cls = '') {
       const el = document.getElementById(id);
-      el.className = 'status ' + cls;
+      el.className = 'status-box ' + cls;
       el.textContent = typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2);
     }
 
