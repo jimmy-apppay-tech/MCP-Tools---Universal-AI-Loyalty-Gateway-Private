@@ -2705,7 +2705,7 @@ async def dashboard_publish_new_flow(request: Request):
 
     tid = str(body.get("tenant_id") or tenant_manager.get_current_tenant_id() or "oasis").strip()
     form_id = int(body.get("form_id") or 1)
-    flow_name = str(body.get("flow_name") or f"{tid}_form_{form_id}_{int(time.time())}").strip()
+    raw_name = str(body.get("flow_name") or f"{tid}_form_{form_id}").strip().replace(" ", "_")
 
     waba_id = os.getenv("WABA_ID", "").strip()
     token = (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
@@ -2724,6 +2724,22 @@ async def dashboard_publish_new_flow(request: Request):
 
     headers = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(timeout=20.0) as client:
+        # 0. Auto-version flow_name (_v2, _v3...) if name already exists in WABA
+        existing_names = set()
+        try:
+            list_resp = await client.get(f"https://graph.facebook.com/v21.0/{waba_id}/flows?fields=name&limit=100", headers=headers)
+            for f_item in (list_resp.json().get("data") or []):
+                if f_item.get("name"):
+                    existing_names.add(str(f_item["name"]))
+        except Exception:
+            pass
+        flow_name = raw_name
+        if flow_name in existing_names:
+            ver = 2
+            while f"{raw_name}_v{ver}" in existing_names:
+                ver += 1
+            flow_name = f"{raw_name}_v{ver}"
+
         # 1. Create new Meta Flow
         create_resp = await client.post(
             f"https://graph.facebook.com/v21.0/{waba_id}/flows",
