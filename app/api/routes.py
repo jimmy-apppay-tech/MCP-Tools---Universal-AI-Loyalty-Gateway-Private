@@ -523,7 +523,7 @@ async def _render_and_cache_qr_badge(
                 import httpx
                 from app.services.crm_ticket_service import generate_crm_token
                 s_path = "user/client/settings"
-                s_tok = generate_crm_token(s_path, "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=")
+                s_tok = generate_crm_token(s_path, os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", ""))
                 s_hdrs = {
                     "Accept": "application/json",
                     "Content-Type": "application/json",
@@ -717,7 +717,7 @@ async def get_visual_member_info_pass(
             import httpx
             from app.services.crm_ticket_service import generate_crm_token
             s_path = "user/client/settings"
-            s_tok = generate_crm_token(s_path, "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=")
+            s_tok = generate_crm_token(s_path, os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", ""))
             s_hdrs = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",

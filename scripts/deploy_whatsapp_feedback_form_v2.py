@@ -440,7 +440,7 @@ const senderPhone = $json.phone || $('Extract Dynamic User').item?.json?.senderP
 const gatewayUrl = $('Extract Dynamic User').item?.json?.gatewayUrl || 'https://mcp-tools-universal-ai-loyalty-gateway.onrender.com/api/mcp_runner';
 
 if (action === 'submit_ticket') {
-  const apiKey = 'mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU=';
+  const apiKey = process.env.API_INT_KEY || '';
   const licenseKey = '5012c3d895e6d7d9a9d4bdd387322c7ff2c24274';
   const path = 'user/form/submit/113';
   const token = generateCrmToken(path, apiKey);

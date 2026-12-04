@@ -5,7 +5,7 @@ import httpx
 import asyncio
 
 async def test_fetch():
-    api_key = "mMxHtkx6PP7qSzRpEExlmNLeVUJNel4iaCJpEjHguSU="
+    api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_API_KEY", "")
     license_key = "5012c3d895e6d7d9a9d4bdd387322c7ff2c24274"
     path = "user/outlets"
 
