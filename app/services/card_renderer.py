@@ -690,39 +690,37 @@ def render_member_info_pass(
     draw.text((64, 315), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
     draw.text((64, 380), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
-    # Tier logo + tier name pill (right side of member name, tier name below logo)
+    # Tier logo + tier name (right side of member name, tier name below logo, no background)
     tier_logo_img = None
     if tier_image and str(tier_image).startswith("http"):
         try:
             import httpx
             tr = httpx.get(str(tier_image), timeout=3.0)
             if tr.status_code == 200:
-                tier_logo_img = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((110, 110), Image.Resampling.LANCZOS)
+                tier_logo_img = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((150, 150), Image.Resampling.LANCZOS)
         except Exception:
             pass
 
+    right_anchor_x = W - 64
     if tier_name:
-        t_txt = str(tier_name).strip().upper()[:18]
+        t_txt = str(tier_name).strip().upper()[:22]
         tb = draw.textbbox((0, 0), t_txt, font=f_tier)
         tw = tb[2] - tb[0]
-        pill_w = tw + 40
-        pill_x2 = W - 64
-        pill_x1 = pill_x2 - pill_w
+        block_w = max(150, tw)
+        block_center_x = right_anchor_x - block_w // 2
         if tier_logo_img:
-            logo_x = pill_x1 + (pill_w - 110) // 2
-            img.paste(tier_logo_img, (logo_x, 195), tier_logo_img)
-            pill_y1, pill_y2 = 325, 377
+            img.paste(tier_logo_img, (block_center_x - 75, 170), tier_logo_img)
+            tier_y = 335
         else:
-            pill_y1, pill_y2 = 220, 272
-        draw.rounded_rectangle([pill_x1, pill_y1, pill_x2, pill_y2], radius=26, fill=(245, 180, 50, 255))
-        draw.text((pill_x1 + 20, pill_y1 + 12), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+            tier_y = 225
+        draw.text((block_center_x - tw // 2, tier_y), t_txt, font=f_tier, fill=(55, 65, 81, 255))
     elif tier_logo_img:
-        img.paste(tier_logo_img, (W - 64 - 110, 195), tier_logo_img)
+        img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
 
     # Divider
     draw.line([(64, 500), (W - 64, 500)], fill=(226, 232, 240, 255), width=3)
 
-    # Bottom 3 stat cards
+    # Bottom 3 stat cards (centered text)
     stats = [
         ("POINTS", f"{int(points or 0):,}"),
         ("WALLET", f"{currency} {float(wallet_balance or 0.0):.2f}"),
@@ -735,9 +733,12 @@ def render_member_info_pass(
     for idx, (lbl, val) in enumerate(stats):
         x1 = start_x + idx * (card_w + gap)
         x2 = x1 + card_w
+        cx = x1 + card_w // 2
         draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(248, 250, 252, 255), outline=(226, 232, 240, 255), width=3)
-        draw.text((x1 + 28, y1 + 42), lbl, font=f_lbl, fill=(100, 116, 139, 255))
-        draw.text((x1 + 28, y1 + 120), val, font=f_val, fill=(17, 24, 39, 255))
+        lb = draw.textbbox((0, 0), lbl, font=f_lbl)
+        vb = draw.textbbox((0, 0), val, font=f_val)
+        draw.text((cx - (lb[2] - lb[0]) // 2, y1 + 48), lbl, font=f_lbl, fill=(100, 116, 139, 255))
+        draw.text((cx - (vb[2] - vb[0]) // 2, y1 + 128), val, font=f_val, fill=(17, 24, 39, 255))
 
     out = io.BytesIO()
     img.convert("RGB").save(out, format="PNG")
@@ -1253,39 +1254,37 @@ def render_member_info_pass(
     draw.text((64, 315), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
     draw.text((64, 380), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
-    # Tier logo + tier name pill (right side of member name, tier name below logo)
+    # Tier logo + tier name (right side of member name, tier name below logo, no background)
     tier_logo_img = None
     if tier_image and str(tier_image).startswith("http"):
         try:
             import httpx
             tr = httpx.get(str(tier_image), timeout=3.0)
             if tr.status_code == 200:
-                tier_logo_img = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((110, 110), Image.Resampling.LANCZOS)
+                tier_logo_img = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((150, 150), Image.Resampling.LANCZOS)
         except Exception:
             pass
 
+    right_anchor_x = W - 64
     if tier_name:
-        t_txt = str(tier_name).strip().upper()[:18]
+        t_txt = str(tier_name).strip().upper()[:22]
         tb = draw.textbbox((0, 0), t_txt, font=f_tier)
         tw = tb[2] - tb[0]
-        pill_w = tw + 40
-        pill_x2 = W - 64
-        pill_x1 = pill_x2 - pill_w
+        block_w = max(150, tw)
+        block_center_x = right_anchor_x - block_w // 2
         if tier_logo_img:
-            logo_x = pill_x1 + (pill_w - 110) // 2
-            img.paste(tier_logo_img, (logo_x, 195), tier_logo_img)
-            pill_y1, pill_y2 = 325, 377
+            img.paste(tier_logo_img, (block_center_x - 75, 170), tier_logo_img)
+            tier_y = 335
         else:
-            pill_y1, pill_y2 = 220, 272
-        draw.rounded_rectangle([pill_x1, pill_y1, pill_x2, pill_y2], radius=26, fill=(245, 180, 50, 255))
-        draw.text((pill_x1 + 20, pill_y1 + 12), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+            tier_y = 225
+        draw.text((block_center_x - tw // 2, tier_y), t_txt, font=f_tier, fill=(55, 65, 81, 255))
     elif tier_logo_img:
-        img.paste(tier_logo_img, (W - 64 - 110, 195), tier_logo_img)
+        img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
 
     # Divider
     draw.line([(64, 500), (W - 64, 500)], fill=(226, 232, 240, 255), width=3)
 
-    # Bottom 3 stat cards
+    # Bottom 3 stat cards (centered text)
     stats = [
         ("POINTS", f"{int(points or 0):,}"),
         ("WALLET", f"{currency} {float(wallet_balance or 0.0):.2f}"),
@@ -1298,9 +1297,12 @@ def render_member_info_pass(
     for idx, (lbl, val) in enumerate(stats):
         x1 = start_x + idx * (card_w + gap)
         x2 = x1 + card_w
+        cx = x1 + card_w // 2
         draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(248, 250, 252, 255), outline=(226, 232, 240, 255), width=3)
-        draw.text((x1 + 28, y1 + 42), lbl, font=f_lbl, fill=(100, 116, 139, 255))
-        draw.text((x1 + 28, y1 + 120), val, font=f_val, fill=(17, 24, 39, 255))
+        lb = draw.textbbox((0, 0), lbl, font=f_lbl)
+        vb = draw.textbbox((0, 0), val, font=f_val)
+        draw.text((cx - (lb[2] - lb[0]) // 2, y1 + 48), lbl, font=f_lbl, fill=(100, 116, 139, 255))
+        draw.text((cx - (vb[2] - vb[0]) // 2, y1 + 128), val, font=f_val, fill=(17, 24, 39, 255))
 
     out = io.BytesIO()
     img.convert("RGB").save(out, format="PNG")
