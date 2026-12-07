@@ -45,7 +45,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_profile\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"fields\": [\n        \"basic\",\n        \"tier\",\n        \"points\"\n      ]\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_profile\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"fields\": [\n        \"basic\",\n        \"tier\",\n        \"points\"\n      ]\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -79,7 +79,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_points_transaction\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_points_transaction\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -113,7 +113,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_transaction\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_transaction\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -147,7 +147,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_status\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_status\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\"\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -215,7 +215,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_owned_list\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"status\": \"active\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_owned_list\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"status\": \"active\"\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -249,7 +249,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_list\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"list_redeemable\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_list\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"action\": \"list_redeemable\"\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -283,7 +283,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_pass\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"show_pass\",\n      \"voucher_or_campaign_id\": \"23808\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_pass\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"action\": \"show_pass\",\n      \"voucher_or_campaign_id\": \"23808\"\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/read",
@@ -458,7 +458,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_update_profile\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"data\": {\n        \"fullname\": \"Jimmy Updated\"\n      }\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_update_profile\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"data\": {\n        \"fullname\": \"Jimmy Updated\"\n      }\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/write",
@@ -492,7 +492,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"reward_claim\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"claim\",\n      \"voucher_or_campaign_id\": \"123\",\n      \"reward_amount\": 1,\n      \"idempotency_key\": \"claim-001\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"reward_claim\",\n    \"arguments\": {\n      \"user_id\": \"60123456789\",\n      \"action\": \"claim\",\n      \"voucher_or_campaign_id\": \"123\",\n      \"reward_amount\": 1,\n      \"idempotency_key\": \"claim-001\"\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/mcp/write",

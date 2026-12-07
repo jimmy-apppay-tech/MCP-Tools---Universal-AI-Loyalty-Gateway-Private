@@ -25,7 +25,7 @@ curl -X POST http://app360-mcp:8000/mcp/read \
   -H "Content-Type: application/json" \
   -H "x-tenant-id: <tenant_id>" \
   -H "Authorization: Bearer <api_key>" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"601130516004","fields":["points"]}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"60123456789","fields":["points"]}}}'
 ```
 
 ## Tools

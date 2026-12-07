@@ -106,7 +106,7 @@
   -H "Content-Type: application/json" \
   -H "x-tenant-id: &lt;tenant_id&gt;" \
   -H "Authorization: Bearer &lt;api_key&gt;" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"601130516004","fields":["points"]}}}'</pre>
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"member_profile","arguments":{"user_id":"60123456789","fields":["points"]}}}'</pre>
 
     <h2>Tools</h2>
     <p class="muted"><code>*</code> = required &nbsp;·&nbsp; <code>user_id</code> accepts a <strong>CRM user ID or phone number</strong>.<br/>
@@ -130,7 +130,7 @@
   "params": {
     "name": "member_profile",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "fields": [
         "basic",
         "tier",
@@ -146,7 +146,7 @@
   "params": {
     "name": "member_points_transaction",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "limit": 5,
       "offset": 0
     }
@@ -159,7 +159,7 @@
   "params": {
     "name": "member_transaction",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "limit": 5,
       "offset": 0
     }
@@ -172,7 +172,7 @@
   "params": {
     "name": "member_status",
     "arguments": {
-      "user_id": "601130516004"
+      "user_id": "60123456789"
     }
   }
 }</pre></details></td><td><span class="badge">Read</span></td><td>Check if a phone number is already registered or available.</td><td><code>GET /search/user</code></td><td><code>user_id / phone*</code></td><td><code>status</code> (<code>already_registered</code>, <code>available</code>), <code>user_id</code></td></tr>
@@ -209,7 +209,7 @@
   "params": {
     "name": "member_update_profile",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "data": {
         "fullname": "Jimmy Updated"
       }
@@ -223,7 +223,7 @@
   "params": {
     "name": "voucher_owned_list",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "status": "active"
     }
   }
@@ -235,7 +235,7 @@
   "params": {
     "name": "voucher_list",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "action": "list_redeemable"
     }
   }
@@ -247,7 +247,7 @@
   "params": {
     "name": "voucher_pass",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "action": "show_pass",
       "voucher_or_campaign_id": "23808"
     }
@@ -260,7 +260,7 @@
   "params": {
     "name": "reward_claim",
     "arguments": {
-      "user_id": "601130516004",
+      "user_id": "60123456789",
       "action": "claim",
       "voucher_or_campaign_id": "123",
       "reward_amount": 1,
