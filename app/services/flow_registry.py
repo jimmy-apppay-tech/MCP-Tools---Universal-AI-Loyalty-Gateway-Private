@@ -97,3 +97,21 @@ def record_published_flow(
     reg[key] = entry
     _save_registry(reg)
     return entry
+
+
+def get_custom_forms(tenant_id: str) -> List[Dict[str, str]]:
+    reg = _load_registry()
+    key = f"{tenant_id.strip().lower()}:custom_forms"
+    return reg.get(key, [])
+
+
+def add_custom_form(tenant_id: str, form_id: str, label: str) -> List[Dict[str, str]]:
+    reg = _load_registry()
+    key = f"{tenant_id.strip().lower()}:custom_forms"
+    forms = reg.get(key, [])
+    clean_id = str(form_id).strip()
+    if not any(str(f.get("id")) == clean_id for f in forms):
+        forms.append({"id": clean_id, "label": str(label or "Custom Form").strip()})
+    reg[key] = forms
+    _save_registry(reg)
+    return forms

@@ -552,12 +552,12 @@
       }
     }
 
-    const FORM_STORE_KEY = `custom_forms_${tenantId}`;
-    function loadCustomForms() {
+    async function loadCustomForms() {
       const sel = document.getElementById('formId');
       try {
-        const saved = JSON.parse(localStorage.getItem(FORM_STORE_KEY) || '[]');
-        for (const f of saved) {
+        const res = await fetch(`/api/v2/dashboard/forms?tenant_id=${encodeURIComponent(tenantId)}`);
+        const data = await res.json();
+        for (const f of (data.forms || [])) {
           if (![...sel.options].some(o => String(o.value) === String(f.id))) {
             const opt = document.createElement('option');
             opt.value = f.id;
@@ -568,21 +568,23 @@
       } catch (e) {}
     }
 
-    function addCustomForm() {
+    async function addCustomForm() {
       const id = prompt('Enter CRM Form ID (e.g. 113):');
       if (!id || !id.trim()) return;
       const cleanId = id.trim();
-      const label = prompt(`Enter label for Form ${cleanId} (e.g. App Feedback, Survey):`, 'Custom Form') || 'Custom Form';
+      const label = (prompt(`Enter label for Form ${cleanId} (e.g. App Feedback, Survey):`, 'Custom Form') || 'Custom Form').trim();
       const sel = document.getElementById('formId');
       if (![...sel.options].some(o => String(o.value) === cleanId)) {
         const opt = document.createElement('option');
         opt.value = cleanId;
-        opt.textContent = `Form ${cleanId} — ${label.trim()}`;
+        opt.textContent = `Form ${cleanId} — ${label}`;
         sel.appendChild(opt);
         try {
-          const saved = JSON.parse(localStorage.getItem(FORM_STORE_KEY) || '[]');
-          saved.push({ id: cleanId, label: label.trim() });
-          localStorage.setItem(FORM_STORE_KEY, JSON.stringify(saved));
+          await fetch('/api/v2/dashboard/forms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tenant_id: tenantId, form_id: cleanId, label })
+          });
         } catch (e) {}
       }
       sel.value = cleanId;

@@ -2653,6 +2653,30 @@ async def dashboard_clear_cache(request: Request):
     return {"success": True, "cleared_prefix": prefix}
 
 
+@router.get("/api/v2/dashboard/forms")
+async def dashboard_get_forms(tenant_id: Optional[str] = Query(None)):
+    """Returns server-saved custom CRM forms for the tenant."""
+    from app.services.flow_registry import get_custom_forms
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    return {"success": True, "forms": get_custom_forms(tid)}
+
+
+@router.post("/api/v2/dashboard/forms")
+async def dashboard_add_form(request: Request):
+    """Saves a custom CRM form to the server registry."""
+    from app.services.flow_registry import add_custom_form
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    tid = str(body.get("tenant_id") or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    form_id = str(body.get("form_id") or "").strip()
+    label = str(body.get("label") or "Custom Form").strip()
+    if not form_id:
+        return {"success": False, "error": "form_id is required."}
+    return {"success": True, "forms": add_custom_form(tid, form_id, label)}
+
+
 @router.get("/api/v2/dashboard/tools_status")
 async def dashboard_tools_status():
     """Returns all 15 canonical MCP tools from registry.py and their HTTP-style status."""
