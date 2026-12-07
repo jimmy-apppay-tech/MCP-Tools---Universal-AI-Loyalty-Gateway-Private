@@ -6,8 +6,6 @@ class Settings(BaseSettings):
     CRM_BASE_URL: str = "https://oasis.api.app360.my/client"
     API_EXT_KEY: str = ""
     API_INT_KEY: str = ""
-    CRM_API_KEY: str = ""
-    CRM_MOBILE_API_KEY: str = ""
 
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000
@@ -24,7 +22,7 @@ class Settings(BaseSettings):
 
     def get_allowed_keys_list(self) -> List[str]:
         keys = [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]
-        for extra in (self.API_EXT_KEY, self.CRM_API_KEY):
+        for extra in (self.API_EXT_KEY,):
             if extra and extra.strip() not in keys:
                 keys.append(extra.strip())
         return keys
