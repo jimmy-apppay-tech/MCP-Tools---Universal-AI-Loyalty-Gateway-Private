@@ -237,11 +237,12 @@
         <div class="grid-2" style="max-width: 600px;">
           <div>
             <label for="formId">CRM Form</label>
-            <select id="formId" onchange="checkFlowStatus()">
-              <option value="1">Form 1 — Registration</option>
-              <option value="2">Form 2 — Profile</option>
-              <option value="113">Form 113 — Support</option>
-            </select>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <select id="formId" onchange="checkFlowStatus()">
+                <option value="1">Form 1 — Registration</option>
+              </select>
+              <button type="button" class="btn-secondary" style="padding:10px 14px; font-weight:700;" title="Add CRM Form" onclick="addCustomForm()">+</button>
+            </div>
           </div>
           <div>
             <label for="flowName">Flow Name</label>
@@ -551,6 +552,44 @@
       }
     }
 
+    const FORM_STORE_KEY = `custom_forms_${tenantId}`;
+    function loadCustomForms() {
+      const sel = document.getElementById('formId');
+      try {
+        const saved = JSON.parse(localStorage.getItem(FORM_STORE_KEY) || '[]');
+        for (const f of saved) {
+          if (![...sel.options].some(o => String(o.value) === String(f.id))) {
+            const opt = document.createElement('option');
+            opt.value = f.id;
+            opt.textContent = `Form ${f.id} — ${f.label}`;
+            sel.appendChild(opt);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function addCustomForm() {
+      const id = prompt('Enter CRM Form ID (e.g. 113):');
+      if (!id || !id.trim()) return;
+      const cleanId = id.trim();
+      const label = prompt(`Enter label for Form ${cleanId} (e.g. App Feedback, Survey):`, 'Custom Form') || 'Custom Form';
+      const sel = document.getElementById('formId');
+      if (![...sel.options].some(o => String(o.value) === cleanId)) {
+        const opt = document.createElement('option');
+        opt.value = cleanId;
+        opt.textContent = `Form ${cleanId} — ${label.trim()}`;
+        sel.appendChild(opt);
+        try {
+          const saved = JSON.parse(localStorage.getItem(FORM_STORE_KEY) || '[]');
+          saved.push({ id: cleanId, label: label.trim() });
+          localStorage.setItem(FORM_STORE_KEY, JSON.stringify(saved));
+        } catch (e) {}
+      }
+      sel.value = cleanId;
+      checkFlowStatus();
+    }
+
+    loadCustomForms();
     checkHealth();
     checkFlowStatus();
   </script>
