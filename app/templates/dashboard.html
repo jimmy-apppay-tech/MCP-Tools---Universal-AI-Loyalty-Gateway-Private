@@ -400,13 +400,62 @@
       document.getElementById('rightDrawer').classList.remove('open');
     }
 
+    function renderFlowPreviewHtml(flowJson) {
+      try {
+        const obj = typeof flowJson === 'string' ? JSON.parse(flowJson) : flowJson;
+        const scr = (obj.screens && obj.screens[0]) || {};
+        const children = (scr.layout && scr.layout.children) || [];
+        const itemsHtml = children.map(c => {
+          const t = c.type || '';
+          if (t === 'TextHeading') return `<div style="font-weight:700;font-size:1.05rem;margin:6px 0 4px;color:#111827;">${c.text || ''}</div>`;
+          if (t === 'TextSubheading') return `<div style="font-weight:600;font-size:0.9rem;margin:4px 0;color:#374151;">${c.text || ''}</div>`;
+          if (t === 'TextBody' || t === 'TextCaption') return `<div style="font-size:0.8rem;margin:4px 0 8px;color:#4b5563;">${c.text || ''}</div>`;
+          if (t === 'TextInput' || t === 'TextArea' || t === 'DatePicker') {
+            return `<div style="margin:8px 0;"><div style="font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:3px;">${c.label || c.name || t}${c.required ? ' *' : ''}</div><div style="border:1px solid #d1d5db;border-radius:8px;padding:7px 10px;font-size:0.8rem;color:#9ca3af;background:#fff;">${c['helper-text'] || c.label || t}</div></div>`;
+          }
+          if (t === 'Dropdown' || t === 'RadioButtonsGroup' || t === 'CheckboxGroup') {
+            const opts = (c['data-source'] || []).slice(0, 3).map(o => o.title || o.id).join(', ');
+            return `<div style="margin:8px 0;"><div style="font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:3px;">${c.label || c.name || t}${c.required ? ' *' : ''}</div><div style="border:1px solid #d1d5db;border-radius:8px;padding:7px 10px;font-size:0.8rem;color:#6b7280;background:#fff;">${opts || 'Select option...'} ▾</div></div>`;
+          }
+          if (t === 'Footer') {
+            return `<div style="margin-top:14px;background:#16a34a;color:#fff;text-align:center;padding:9px;border-radius:999px;font-weight:600;font-size:0.82rem;">${c.label || 'Submit'}</div>`;
+          }
+          return '';
+        }).join('');
+        return `<div style="background:#f3f4f6;border:1px solid #e5e7eb;border-radius:16px;padding:14px;max-width:320px;margin:0 auto;">
+          <div style="font-size:0.75rem;font-weight:600;color:#6b7280;margin-bottom:8px;border-bottom:1px solid #e5e7eb;padding-bottom:6px;">${scr.title || scr.id || 'Flow Preview'}</div>
+          ${itemsHtml || '<div style="color:#9ca3af;font-size:0.8rem;">No layout components found.</div>'}
+        </div>`;
+      } catch (err) {
+        return `<div class="status-box err">Invalid JSON: ${err.message}</div>`;
+      }
+    }
+
+    function updateLiveFlowPreview() {
+      const ta = document.getElementById('flowJsonEditor');
+      const box = document.getElementById('flowPhonePreview');
+      if (ta && box) box.innerHTML = renderFlowPreviewHtml(ta.value);
+    }
+
     async function previewFlowJson() {
       const formId = Number(document.getElementById('formId').value || 1);
       openDrawer(`Flow JSON (Form ${formId})`, 'Generating Flow JSON...');
       try {
         const res = await fetch(`/api/v2/flow/compiled_json?tenant_id=${encodeURIComponent(tenantId)}&form_id=${formId}`);
-        const data = await res.json();
-        openDrawer(`Flow JSON (Form ${formId})`, data, res.ok ? 'ok' : 'err');
+        const txt = await res.text();
+        if (!txt) throw new Error(`HTTP ${res.status} (empty response)`);
+        const data = JSON.parse(txt);
+        const pretty = JSON.stringify(data.flow_json || data, null, 2);
+        const html = `
+          <div style="margin-bottom:12px;">
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
+            <div id="flowPhonePreview">${renderFlowPreviewHtml(pretty)}</div>
+          </div>
+          <div>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
+            <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;height:280px;font-family:'JetBrains Mono',monospace;font-size:0.74rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+          </div>`;
+        openDrawerHtml(`Flow JSON & Preview (Form ${formId})`, html);
       } catch (e) {
         openDrawer(`Flow JSON (Form ${formId})`, e.message, 'err');
       }
