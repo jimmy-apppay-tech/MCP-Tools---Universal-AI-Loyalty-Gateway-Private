@@ -671,12 +671,12 @@ def render_member_info_pass(
 
     # Top header band
     draw.rectangle([0, 0, W, 220], fill=(*hdr_rgb, 255))
-    f_brand = get_font(52, bold=True)
+    f_brand = get_font(60, bold=True)
     f_tier = get_font(28, bold=True)
-    f_name = get_font(56, bold=True)
-    f_meta = get_font(34, bold=False)
-    f_lbl = get_font(24, bold=True)
-    f_val = get_font(44, bold=True)
+    f_name = get_font(68, bold=True)
+    f_meta = get_font(42, bold=False)
+    f_lbl = get_font(28, bold=True)
+    f_val = get_font(52, bold=True)
 
     b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
     draw.text((64, 82), b_txt, font=f_brand, fill=(*txt_rgb, 255))
@@ -1213,12 +1213,12 @@ def render_member_info_pass(
 
     # Top header band
     draw.rectangle([0, 0, W, 220], fill=(*hdr_rgb, 255))
-    f_brand = get_font(52, bold=True)
+    f_brand = get_font(60, bold=True)
     f_tier = get_font(28, bold=True)
-    f_name = get_font(56, bold=True)
-    f_meta = get_font(34, bold=False)
-    f_lbl = get_font(24, bold=True)
-    f_val = get_font(44, bold=True)
+    f_name = get_font(68, bold=True)
+    f_meta = get_font(42, bold=False)
+    f_lbl = get_font(28, bold=True)
+    f_val = get_font(52, bold=True)
 
     b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
     draw.text((64, 82), b_txt, font=f_brand, fill=(*txt_rgb, 255))
