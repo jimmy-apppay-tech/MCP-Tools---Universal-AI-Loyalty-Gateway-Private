@@ -639,7 +639,89 @@ def render_member_info_pass(
     logo_path: Optional[str] = None,
     currency: str = "RM",
 ) -> io.BytesIO:
-    """Renders a 1080x760 full-bleed Member Pass card (no QR) with Space Grotesk typography."""
+    """Renders a 1:1 (1000x1000) Member Info Profile card with large Montserrat typography."""
+    from datetime import datetime
+
+    def _hex_to_rgb(hx: str, default=(22, 22, 24)):
+        try:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except Exception:
+            pass
+        return default
+
+    def _fmt_bday(raw: str) -> str:
+        s = str(raw or "").strip()
+        if not s or s.lower() in ("none", "null", "0000-00-00"):
+            return "Not Set"
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s[:10], fmt).strftime("%d-%b-%Y")
+            except Exception:
+                pass
+        return s
+
+    W, H = 1000, 1000
+    img = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(img)
+
+    hdr_rgb = _hex_to_rgb(header_bg, (22, 22, 24))
+    txt_rgb = _hex_to_rgb(header_text, (255, 255, 255))
+
+    # Top header band
+    draw.rectangle([0, 0, W, 220], fill=(*hdr_rgb, 255))
+    f_brand = get_font(52, bold=True)
+    f_tier = get_font(28, bold=True)
+    f_name = get_font(56, bold=True)
+    f_meta = get_font(34, bold=False)
+    f_lbl = get_font(24, bold=True)
+    f_val = get_font(44, bold=True)
+
+    b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
+    draw.text((64, 82), b_txt, font=f_brand, fill=(*txt_rgb, 255))
+
+    if tier_name:
+        t_txt = str(tier_name).strip().upper()[:18]
+        tb = draw.textbbox((0, 0), t_txt, font=f_tier)
+        tw = tb[2] - tb[0]
+        pill_x1 = W - 64 - tw - 44
+        draw.rounded_rectangle([pill_x1, 78, W - 64, 142], radius=32, fill=(245, 180, 50, 255))
+        draw.text((pill_x1 + 22, 92), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+
+    # Member details
+    m_txt = (member_name or "Member").strip()[:24]
+    draw.text((64, 290), m_txt, font=f_name, fill=(17, 24, 39, 255))
+
+    phone_disp = str(phone or "Not Set").strip()
+    bday_disp = _fmt_bday(birthday)
+    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(75, 85, 99, 255))
+    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(75, 85, 99, 255))
+
+    # Divider
+    draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
+
+    # Bottom 3 stat cards
+    stats = [
+        ("POINTS", f"{int(points or 0):,}"),
+        ("WALLET", f"{currency} {float(wallet_balance or 0.0):.2f}"),
+        ("VOUCHERS", f"{int(vouchers_count or 0)}"),
+    ]
+    card_w = 270
+    gap = 31
+    start_x = 64
+    y1, y2 = 620, 880
+    for idx, (lbl, val) in enumerate(stats):
+        x1 = start_x + idx * (card_w + gap)
+        x2 = x1 + card_w
+        draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(248, 250, 252, 255), outline=(226, 232, 240, 255), width=3)
+        draw.text((x1 + 28, y1 + 42), lbl, font=f_lbl, fill=(100, 116, 139, 255))
+        draw.text((x1 + 28, y1 + 120), val, font=f_val, fill=(17, 24, 39, 255))
+
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="PNG")
+    out.seek(0)
+    return out
     from datetime import datetime
 
     def _hex_to_rgb(hx: str, default=(22, 22, 24)):
@@ -1099,7 +1181,89 @@ def render_member_info_pass(
     logo_path: Optional[str] = None,
     currency: str = "RM",
 ) -> io.BytesIO:
-    """Renders a 1080x760 full-bleed Member Pass card (no QR) with Space Grotesk typography."""
+    """Renders a 1:1 (1000x1000) Member Info Profile card with large Montserrat typography."""
+    from datetime import datetime
+
+    def _hex_to_rgb(hx: str, default=(22, 22, 24)):
+        try:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except Exception:
+            pass
+        return default
+
+    def _fmt_bday(raw: str) -> str:
+        s = str(raw or "").strip()
+        if not s or s.lower() in ("none", "null", "0000-00-00"):
+            return "Not Set"
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s[:10], fmt).strftime("%d-%b-%Y")
+            except Exception:
+                pass
+        return s
+
+    W, H = 1000, 1000
+    img = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(img)
+
+    hdr_rgb = _hex_to_rgb(header_bg, (22, 22, 24))
+    txt_rgb = _hex_to_rgb(header_text, (255, 255, 255))
+
+    # Top header band
+    draw.rectangle([0, 0, W, 220], fill=(*hdr_rgb, 255))
+    f_brand = get_font(52, bold=True)
+    f_tier = get_font(28, bold=True)
+    f_name = get_font(56, bold=True)
+    f_meta = get_font(34, bold=False)
+    f_lbl = get_font(24, bold=True)
+    f_val = get_font(44, bold=True)
+
+    b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
+    draw.text((64, 82), b_txt, font=f_brand, fill=(*txt_rgb, 255))
+
+    if tier_name:
+        t_txt = str(tier_name).strip().upper()[:18]
+        tb = draw.textbbox((0, 0), t_txt, font=f_tier)
+        tw = tb[2] - tb[0]
+        pill_x1 = W - 64 - tw - 44
+        draw.rounded_rectangle([pill_x1, 78, W - 64, 142], radius=32, fill=(245, 180, 50, 255))
+        draw.text((pill_x1 + 22, 92), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+
+    # Member details
+    m_txt = (member_name or "Member").strip()[:24]
+    draw.text((64, 290), m_txt, font=f_name, fill=(17, 24, 39, 255))
+
+    phone_disp = str(phone or "Not Set").strip()
+    bday_disp = _fmt_bday(birthday)
+    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(75, 85, 99, 255))
+    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(75, 85, 99, 255))
+
+    # Divider
+    draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
+
+    # Bottom 3 stat cards
+    stats = [
+        ("POINTS", f"{int(points or 0):,}"),
+        ("WALLET", f"{currency} {float(wallet_balance or 0.0):.2f}"),
+        ("VOUCHERS", f"{int(vouchers_count or 0)}"),
+    ]
+    card_w = 270
+    gap = 31
+    start_x = 64
+    y1, y2 = 620, 880
+    for idx, (lbl, val) in enumerate(stats):
+        x1 = start_x + idx * (card_w + gap)
+        x2 = x1 + card_w
+        draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(248, 250, 252, 255), outline=(226, 232, 240, 255), width=3)
+        draw.text((x1 + 28, y1 + 42), lbl, font=f_lbl, fill=(100, 116, 139, 255))
+        draw.text((x1 + 28, y1 + 120), val, font=f_val, fill=(17, 24, 39, 255))
+
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="PNG")
+    out.seek(0)
+    return out
     from datetime import datetime
 
     def _hex_to_rgb(hx: str, default=(22, 22, 24)):
