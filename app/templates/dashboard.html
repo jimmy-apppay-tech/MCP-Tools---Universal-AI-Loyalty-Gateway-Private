@@ -456,6 +456,40 @@
       if (ta && box) box.innerHTML = renderFlowPreviewHtml(ta.value);
     }
 
+    async function publishCustomJson() {
+      const nameEl = document.getElementById('customFlowName');
+      const editorEl = document.getElementById('flowJsonEditor');
+      const statusEl = document.getElementById('customPublishStatus');
+      const flowName = (nameEl?.value || '').trim();
+      if (!flowName) {
+        statusEl.innerHTML = '<div class="status-box err">Please enter a Flow Name first.</div>';
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(editorEl.value);
+      } catch (e) {
+        statusEl.innerHTML = `<div class="status-box err">Invalid JSON: ${e.message}</div>`;
+        return;
+      }
+      statusEl.innerHTML = '<div class="status-box">Creating & publishing Flow to Meta...</div>';
+      try {
+        const res = await fetch('/api/v2/dashboard/publish_custom_flow', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ flow_name: flowName, flow_json: parsed }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          statusEl.innerHTML = `<div class="status-box ok">Published! Flow ID: <strong>${data.flow_id}</strong> (${data.flow_name})</div>`;
+        } else {
+          statusEl.innerHTML = `<div class="status-box err">${data.error || 'Publish failed'}</div>`;
+        }
+      } catch (e) {
+        statusEl.innerHTML = `<div class="status-box err">${e.message}</div>`;
+      }
+    }
+
     async function previewFlowJson() {
       const formId = Number(document.getElementById('formId').value || 1);
       openDrawer(`Flow JSON (Form ${formId})`, 'Generating Flow JSON...');
@@ -470,6 +504,11 @@
             <div style="display:flex;flex-direction:column;">
               <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
               <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+                <input id="customFlowName" type="text" placeholder="Flow Name (e.g. oasis_detail_v1)" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;" />
+                <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
+              </div>
+              <div id="customPublishStatus" style="margin-top:8px;"></div>
             </div>
             <div>
               <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>

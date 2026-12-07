@@ -2709,6 +2709,40 @@ async def dashboard_add_form(request: Request):
     return {"success": True, "forms": add_custom_form(tid, form_id, label)}
 
 
+@router.post("/api/v2/dashboard/publish_custom_flow")
+async def dashboard_publish_custom_flow(request: Request):
+    """Creates, uploads custom Flow JSON, and publishes a standalone Meta Flow."""
+    import json as _json
+    from app.mcp.registry import registry as mcp_registry
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    flow_name = str(body.get("flow_name") or "").strip()
+    raw_json = body.get("flow_json")
+    if not flow_name:
+        return {"success": False, "error": "flow_name is required."}
+    if isinstance(raw_json, str):
+        try:
+            raw_json = _json.loads(raw_json)
+        except Exception as e:
+            return {"success": False, "error": f"Invalid flow_json: {e}"}
+    if not isinstance(raw_json, dict):
+        return {"success": False, "error": "flow_json must be a JSON object."}
+
+    c_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "create", "flow_name": flow_name, "categories": ["OTHER"]})
+    flow_id = (c_res or {}).get("flow_id") or ((c_res or {}).get("data") or {}).get("id")
+    if not flow_id:
+        return {"success": False, "error": f"Create failed: {c_res}"}
+
+    u_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "update_json", "flow_id": str(flow_id), "flow_json": _json.dumps(raw_json)})
+    if not (u_res or {}).get("success", True):
+        return {"success": False, "error": f"Upload JSON failed: {u_res}"}
+
+    p_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "publish", "flow_id": str(flow_id)})
+    return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_res}
+
+
 @router.get("/api/v2/dashboard/tools_status")
 async def dashboard_tools_status():
     """Returns all 15 canonical MCP tools from registry.py and their HTTP-style status."""
