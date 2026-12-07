@@ -499,6 +499,7 @@ async def execute_redemption(
             "action": "claim_stamp",
             "user_id": str(actual_uid),
             "password_verified": True,
+            "member_secret": secret,
             "message": "🎉 Stamp reward claimed successfully! Your reward is now in your wallet." if ok else str(claim_res.get("message") if isinstance(claim_res, dict) else "Could not claim stamp reward."),
             "crm_response": claim_res,
         }
