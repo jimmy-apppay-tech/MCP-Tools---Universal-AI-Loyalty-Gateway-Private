@@ -182,30 +182,51 @@ def _render_compact_4_3_stamp_card(
     member_name: str,
     current_stamps: int,
     target_stamps: int,
+    stamp_img_data: Optional[bytes] = None,
 ) -> io.BytesIO:
     """Render a 4:3 (1200x900) black-background Montserrat stamp card for targets <= 10."""
     W, H = 1200, 900
     img = Image.new("RGBA", (W, H), (13, 13, 15, 255))
     draw = ImageDraw.Draw(img)
 
-    title_font = get_font(48, bold=True)
-    footer_font = get_font(26, bold=True)
-    name_font = get_font(26, bold=False)
+    title_font = get_font(64, bold=True)
+    footer_font = get_font(36, bold=True)
+    name_font = get_font(36, bold=False)
 
     # Top: Campaign name only
     title = (campaign_name or "STAMP REWARD").strip().upper()
-    draw.text((72, 64), title[:34], font=title_font, fill=(255, 255, 255, 255))
+    draw.text((72, 60), title[:26], font=title_font, fill=(255, 255, 255, 255))
 
     # Center: 2 rows of up to 5 stamp circles
     cols = min(5, max(1, target_stamps))
     rows = 2 if target_stamps > 5 else 1
-    r = 68
-    gap_x = 36
-    gap_y = 40
+    r = 74
+    gap_x = 34
+    gap_y = 38
     grid_w = cols * (2 * r) + (cols - 1) * gap_x
     grid_h = rows * (2 * r) + (rows - 1) * gap_y
     start_x = (W - grid_w) // 2 + r
     start_y = (H - grid_h) // 2 + r
+
+    # Pre-build circular stamp icon from stamp_img_data if provided
+    stamp_icon = None
+    ir = r - 8
+    if stamp_img_data:
+        try:
+            s_img = Image.open(io.BytesIO(stamp_img_data)).convert("RGBA")
+            d_size = ir * 2
+            ow, oh = s_img.size
+            scale = max(d_size / ow, d_size / oh)
+            s_resized = s_img.resize((int(ow * scale), int(oh * scale)), Image.Resampling.LANCZOS)
+            cx0 = (s_resized.width - d_size) // 2
+            cy0 = (s_resized.height - d_size) // 2
+            s_cropped = s_resized.crop((cx0, cy0, cx0 + d_size, cy0 + d_size))
+            mask = Image.new("L", (d_size, d_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, d_size, d_size), fill=255)
+            stamp_icon = Image.new("RGBA", (d_size, d_size), (0, 0, 0, 0))
+            stamp_icon.paste(s_cropped, (0, 0), mask)
+        except Exception:
+            stamp_icon = None
 
     for i in range(target_stamps):
         row = i // 5
@@ -213,25 +234,26 @@ def _render_compact_4_3_stamp_card(
         cx = start_x + col * (2 * r + gap_x)
         cy = start_y + row * (2 * r + gap_y)
         if i < current_stamps:
-            # Earned: lime-green outer ring + yellow smiley
+            # Earned: lime-green outer ring + CRM stamp image (or smiley fallback)
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(150, 245, 81, 255))
-            ir = r - 10
-            draw.ellipse([cx - ir, cy - ir, cx + ir, cy + ir], fill=(250, 204, 21, 255), outline=(24, 24, 27, 255), width=3)
-            # Smiley eyes & mouth
-            draw.ellipse([cx - 20, cy - 16, cx - 10, cy - 6], fill=(24, 24, 27, 255))
-            draw.ellipse([cx + 10, cy - 16, cx + 20, cy - 6], fill=(24, 24, 27, 255))
-            draw.arc([cx - 24, cy - 8, cx + 24, cy + 26], start=15, end=165, fill=(24, 24, 27, 255), width=4)
+            if stamp_icon is not None:
+                img.paste(stamp_icon, (cx - ir, cy - ir), stamp_icon)
+            else:
+                draw.ellipse([cx - ir, cy - ir, cx + ir, cy + ir], fill=(250, 204, 21, 255), outline=(24, 24, 27, 255), width=3)
+                draw.ellipse([cx - 20, cy - 16, cx - 10, cy - 6], fill=(24, 24, 27, 255))
+                draw.ellipse([cx + 10, cy - 16, cx + 20, cy - 6], fill=(24, 24, 27, 255))
+                draw.arc([cx - 24, cy - 8, cx + 24, cy + 26], start=15, end=165, fill=(24, 24, 27, 255), width=4)
         else:
             # Empty slot
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(32, 34, 38, 255), outline=(90, 96, 106, 255), width=3)
 
     # Bottom: progress on left, member name on right
-    draw.text((72, H - 92), f"{current_stamps} / {target_stamps} STAMPS", font=footer_font, fill=(150, 245, 81, 255))
+    draw.text((72, H - 102), f"{current_stamps} / {target_stamps} STAMPS", font=footer_font, fill=(150, 245, 81, 255))
     if member_name:
-        m_txt = member_name.strip().upper()[:28]
+        m_txt = member_name.strip().upper()[:24]
         bbox = draw.textbbox((0, 0), m_txt, font=name_font)
         mw = bbox[2] - bbox[0]
-        draw.text((W - 72 - mw, H - 92), m_txt, font=name_font, fill=(209, 213, 219, 255))
+        draw.text((W - 72 - mw, H - 102), m_txt, font=name_font, fill=(209, 213, 219, 255))
 
     out = io.BytesIO()
     img.convert("RGB").save(out, format="PNG")
@@ -270,6 +292,7 @@ def render_stamp_card(
             member_name=member_name,
             current_stamps=int(current_stamps or 0),
             target_stamps=int(target_stamps),
+            stamp_img_data=stamp_img_data,
         )
 
     S = 2
@@ -841,6 +864,7 @@ def render_voucher_ticket_card(
             member_name=member_name,
             current_stamps=int(current_stamps or 0),
             target_stamps=int(target_stamps),
+            stamp_img_data=stamp_img_data,
         )
 
     S = 2
