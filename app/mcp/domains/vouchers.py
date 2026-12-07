@@ -459,7 +459,36 @@ async def execute_redemption(
                 "valid": False,
                 "message": "❌ Incorrect password. Please try again."
             }
-        claim_res = await driver.call_endpoint("stamp_claim", json_body={"user_id": actual_uid})
+        import os, httpx
+        from app.services.crm_ticket_service import generate_crm_token
+        api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+        secret = cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
+        if not secret:
+            try:
+                from app.core.security_vault import security_vault
+                secret = security_vault.get_member_secret(str(actual_uid)) or ""
+            except Exception:
+                secret = ""
+        c_path = "user/reward/stamp/claim"
+        api_tok = generate_crm_token(c_path, api_key)
+        usr_tok = generate_crm_token(c_path, secret or api_key)
+        c_hdrs = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "license_key": api_key,
+            "apikey": api_tok,
+            "token": usr_tok,
+            "userid": str(actual_uid),
+            "platform": "android",
+            "App-Version": "4.4.23",
+            "User-Agent": "Mozilla/5.0",
+        }
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            c_resp = await client.post(f"https://oasis.crm.app360.my/{c_path}", headers=c_hdrs, json={})
+        try:
+            claim_res = c_resp.json()
+        except Exception:
+            claim_res = {"status": "error", "message": f"HTTP {c_resp.status_code}"}
         cache_manager.delete_prefix(f"stamp:{actual_uid}:")
         cache_manager.delete_prefix(f"voucher:{actual_uid}:")
         ok = isinstance(claim_res, dict) and str(claim_res.get("code") or "") in ("000", "200", "0", "") and claim_res.get("status") != "error"
