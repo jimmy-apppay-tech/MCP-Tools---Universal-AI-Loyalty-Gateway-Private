@@ -188,9 +188,9 @@ def _render_compact_4_3_stamp_card(
     img = Image.new("RGBA", (W, H), (13, 13, 15, 255))
     draw = ImageDraw.Draw(img)
 
-    title_font = get_font(48, bold=True, family="montserrat")
-    footer_font = get_font(26, bold=True, family="montserrat")
-    name_font = get_font(26, bold=False, family="montserrat")
+    title_font = get_font(48, bold=True)
+    footer_font = get_font(26, bold=True)
+    name_font = get_font(26, bold=False)
 
     # Top: Campaign name only
     title = (campaign_name or "STAMP REWARD").strip().upper()
