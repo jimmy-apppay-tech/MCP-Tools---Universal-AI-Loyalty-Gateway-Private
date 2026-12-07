@@ -415,7 +415,9 @@
       openDrawer('Existing Meta Flows', 'Loading Meta Flows...');
       try {
         const res = await fetch('/api/v2/setup/meta_flows');
-        const data = await res.json();
+        const txt = await res.text();
+        if (!txt) throw new Error(`HTTP ${res.status} (empty response)`);
+        const data = JSON.parse(txt);
         if (data.success && Array.isArray(data.flows)) {
           const cards = data.flows.map(f => {
             const st = f.status || '-';
