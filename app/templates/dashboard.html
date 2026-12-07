@@ -466,10 +466,10 @@
         const data = JSON.parse(txt);
         const pretty = JSON.stringify(data.flow_json || data, null, 2);
         const html = `
-          <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:start;">
-            <div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:stretch;">
+            <div style="display:flex;flex-direction:column;">
               <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
-              <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+              <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
             </div>
             <div>
               <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
