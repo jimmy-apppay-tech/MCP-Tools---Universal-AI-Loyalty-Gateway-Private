@@ -398,8 +398,8 @@ async def get_visual_stamp_card(
                             reward_text = cd_info["title"]
                         if cd_info.get("subtitle"):
                             reward_subtitle = cd_info["subtitle"]
-                        # Use official campaign image on the right side of the stamp card
-                        if cd_info.get("image"):
+                        # Use official campaign image only if stamp icon wasn't already fetched
+                        if cd_info.get("image") and not stamp_img_data:
                             try:
                                 async with httpx.AsyncClient(timeout=6.0) as client:
                                     resp_camp = await client.get(cd_info["image"])
