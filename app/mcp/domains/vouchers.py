@@ -452,7 +452,8 @@ async def execute_redemption(
             }
         prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
         contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
-        ver = verify_member_password(contact_num, pwd)
+        from app.services.crm_ticket_service import verify_member_password_with_secret
+        ver, new_secret = verify_member_password_with_secret(contact_num, pwd)
         if not ver:
             return {
                 "status": "invalid_password",
@@ -462,13 +463,14 @@ async def execute_redemption(
         import os, httpx
         from app.services.crm_ticket_service import generate_crm_token
         api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
-        secret = cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
-        if not secret:
+        secret = new_secret or cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
+        if new_secret:
+            cache_manager.set(f"member_secret:{actual_uid}", new_secret, ttl_seconds=86400 * 30, tenant_id=tid)
             try:
                 from app.core.security_vault import security_vault
-                secret = security_vault.get_member_secret(str(actual_uid)) or ""
+                security_vault.store_member_secret(str(actual_uid), new_secret, phone=contact_num)
             except Exception:
-                secret = ""
+                pass
         c_path = "user/reward/stamp/claim"
         api_tok = generate_crm_token(c_path, api_key)
         usr_tok = generate_crm_token(c_path, secret or api_key)

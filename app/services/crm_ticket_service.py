@@ -56,7 +56,7 @@ def submit_support_ticket(phone, topic_id, message_text, email="", attachment_ur
 
 # Test call removed to prevent import side effects
 
-def verify_member_password(mobile: str, password: str) -> bool:
+def verify_member_password_with_secret(mobile: str, password: str):
     api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
     license_key = api_key
     path = "user/login/mobile"
@@ -86,6 +86,15 @@ def verify_member_password(mobile: str, password: str) -> bool:
         with httpx.Client(timeout=10.0) as client:
             r = client.post(url, headers=headers, json=payload)
             data = r.json()
-            return (str(data.get("code")) == "000" and "user" in data)
-    except Exception as e:
-        return False
+            if str(data.get("code")) == "000" and "user" in data:
+                u = data.get("user") if isinstance(data.get("user"), dict) else {}
+                sec = str(data.get("secret") or u.get("secret") or "")
+                return True, sec
+            return False, ""
+    except Exception:
+        return False, ""
+
+
+def verify_member_password(mobile: str, password: str) -> bool:
+    ok, _ = verify_member_password_with_secret(mobile, password)
+    return ok
