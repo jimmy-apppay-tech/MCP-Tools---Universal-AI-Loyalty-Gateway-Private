@@ -698,6 +698,38 @@ async def get_full_width_image(
     return _png_response(png_bytes, max_age=3600)
 
 
+@router.api_route("/api/v2/normalize_banner", methods=["GET", "HEAD"])
+async def normalize_banner_image(url: str = Query(..., description="Source image URL to fit into 600x300 (2:1) canvas")):
+    """Normalize any voucher/reward banner onto a uniform 600x300 (2:1) PNG canvas."""
+    import io
+    import httpx
+    from PIL import Image
+
+    if not url or not url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Invalid image URL")
+
+    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Failed to fetch image ({resp.status_code})")
+
+    src = Image.open(io.BytesIO(resp.content)).convert("RGBA")
+    bg_pixel = src.getpixel((0, 0))
+    bg_rgb = bg_pixel[:3] if bg_pixel[3] > 200 else (255, 255, 255)
+
+    W, H = 600, 300
+    canvas = Image.new("RGBA", (W, H), (*bg_rgb, 255))
+    src.thumbnail((W, H), Image.Resampling.LANCZOS)
+    x = (W - src.width) // 2
+    y = (H - src.height) // 2
+    canvas.paste(src, (x, y), src)
+
+    out = io.BytesIO()
+    canvas.convert("RGB").save(out, format="PNG")
+    out.seek(0)
+    return StreamingResponse(out, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/member_pass/{user_id}.png", methods=["GET", "HEAD"])
 async def get_visual_member_info_pass(
