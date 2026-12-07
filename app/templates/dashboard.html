@@ -404,8 +404,16 @@
       try {
         const obj = typeof flowJson === 'string' ? JSON.parse(flowJson) : flowJson;
         const scr = (obj.screens && obj.screens[0]) || {};
-        const children = (scr.layout && scr.layout.children) || [];
-        const itemsHtml = children.map(c => {
+        const rawChildren = (scr.layout && scr.layout.children) || [];
+        const flat = [];
+        const walk = (list) => {
+          for (const c of (list || [])) {
+            if (c.type === 'Form' && Array.isArray(c.children)) walk(c.children);
+            else flat.push(c);
+          }
+        };
+        walk(rawChildren);
+        const itemsHtml = flat.map(c => {
           const t = c.type || '';
           if (t === 'TextHeading') return `<div style="font-weight:700;font-size:1.05rem;margin:6px 0 4px;color:#111827;">${c.text || ''}</div>`;
           if (t === 'TextSubheading') return `<div style="font-weight:600;font-size:0.9rem;margin:4px 0;color:#374151;">${c.text || ''}</div>`;
@@ -447,13 +455,15 @@
         const data = JSON.parse(txt);
         const pretty = JSON.stringify(data.flow_json || data, null, 2);
         const html = `
-          <div style="margin-bottom:12px;">
-            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
-            <div id="flowPhonePreview">${renderFlowPreviewHtml(pretty)}</div>
-          </div>
-          <div>
-            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
-            <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;height:280px;font-family:'JetBrains Mono',monospace;font-size:0.74rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:start;">
+            <div>
+              <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
+              <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+            </div>
+            <div>
+              <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
+              <div id="flowPhonePreview">${renderFlowPreviewHtml(pretty)}</div>
+            </div>
           </div>`;
         openDrawerHtml(`Flow JSON & Preview (Form ${formId})`, html);
       } catch (e) {
