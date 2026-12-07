@@ -177,6 +177,68 @@ def _extract_adaptive_bg(img_data: Optional[bytes], default_bg=(24, 24, 27, 255)
         return default_bg, (75, 85, 99, 255)
 
 
+def _render_compact_4_3_stamp_card(
+    campaign_name: str,
+    member_name: str,
+    current_stamps: int,
+    target_stamps: int,
+) -> io.BytesIO:
+    """Render a 4:3 (1200x900) black-background Montserrat stamp card for targets <= 10."""
+    W, H = 1200, 900
+    img = Image.new("RGBA", (W, H), (13, 13, 15, 255))
+    draw = ImageDraw.Draw(img)
+
+    title_font = get_font(48, bold=True, family="montserrat")
+    footer_font = get_font(26, bold=True, family="montserrat")
+    name_font = get_font(26, bold=False, family="montserrat")
+
+    # Top: Campaign name only
+    title = (campaign_name or "STAMP REWARD").strip().upper()
+    draw.text((72, 64), title[:34], font=title_font, fill=(255, 255, 255, 255))
+
+    # Center: 2 rows of up to 5 stamp circles
+    cols = min(5, max(1, target_stamps))
+    rows = 2 if target_stamps > 5 else 1
+    r = 68
+    gap_x = 36
+    gap_y = 40
+    grid_w = cols * (2 * r) + (cols - 1) * gap_x
+    grid_h = rows * (2 * r) + (rows - 1) * gap_y
+    start_x = (W - grid_w) // 2 + r
+    start_y = (H - grid_h) // 2 + r
+
+    for i in range(target_stamps):
+        row = i // 5
+        col = i % 5
+        cx = start_x + col * (2 * r + gap_x)
+        cy = start_y + row * (2 * r + gap_y)
+        if i < current_stamps:
+            # Earned: lime-green outer ring + yellow smiley
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(150, 245, 81, 255))
+            ir = r - 10
+            draw.ellipse([cx - ir, cy - ir, cx + ir, cy + ir], fill=(250, 204, 21, 255), outline=(24, 24, 27, 255), width=3)
+            # Smiley eyes & mouth
+            draw.ellipse([cx - 20, cy - 16, cx - 10, cy - 6], fill=(24, 24, 27, 255))
+            draw.ellipse([cx + 10, cy - 16, cx + 20, cy - 6], fill=(24, 24, 27, 255))
+            draw.arc([cx - 24, cy - 8, cx + 24, cy + 26], start=15, end=165, fill=(24, 24, 27, 255), width=4)
+        else:
+            # Empty slot
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(32, 34, 38, 255), outline=(90, 96, 106, 255), width=3)
+
+    # Bottom: progress on left, member name on right
+    draw.text((72, H - 92), f"{current_stamps} / {target_stamps} STAMPS", font=footer_font, fill=(150, 245, 81, 255))
+    if member_name:
+        m_txt = member_name.strip().upper()[:28]
+        bbox = draw.textbbox((0, 0), m_txt, font=name_font)
+        mw = bbox[2] - bbox[0]
+        draw.text((W - 72 - mw, H - 92), m_txt, font=name_font, fill=(209, 213, 219, 255))
+
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="PNG")
+    out.seek(0)
+    return out
+
+
 def render_stamp_card(
     brand_name: str = "",
     member_name: str = "",
@@ -202,6 +264,14 @@ def render_stamp_card(
     - Mathematically centered ring progress numbers (e.g. 3/10 or 150/200) on the left
     - "STAMPS" label placed outside below the ring
     """
+    if 0 < int(target_stamps or 0) <= 10:
+        return _render_compact_4_3_stamp_card(
+            campaign_name=reward_text or brand_name,
+            member_name=member_name,
+            current_stamps=int(current_stamps or 0),
+            target_stamps=int(target_stamps),
+        )
+
     S = 2
     target_w = 1000
     W = target_w * S
@@ -765,6 +835,14 @@ def render_voucher_ticket_card(
     - Pure CRM data only: Brand Name, Voucher Value, Voucher Title, Member Name & Expiry
     - NO QR code (strictly follows CRM which has no QR code)
     """
+    if 0 < int(target_stamps or 0) <= 10:
+        return _render_compact_4_3_stamp_card(
+            campaign_name=reward_text or brand_name,
+            member_name=member_name,
+            current_stamps=int(current_stamps or 0),
+            target_stamps=int(target_stamps),
+        )
+
     S = 2
     target_w = 1000
     W = target_w * S
