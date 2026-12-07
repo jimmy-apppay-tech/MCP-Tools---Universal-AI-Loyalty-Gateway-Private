@@ -193,9 +193,12 @@ def _render_compact_4_3_stamp_card(
     footer_font = get_font(36, bold=True)
     name_font = get_font(36, bold=False)
 
-    # Top: Campaign name only
+    # Top: Campaign name (wrap up to 2 lines if long)
+    import textwrap
     title = (campaign_name or "STAMP REWARD").strip().upper()
-    draw.text((72, 60), title[:26], font=title_font, fill=(255, 255, 255, 255))
+    title_lines = textwrap.wrap(title, width=22)[:2]
+    for idx, line in enumerate(title_lines):
+        draw.text((72, 52 + idx * 72), line, font=title_font, fill=(255, 255, 255, 255))
 
     # Center: 2 rows of up to 5 stamp circles
     cols = min(5, max(1, target_stamps))
