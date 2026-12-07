@@ -15,7 +15,7 @@
 All tools use the same headers:
 
 - `Content-Type: application/json` *(required)*
-- `Authorization: Bearer <api_key>` *(required — use your CRM API key; `/mcp/meta-flow` uses `<admin_api_key>`)*
+- `Authorization: Bearer <api_key>` *(required — use your CRM API key)*
 - `x-tenant-id: <tenant_id>` *(optional — defaults to `oasis`)*
 
 ### Example Request

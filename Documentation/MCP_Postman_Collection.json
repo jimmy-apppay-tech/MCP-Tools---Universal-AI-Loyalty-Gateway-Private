@@ -526,7 +526,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{admin_api_key}}"
+                "value": "Bearer {{api_key}}"
               }
             ],
             "body": {
