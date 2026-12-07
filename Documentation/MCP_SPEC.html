@@ -98,10 +98,9 @@
     <h2>Headers</h2>
     <p class="muted">All tools use the same headers:</p>
     <ul>
-      <li><code>Content-Type: application/json</code></li>
-      <li><code>x-tenant-id: &lt;tenant_id&gt;</code> (or <code>?tenant_id=&lt;tenant_id&gt;</code>)</li>
-      <li><code>Authorization: Bearer &lt;api_key&gt;</code> or <code>x-api-key: &lt;api_key&gt;</code> <em>(use your CRM API key)</em></li>
-      <li><code>/mcp/meta-flow</code> requires a separate <code>&lt;admin_api_key&gt;</code>.</li>
+      <li><code>Content-Type: application/json</code> <em>(required)</em></li>
+      <li><code>Authorization: Bearer &lt;api_key&gt;</code> <em>(required &mdash; use your CRM API key; <code>/mcp/meta-flow</code> uses <code>&lt;admin_api_key&gt;</code>)</em></li>
+      <li><code>x-tenant-id: &lt;tenant_id&gt;</code> <em>(optional &mdash; defaults to <code>oasis</code>)</em></li>
     </ul>
     <pre style="background:#f1f5f9;color:#1e293b;padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:0.85rem;border:1px solid #e2e8f0;">curl -X POST http://app360-mcp:8000/mcp/read \
   -H "Content-Type: application/json" \
@@ -124,21 +123,195 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td><code>member_profile</code></td><td><span class="badge">Read</span></td><td>Get member profile, tier, points, wallet, vouchers, stamps, or QR (fetch only required info via <code>fields</code>).</td><td><code>GET /details/user/{id}</code>, <code>/user/point/{id}</code>, <code>/user/reward/{id}</code>, <code>/user/card/{id}</code>, <code>/member/rewards/stamp</code></td><td><code>user_id / phone*</code>, <code>fields[]</code> (<code>basic</code>, <code>tier</code>, <code>wallet</code>, <code>points</code>, <code>vouchers</code>, <code>stamps</code>, <code>card</code>, <code>qr</code>, <code>referral</code>)</td><td>Returns only requested <code>fields</code> (e.g. <code>fields=["points"]</code> &rarr; <code>user_id</code>, <code>point_balance</code>)</td></tr>
-        <tr><td><code>member_points_transaction</code></td><td><span class="badge">Read</span></td><td>Get member points history.</td><td><code>GET /user/point/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>point_balance</code>, <code>point_history[]</code></td></tr>
-        <tr><td><code>member_transaction</code></td><td><span class="badge">Read</span></td><td>Get member purchase receipts &amp; spend history.</td><td><code>GET /user/transaction/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>transactions[]</code></td></tr>
-        <tr><td><code>member_status</code></td><td><span class="badge">Read</span></td><td>Check if a phone number is already registered or available.</td><td><code>GET /search/user</code></td><td><code>user_id / phone*</code></td><td><code>status</code> (<code>already_registered</code>, <code>available</code>), <code>user_id</code></td></tr>
-        <tr><td><code>form_schema</code></td><td><span class="badge">Read</span></td><td>Get dynamic registration or profile form fields.</td><td><code>GET /form/details/{id}</code></td><td><code>form_id</code></td><td><code>form_schema</code>, <code>required_fields[]</code></td></tr>
-        <tr><td><code>member_register</code></td><td><span class="badge">Write</span></td><td>Register a new member.</td><td><code>POST /register</code></td><td><code>data{}*</code>, <code>idempotency_key</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
-        <tr><td><code>member_update_profile</code></td><td><span class="badge">Write (Verified Session)</span></td><td>Update an existing member's profile.</td><td><code>POST /profile/update</code></td><td><code>user_id / phone*</code>, <code>data{}*</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
-        <tr><td><code>voucher_owned_list</code></td><td><span class="badge">Read</span></td><td>List vouchers the member already owns in their wallet.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>status</code> (<code>active</code>, <code>used</code>, <code>all</code>)</td><td><code>user_id</code>, <code>count</code>, <code>vouchers[]</code> (<code>id</code>, <code>title</code>, <code>code</code>, <code>expires_at</code>)</td></tr>
-        <tr><td><code>voucher_list</code></td><td><span class="badge">Read</span></td><td>List rewards available to claim with points, or check point cost.</td><td><code>GET /campaign/search</code>, <code>/campaign/details/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>list_redeemable</code>, <code>quote</code>), <code>voucher_or_campaign_id</code></td><td><code>status</code>, <code>point_balance</code>, <code>rewards[]</code></td></tr>
-        <tr><td><code>voucher_pass</code></td><td><span class="badge">Read (Verified Session)</span></td><td>Generate a cashier QR or 15-minute barcode to use an owned voucher.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>show_pass</code>, <code>barcode</code>), <code>voucher_or_campaign_id*</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>barcode</code>, <code>cashier_redemption_code</code></td></tr>
-        <tr><td><code>reward_claim</code></td><td><span class="badge">Write (Verified Session)</span></td><td>Spend points or stamps to claim a reward into the member's wallet.</td><td><code>POST /reward/claim</code>, <code>POST /user/reward/stamp/claim</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>claim</code>, <code>claim_stamp</code>), <code>voucher_or_campaign_id*</code>, <code>reward_amount</code>, <code>idempotency_key</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>rewards[]</code>, <code>message</code></td></tr>
-        <tr><td><code>member_tier_list</code></td><td><span class="badge">Read</span></td><td>Get membership tier rules and earn/rebate rates.</td><td><code>GET /tiers</code></td><td><em>(None)</em></td><td><code>tiers[]</code>, <code>earn_rate</code></td></tr>
-        <tr><td><code>outlet_list</code></td><td><span class="badge">Read</span></td><td>Search store locations, hours, phone numbers, and map links.</td><td><code>GET /outlet</code></td><td><code>state_or_city</code>, <code>keyword</code></td><td><code>total_outlets_found</code>, <code>outlets[]</code> (<code>outlet_name</code>, <code>address</code>, <code>operating_hours</code>, <code>google_maps_url</code>)</td></tr>
-        <tr><td><code>marketing_info</code></td><td><span class="badge">Read</span></td><td>Get active promotions, campaigns, banners, and info pages.</td><td><code>GET /post/promo</code>, <code>/post/banner</code>, <code>/post/info</code>, <code>/campaign/search</code></td><td><code>category</code> (<code>all</code>, <code>campaigns</code>, <code>promotions</code>, <code>banners</code>, <code>deals</code>, <code>info</code>), <code>campaign_id</code>, <code>limit</code></td><td><code>promotions[]</code>, <code>campaigns[]</code>, <code>banners[]</code>, <code>info_pages[]</code></td></tr>
-        <tr><td><code>admin_meta_flow</code></td><td><span class="badge badge-admin">Admin Only</span></td><td>Compile or sync WhatsApp Meta Flows (hidden from chatbot).</td><td><code>GET /form/details/{id}</code> + Meta Graph API</td><td><code>action*</code> (<code>compile_meta_flow</code>, <code>sync_meta_flow</code>), <code>form_id</code></td><td><code>status</code>, <code>flow_id</code>, <code>message</code></td></tr>
+        <tr><td><code>member_profile</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_profile",
+    "arguments": {
+      "user_id": "601130516004",
+      "fields": [
+        "basic",
+        "tier",
+        "points"
+      ]
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get member profile, tier, points, wallet, vouchers, stamps, or QR (fetch only required info via <code>fields</code>).</td><td><code>GET /details/user/{id}</code>, <code>/user/point/{id}</code>, <code>/user/reward/{id}</code>, <code>/user/card/{id}</code>, <code>/member/rewards/stamp</code></td><td><code>user_id / phone*</code>, <code>fields[]</code> (<code>basic</code>, <code>tier</code>, <code>wallet</code>, <code>points</code>, <code>vouchers</code>, <code>stamps</code>, <code>card</code>, <code>qr</code>, <code>referral</code>)</td><td>Returns only requested <code>fields</code> (e.g. <code>fields=["points"]</code> &rarr; <code>user_id</code>, <code>point_balance</code>)</td></tr>
+        <tr><td><code>member_points_transaction</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_points_transaction",
+    "arguments": {
+      "user_id": "601130516004",
+      "limit": 5,
+      "offset": 0
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get member points history.</td><td><code>GET /user/point/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>point_balance</code>, <code>point_history[]</code></td></tr>
+        <tr><td><code>member_transaction</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_transaction",
+    "arguments": {
+      "user_id": "601130516004",
+      "limit": 5,
+      "offset": 0
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get member purchase receipts &amp; spend history.</td><td><code>GET /user/transaction/{id}</code></td><td><code>user_id / phone*</code>, <code>limit</code>, <code>offset</code></td><td><code>user_id</code>, <code>transactions[]</code></td></tr>
+        <tr><td><code>member_status</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_status",
+    "arguments": {
+      "user_id": "601130516004"
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Check if a phone number is already registered or available.</td><td><code>GET /search/user</code></td><td><code>user_id / phone*</code></td><td><code>status</code> (<code>already_registered</code>, <code>available</code>), <code>user_id</code></td></tr>
+        <tr><td><code>form_schema</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "form_schema",
+    "arguments": {
+      "form_id": 1
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get dynamic registration or profile form fields.</td><td><code>GET /form/details/{id}</code></td><td><code>form_id</code></td><td><code>form_schema</code>, <code>required_fields[]</code></td></tr>
+        <tr><td><code>member_register</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_register",
+    "arguments": {
+      "data": {
+        "fullname": "Test User",
+        "contact": "601100000000"
+      },
+      "idempotency_key": "reg-001"
+    }
+  }
+}</pre></details></td><td><span class="badge">Write</span></td><td>Register a new member.</td><td><code>POST /register</code></td><td><code>data{}*</code>, <code>idempotency_key</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
+        <tr><td><code>member_update_profile</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_update_profile",
+    "arguments": {
+      "user_id": "601130516004",
+      "data": {
+        "fullname": "Jimmy Updated"
+      }
+    }
+  }
+}</pre></details></td><td><span class="badge">Write (Verified Session)</span></td><td>Update an existing member's profile.</td><td><code>POST /profile/update</code></td><td><code>user_id / phone*</code>, <code>data{}*</code></td><td><code>status</code>, <code>user_id</code>, <code>message</code></td></tr>
+        <tr><td><code>voucher_owned_list</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "voucher_owned_list",
+    "arguments": {
+      "user_id": "601130516004",
+      "status": "active"
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>List vouchers the member already owns in their wallet.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>status</code> (<code>active</code>, <code>used</code>, <code>all</code>)</td><td><code>user_id</code>, <code>count</code>, <code>vouchers[]</code> (<code>id</code>, <code>title</code>, <code>code</code>, <code>expires_at</code>)</td></tr>
+        <tr><td><code>voucher_list</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "voucher_list",
+    "arguments": {
+      "user_id": "601130516004",
+      "action": "list_redeemable"
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>List rewards available to claim with points, or check point cost.</td><td><code>GET /campaign/search</code>, <code>/campaign/details/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>list_redeemable</code>, <code>quote</code>), <code>voucher_or_campaign_id</code></td><td><code>status</code>, <code>point_balance</code>, <code>rewards[]</code></td></tr>
+        <tr><td><code>voucher_pass</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "voucher_pass",
+    "arguments": {
+      "user_id": "601130516004",
+      "action": "show_pass",
+      "voucher_or_campaign_id": "23808"
+    }
+  }
+}</pre></details></td><td><span class="badge">Read (Verified Session)</span></td><td>Generate a cashier QR or 15-minute barcode to use an owned voucher.</td><td><code>GET /user/reward/{id}</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>show_pass</code>, <code>barcode</code>), <code>voucher_or_campaign_id*</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>barcode</code>, <code>cashier_redemption_code</code></td></tr>
+        <tr><td><code>reward_claim</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "reward_claim",
+    "arguments": {
+      "user_id": "601130516004",
+      "action": "claim",
+      "voucher_or_campaign_id": "123",
+      "reward_amount": 1,
+      "idempotency_key": "claim-001"
+    }
+  }
+}</pre></details></td><td><span class="badge">Write (Verified Session)</span></td><td>Spend points or stamps to claim a reward into the member's wallet.</td><td><code>POST /reward/claim</code>, <code>POST /user/reward/stamp/claim</code></td><td><code>user_id / phone*</code>, <code>action*</code> (<code>claim</code>, <code>claim_stamp</code>), <code>voucher_or_campaign_id*</code>, <code>reward_amount</code>, <code>idempotency_key</code>, <code>password</code> (deprecated)</td><td><code>status</code>, <code>rewards[]</code>, <code>message</code></td></tr>
+        <tr><td><code>member_tier_list</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "member_tier_list",
+    "arguments": {}
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get membership tier rules and earn/rebate rates.</td><td><code>GET /tiers</code></td><td><em>(None)</em></td><td><code>tiers[]</code>, <code>earn_rate</code></td></tr>
+        <tr><td><code>outlet_list</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "outlet_list",
+    "arguments": {
+      "keyword": "Puchong"
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Search store locations, hours, phone numbers, and map links.</td><td><code>GET /outlet</code></td><td><code>state_or_city</code>, <code>keyword</code></td><td><code>total_outlets_found</code>, <code>outlets[]</code> (<code>outlet_name</code>, <code>address</code>, <code>operating_hours</code>, <code>google_maps_url</code>)</td></tr>
+        <tr><td><code>marketing_info</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "marketing_info",
+    "arguments": {
+      "category": "all",
+      "limit": 5
+    }
+  }
+}</pre></details></td><td><span class="badge">Read</span></td><td>Get active promotions, campaigns, banners, and info pages.</td><td><code>GET /post/promo</code>, <code>/post/banner</code>, <code>/post/info</code>, <code>/campaign/search</code></td><td><code>category</code> (<code>all</code>, <code>campaigns</code>, <code>promotions</code>, <code>banners</code>, <code>deals</code>, <code>info</code>), <code>campaign_id</code>, <code>limit</code></td><td><code>promotions[]</code>, <code>campaigns[]</code>, <code>banners[]</code>, <code>info_pages[]</code></td></tr>
+        <tr><td><code>admin_meta_flow</code><br><details style="margin-top:6px;"><summary style="cursor:pointer;color:#3f6212;font-size:0.82rem;font-weight:600;">JSON Body</summary><pre style="background:#f1f5f9;padding:8px;border-radius:6px;font-size:0.78rem;overflow-x:auto;margin:6px 0 0;">{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "admin_meta_flow",
+    "arguments": {
+      "action": "compile_meta_flow",
+      "form_id": 1
+    }
+  }
+}</pre></details></td><td><span class="badge badge-admin">Admin Only</span></td><td>Compile or sync WhatsApp Meta Flows (hidden from chatbot).</td><td><code>GET /form/details/{id}</code> + Meta Graph API</td><td><code>action*</code> (<code>compile_meta_flow</code>, <code>sync_meta_flow</code>), <code>form_id</code></td><td><code>status</code>, <code>flow_id</code>, <code>message</code></td></tr>
       </tbody>
     </table>
   </div>

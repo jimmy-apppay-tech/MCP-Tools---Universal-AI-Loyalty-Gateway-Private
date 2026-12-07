@@ -1,0 +1,566 @@
+{
+  "info": {
+    "name": "Loyalty Gateway MCP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://app360-mcp:8000"
+    },
+    {
+      "key": "api_key",
+      "value": "<api_key>"
+    },
+    {
+      "key": "admin_api_key",
+      "value": "<admin_api_key>"
+    },
+    {
+      "key": "tenant_id",
+      "value": "oasis"
+    }
+  ],
+  "item": [
+    {
+      "name": "Read Tools (/mcp/read)",
+      "item": [
+        {
+          "name": "member_profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_profile\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"fields\": [\n        \"basic\",\n        \"tier\",\n        \"points\"\n      ]\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "member_points_transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_points_transaction\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "member_transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_transaction\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"limit\": 5,\n      \"offset\": 0\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "member_status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_status\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "form_schema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"form_schema\",\n    \"arguments\": {\n      \"form_id\": 1\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "voucher_owned_list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_owned_list\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"status\": \"active\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "voucher_list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_list\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"list_redeemable\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "voucher_pass",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"voucher_pass\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"show_pass\",\n      \"voucher_or_campaign_id\": \"23808\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "member_tier_list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_tier_list\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "outlet_list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"outlet_list\",\n    \"arguments\": {\n      \"keyword\": \"Puchong\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "marketing_info",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"marketing_info\",\n    \"arguments\": {\n      \"category\": \"all\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/read",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "read"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Write Tools (/mcp/write)",
+      "item": [
+        {
+          "name": "member_register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_register\",\n    \"arguments\": {\n      \"data\": {\n        \"fullname\": \"Test User\",\n        \"contact\": \"601100000000\"\n      },\n      \"idempotency_key\": \"reg-001\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/write",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "write"
+              ]
+            }
+          }
+        },
+        {
+          "name": "member_update_profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"member_update_profile\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"data\": {\n        \"fullname\": \"Jimmy Updated\"\n      }\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/write",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "write"
+              ]
+            }
+          }
+        },
+        {
+          "name": "reward_claim",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"reward_claim\",\n    \"arguments\": {\n      \"user_id\": \"601130516004\",\n      \"action\": \"claim\",\n      \"voucher_or_campaign_id\": \"123\",\n      \"reward_amount\": 1,\n      \"idempotency_key\": \"claim-001\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/write",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin (/mcp/meta-flow)",
+      "item": [
+        {
+          "name": "admin_meta_flow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-tenant-id",
+                "value": "{{tenant_id}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"admin_meta_flow\",\n    \"arguments\": {\n      \"action\": \"compile_meta_flow\",\n      \"form_id\": 1\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/mcp/meta-flow",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "meta-flow"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    }
+  ]
+}
