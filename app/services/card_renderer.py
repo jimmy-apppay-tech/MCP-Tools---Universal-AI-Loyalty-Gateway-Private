@@ -237,8 +237,8 @@ def _render_compact_4_3_stamp_card(
         cx = start_x + col * (2 * r + gap_x)
         cy = start_y + row * (2 * r + gap_y)
         if i < current_stamps:
-            # Earned: gold outer ring + CRM stamp image (or smiley fallback)
-            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(245, 180, 50, 255))
+            # Earned: white outer ring + CRM stamp image (or smiley fallback)
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
             if stamp_icon is not None:
                 img.paste(stamp_icon, (cx - ir, cy - ir), stamp_icon)
             else:
@@ -251,7 +251,7 @@ def _render_compact_4_3_stamp_card(
             draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(32, 34, 38, 255), outline=(90, 96, 106, 255), width=3)
 
     # Bottom: progress on left, member name on right
-    draw.text((72, H - 102), f"{current_stamps} / {target_stamps} STAMPS", font=footer_font, fill=(245, 180, 50, 255))
+    draw.text((72, H - 102), f"{current_stamps} / {target_stamps} STAMPS", font=footer_font, fill=(255, 255, 255, 255))
     if member_name:
         m_txt = member_name.strip().upper()[:24]
         bbox = draw.textbbox((0, 0), m_txt, font=name_font)
