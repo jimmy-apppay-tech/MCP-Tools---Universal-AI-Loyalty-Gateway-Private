@@ -674,7 +674,7 @@ def render_member_info_pass(
     f_brand = get_font(60, bold=True)
     f_tier = get_font(28, bold=True)
     f_name = get_font(68, bold=True)
-    f_meta = get_font(42, bold=False)
+    f_meta = get_font(42, bold=True)
     f_lbl = get_font(28, bold=True)
     f_val = get_font(52, bold=True)
 
@@ -688,6 +688,15 @@ def render_member_info_pass(
         pill_x1 = W - 64 - tw - 44
         draw.rounded_rectangle([pill_x1, 78, W - 64, 142], radius=32, fill=(245, 180, 50, 255))
         draw.text((pill_x1 + 22, 92), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+        if tier_image and str(tier_image).startswith("http"):
+            try:
+                import httpx
+                tr = httpx.get(str(tier_image), timeout=3.0)
+                if tr.status_code == 200:
+                    ti = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((56, 56), Image.Resampling.LANCZOS)
+                    img.paste(ti, (pill_x1 - 68, 82), ti)
+            except Exception:
+                pass
 
     # Member details
     m_txt = (member_name or "Member").strip()[:24]
@@ -695,8 +704,8 @@ def render_member_info_pass(
 
     phone_disp = str(phone or "Not Set").strip()
     bday_disp = _fmt_bday(birthday)
-    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(75, 85, 99, 255))
-    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(75, 85, 99, 255))
+    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
     # Divider
     draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
@@ -1216,7 +1225,7 @@ def render_member_info_pass(
     f_brand = get_font(60, bold=True)
     f_tier = get_font(28, bold=True)
     f_name = get_font(68, bold=True)
-    f_meta = get_font(42, bold=False)
+    f_meta = get_font(42, bold=True)
     f_lbl = get_font(28, bold=True)
     f_val = get_font(52, bold=True)
 
@@ -1230,6 +1239,15 @@ def render_member_info_pass(
         pill_x1 = W - 64 - tw - 44
         draw.rounded_rectangle([pill_x1, 78, W - 64, 142], radius=32, fill=(245, 180, 50, 255))
         draw.text((pill_x1 + 22, 92), t_txt, font=f_tier, fill=(17, 24, 39, 255))
+        if tier_image and str(tier_image).startswith("http"):
+            try:
+                import httpx
+                tr = httpx.get(str(tier_image), timeout=3.0)
+                if tr.status_code == 200:
+                    ti = Image.open(io.BytesIO(tr.content)).convert("RGBA").resize((56, 56), Image.Resampling.LANCZOS)
+                    img.paste(ti, (pill_x1 - 68, 82), ti)
+            except Exception:
+                pass
 
     # Member details
     m_txt = (member_name or "Member").strip()[:24]
@@ -1237,8 +1255,8 @@ def render_member_info_pass(
 
     phone_disp = str(phone or "Not Set").strip()
     bday_disp = _fmt_bday(birthday)
-    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(75, 85, 99, 255))
-    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(75, 85, 99, 255))
+    draw.text((64, 390), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, 455), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
     # Divider
     draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
