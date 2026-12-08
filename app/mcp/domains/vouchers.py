@@ -131,7 +131,10 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
                 continue
             for rec in recs:
                 if isinstance(rec, dict):
-                    vid = rec.get("id") or rec.get("voucher_code") or rec.get("code")
+                    # Dedupe repeated pages without collapsing distinct vouchers that
+                    # share an id (e.g. reward id): key on the full record content.
+                    import json as _json
+                    vid = _json.dumps(rec, sort_keys=True, default=str)
                     if vid not in seen_v_ids:
                         seen_v_ids.add(vid)
                         vouchers.append(rec)
