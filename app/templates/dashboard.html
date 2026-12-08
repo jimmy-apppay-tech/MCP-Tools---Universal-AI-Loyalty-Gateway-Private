@@ -566,7 +566,8 @@
           </div>
         </div>
       `;
-      openDrawer('Create New Flow', html, true);
+      openDrawerHtml('Create New Flow', html);
+      document.getElementById('drawerPanel')?.classList.add('wide');
     }
 
     async function previewFlowJson() {
