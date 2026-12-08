@@ -537,6 +537,9 @@
               : (st === 'PUBLISHED'
                 ? `<button class="action-btn" onclick="manageFlow('${f.id}','PUBLISHED')">Deprecate</button>`
                 : '');
+            const errs = Array.isArray(f.validation_errors) && f.validation_errors.length
+              ? `<div style="margin-top:8px;padding:6px 8px;border-radius:6px;background:#fef2f2;color:#991b1b;font-size:0.74rem;font-family:'JetBrains Mono',monospace;">${f.validation_errors.map(e => e.message || JSON.stringify(e)).join('<br>')}</div>`
+              : '';
             return `<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
                 <span style="font-weight:600;font-size:0.85rem;word-break:break-word;">${f.name || '-'}</span>
@@ -546,6 +549,7 @@
                 <span style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-size:0.74rem;">${f.id}</span>
                 ${actionBtn}
               </div>
+              ${errs}
             </div>`;
           }).join('');
           openDrawerHtml(`Existing Meta Flows (${data.flows.length})`, cards);
