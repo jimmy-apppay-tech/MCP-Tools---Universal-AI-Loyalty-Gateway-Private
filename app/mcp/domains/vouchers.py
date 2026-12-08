@@ -124,9 +124,15 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         cid = v.get("campaign_id")
         img_url = await get_voucher_image_url(rid, cid, driver)
 
+        import re as _re, html as _html
+        raw_v_desc = str(v.get("description") or v.get("content") or v.get("terms") or v.get("subtitle") or "").strip()
+        clean_v_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_v_desc))).strip()
+
         trimmed.append({
             "id": v.get("id"),
             "title": v.get("title") or v.get("name") or "Reward Voucher",
+            "subtitle": str(v.get("subtitle") or "").strip(),
+            "description": clean_v_desc,
             "code": v_code,
             "value": v.get("value"),
             "status": v_status,
