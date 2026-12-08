@@ -351,10 +351,14 @@ async def execute_redemption(
             title = str(d_camp.get("title") or c.get("title") or c.get("name") or f"Reward #{c.get('id')}").strip()
             subtitle = str(d_camp.get("subtitle") or "").strip()
             img_url = d_camp.get("image") or c.get("image")
+            import re as _re, html as _html
+            raw_desc = str(d_camp.get("description") or c.get("description") or "").strip()
+            clean_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_desc))).strip()
             rewards.append({
                 "campaign_id": str(c.get("id")),
                 "title": title,
                 "subtitle": subtitle,
+                "description": clean_desc,
                 "points": pts_cost,
                 "can_claim": user_pts >= pts_cost,
                 "shortfall": max(0, pts_cost - user_pts),
