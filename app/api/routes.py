@@ -275,6 +275,7 @@ async def get_visual_stamp_card(
     user_id: str,
     version: Optional[str] = None,
     tenant_id: Optional[str] = Query(None),
+    target: Optional[int] = Query(None),
 ):
     user_id, version = _split_user_and_version(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
@@ -434,6 +435,9 @@ async def get_visual_stamp_card(
                             logger.warning(f"Could not download campaign image for stamp card: {ex_img}")
             except Exception as ex_camp:
                 logger.warning(f"Could not resolve stamp campaign in get_visual_stamp_card: {ex_camp}")
+
+    if target and target > 0:
+        target_stamps = int(target)
 
                         # Only use trigger_value/regex as stamp target if this is NOT a point-redemption campaign
                         is_point_claim = str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() == "point"
