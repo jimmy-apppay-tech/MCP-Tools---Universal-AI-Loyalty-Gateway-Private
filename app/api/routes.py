@@ -2713,12 +2713,12 @@ async def dashboard_add_form(request: Request):
 async def dashboard_publish_custom_flow(request: Request):
     """Creates, uploads custom Flow JSON, and publishes a standalone Meta Flow."""
     import json as _json
+    import os
+    import httpx
     try:
-        from app.mcp.registry import TOOL_DISPATCH_MAP
-        admin_meta_flow = TOOL_DISPATCH_MAP["admin_meta_flow"]
         body = await request.json()
-    except Exception as exc:
-        return {"success": False, "error": f"Init failed: {type(exc).__name__}: {exc}"}
+    except Exception:
+        body = {}
     flow_name = str(body.get("flow_name") or "").strip()
     raw_json = body.get("flow_json")
     if not flow_name:
@@ -2731,18 +2731,45 @@ async def dashboard_publish_custom_flow(request: Request):
     if not isinstance(raw_json, dict):
         return {"success": False, "error": "flow_json must be a JSON object."}
 
+    waba_id = os.getenv("WABA_ID", "").strip()
+    token = os.getenv("META_ACCESS_TOKEN", "").strip()
+    if not waba_id or not token:
+        return {"success": False, "error": "WABA_ID and META_ACCESS_TOKEN must be configured in .env."}
+
+    headers = {"Authorization": f"Bearer {token}"}
     try:
-        c_res = await admin_meta_flow(action="create", flow_name=flow_name, categories=["OTHER"])
-        flow_id = (c_res or {}).get("flow_id") or ((c_res or {}).get("data") or {}).get("id")
-        if not flow_id:
-            return {"success": False, "error": f"Create failed: {c_res}"}
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            c_res = await client.post(
+                f"https://graph.facebook.com/v22.0/{waba_id}/flows",
+                headers=headers,
+                json={"name": flow_name, "categories": ["OTHER"]},
+            )
+            c_data = c_res.json()
+            flow_id = c_data.get("id")
+            if not flow_id:
+                return {"success": False, "error": f"Create failed: {c_data}"}
 
-        u_res = await admin_meta_flow(action="update_json", flow_id=str(flow_id), flow_json=_json.dumps(raw_json))
-        if not (u_res or {}).get("success", True):
-            return {"success": False, "error": f"Upload JSON failed: {u_res}"}
+            u_res = await client.post(
+                f"https://graph.facebook.com/v22.0/{flow_id}/assets",
+                headers=headers,
+                data={"name": "flow.json", "asset_type": "FLOW_JSON"},
+                files={"file": ("flow.json", _json.dumps(raw_json).encode("utf-8"), "application/json")},
+            )
+            u_data = u_res.json()
+            if u_data.get("validation_errors"):
+                return {"success": False, "error": f"Validation errors: {u_data['validation_errors']}"}
+            if not u_data.get("success", False):
+                return {"success": False, "error": f"Upload JSON failed: {u_data}"}
 
-        p_res = await admin_meta_flow(action="publish", flow_id=str(flow_id))
-        return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_res}
+            p_res = await client.post(
+                f"https://graph.facebook.com/v22.0/{flow_id}/publish",
+                headers=headers,
+            )
+            p_data = p_res.json()
+            if not p_data.get("success", False):
+                return {"success": False, "error": f"Publish failed: {p_data}"}
+
+            return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_data}
     except Exception as exc:
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
