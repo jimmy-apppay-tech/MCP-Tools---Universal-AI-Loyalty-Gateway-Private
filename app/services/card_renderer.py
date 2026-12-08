@@ -185,7 +185,7 @@ def _render_compact_4_3_stamp_card(
     stamp_img_data: Optional[bytes] = None,
 ) -> io.BytesIO:
     """Render a 4:3 (1200x900) black-background Montserrat stamp card for targets <= 10."""
-    W, H = 1200, 900
+    W, H = 1200, 620
     img = Image.new("RGBA", (W, H), (13, 13, 15, 255))
     draw = ImageDraw.Draw(img)
 
@@ -193,12 +193,13 @@ def _render_compact_4_3_stamp_card(
     footer_font = get_font(36, bold=True)
     name_font = get_font(36, bold=False)
 
-    # Top: Campaign name (wrap up to 2 lines if long)
-    import textwrap
-    title = (campaign_name or "STAMP REWARD").strip().upper()
-    title_lines = textwrap.wrap(title, width=22)[:2]
-    for idx, line in enumerate(title_lines):
-        draw.text((72, 52 + idx * 72), line, font=title_font, fill=(255, 255, 255, 255))
+    # Top: Campaign name only if explicitly provided
+    if campaign_name and campaign_name.strip():
+        import textwrap
+        title = campaign_name.strip().upper()
+        title_lines = textwrap.wrap(title, width=22)[:2]
+        for idx, line in enumerate(title_lines):
+            draw.text((72, 42 + idx * 72), line, font=title_font, fill=(255, 255, 255, 255))
 
     # Center: 2 rows of up to 5 stamp circles
     cols = min(5, max(1, target_stamps))
@@ -209,7 +210,7 @@ def _render_compact_4_3_stamp_card(
     grid_w = cols * (2 * r) + (cols - 1) * gap_x
     grid_h = rows * (2 * r) + (rows - 1) * gap_y
     start_x = (W - grid_w) // 2 + r
-    start_y = (H - grid_h) // 2 + r
+    start_y = (H - 80 - grid_h) // 2 + r
 
     # Pre-build circular stamp icon from stamp_img_data if provided
     stamp_icon = None
