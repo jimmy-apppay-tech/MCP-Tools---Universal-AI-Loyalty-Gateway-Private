@@ -80,7 +80,9 @@ def compile_crm_form_to_whatsapp_flow(
                 "name": clean_field_name,
                 "label": col_name or "Phone Number",
                 "required": is_req,
-                "input-type": "phone"
+                "input-type": "phone",
+                "init-value": "${data.phone}",
+                "enabled": False,
             })
         elif col_prefill == "gender" or (col_type == "select" and "gender" in col_name.lower()):
             children.append({
@@ -148,7 +150,12 @@ def compile_crm_form_to_whatsapp_flow(
                 "id": screen_id,
                 "title": form_title,
                 "terminal": True,
-                "data": {},
+                "data": {
+                    "phone": {
+                        "type": "string",
+                        "__example__": "60123456789"
+                    }
+                },
                 "layout": {
                     "type": "SingleColumnLayout",
                     "children": [
