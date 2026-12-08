@@ -257,6 +257,9 @@
             <button class="btn-secondary" id="publishBtn" onclick="publishNewFlow()" disabled>2. Publish</button>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-primary" style="font-size:0.82rem; display:inline-flex; align-items:center; gap:6px;" onclick="openCreateNewFlowDrawer()">
+              + Create New Flow
+            </button>
             <button class="btn-secondary" style="font-family:'JetBrains Mono',monospace; font-size:0.82rem; display:inline-flex; align-items:center; gap:6px;" onclick="previewFlowJson()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
               JSON Template
@@ -488,6 +491,82 @@
       } catch (e) {
         statusEl.innerHTML = `<div class="status-box err">${e.message}</div>`;
       }
+    }
+
+    const STARTER_FLOW_JSON = {
+      version: "7.3",
+      screens: [
+        {
+          id: "MAIN_SCREEN",
+          title: "Details",
+          terminal: true,
+          layout: {
+            type: "SingleColumnLayout",
+            children: [
+              { type: "TextHeading", text: "Hello!" },
+              { type: "TextBody", text: "Edit this Flow JSON or choose a CRM Form above." },
+              {
+                type: "Footer",
+                label: "Done",
+                "on-click-action": { name: "complete", payload: { screen: "MAIN_SCREEN" } }
+              }
+            ]
+          }
+        }
+      ]
+    };
+
+    async function loadDrawerFormTemplate(formVal) {
+      const editorEl = document.getElementById('flowJsonEditor');
+      if (!editorEl) return;
+      if (!formVal) {
+        const pretty = JSON.stringify(STARTER_FLOW_JSON, null, 2);
+        editorEl.value = pretty;
+        updateLiveFlowPreview();
+        return;
+      }
+      editorEl.value = 'Loading CRM Form JSON...';
+      try {
+        const res = await fetch(`/api/v2/flow/compiled_json?tenant_id=${encodeURIComponent(tenantId)}&form_id=${encodeURIComponent(formVal)}`);
+        const data = await res.json();
+        editorEl.value = JSON.stringify(data.flow_json || data, null, 2);
+        updateLiveFlowPreview();
+      } catch (e) {
+        editorEl.value = `// Error loading form: ${e.message}`;
+      }
+    }
+
+    function openCreateNewFlowDrawer() {
+      const formSelect = document.getElementById('formId');
+      const formOpts = Array.from(formSelect?.options || [])
+        .map(o => `<option value="${o.value}">${o.text}</option>`)
+        .join('');
+      const pretty = JSON.stringify(STARTER_FLOW_JSON, null, 2);
+      const html = `
+        <div style="margin-bottom:12px;">
+          <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:4px;">CRM Form (Optional)</label>
+          <select id="drawerFormSelect" onchange="loadDrawerFormTemplate(this.value)" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.84rem;background:#fff;">
+            <option value="">None (Standalone Flow)</option>
+            ${formOpts}
+          </select>
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:stretch;">
+          <div style="display:flex;flex-direction:column;">
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
+            <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+              <input id="customFlowName" type="text" placeholder="Flow Name (e.g. Item View Detail Flow)" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;" />
+              <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
+            </div>
+            <div id="customPublishStatus" style="margin-top:8px;"></div>
+          </div>
+          <div>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
+            <div id="flowPhonePreview">${renderFlowPreviewHtml(pretty)}</div>
+          </div>
+        </div>
+      `;
+      openDrawer('Create New Flow', html, true);
     }
 
     async function previewFlowJson() {
