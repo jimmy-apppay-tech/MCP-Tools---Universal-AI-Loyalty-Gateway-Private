@@ -2730,17 +2730,20 @@ async def dashboard_publish_custom_flow(request: Request):
     if not isinstance(raw_json, dict):
         return {"success": False, "error": "flow_json must be a JSON object."}
 
-    c_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "create", "flow_name": flow_name, "categories": ["OTHER"]})
-    flow_id = (c_res or {}).get("flow_id") or ((c_res or {}).get("data") or {}).get("id")
-    if not flow_id:
-        return {"success": False, "error": f"Create failed: {c_res}"}
+    try:
+        c_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "create", "flow_name": flow_name, "categories": ["OTHER"]})
+        flow_id = (c_res or {}).get("flow_id") or ((c_res or {}).get("data") or {}).get("id")
+        if not flow_id:
+            return {"success": False, "error": f"Create failed: {c_res}"}
 
-    u_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "update_json", "flow_id": str(flow_id), "flow_json": _json.dumps(raw_json)})
-    if not (u_res or {}).get("success", True):
-        return {"success": False, "error": f"Upload JSON failed: {u_res}"}
+        u_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "update_json", "flow_id": str(flow_id), "flow_json": _json.dumps(raw_json)})
+        if not (u_res or {}).get("success", True):
+            return {"success": False, "error": f"Upload JSON failed: {u_res}"}
 
-    p_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "publish", "flow_id": str(flow_id)})
-    return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_res}
+        p_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "publish", "flow_id": str(flow_id)})
+        return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_res}
+    except Exception as exc:
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
 @router.get("/api/v2/dashboard/tools_status")
