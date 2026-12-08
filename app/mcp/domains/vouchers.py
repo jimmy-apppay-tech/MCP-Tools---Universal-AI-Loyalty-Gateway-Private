@@ -106,25 +106,37 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
     q_base = {"type": "voucher"}
     if status and status != "all":
         q_base["status"] = status
-    pages = await asyncio.gather(
-        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 1}),
-        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 2}),
-        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 3}),
-        return_exceptions=True,
-    )
     vouchers = []
     seen_v_ids = set()
-    for p_res in pages:
-        if not isinstance(p_res, dict):
-            continue
-        recs = p_res.get("records", [])
-        if isinstance(recs, list):
+    for batch_start in (1, 6, 11, 16):
+        pages = await asyncio.gather(
+            *[
+                driver.call_and_map(
+                    "user_vouchers",
+                    path_params={"user_id": actual_uid},
+                    query_params={**q_base, "page": p},
+                )
+                for p in range(batch_start, batch_start + 5)
+            ],
+            return_exceptions=True,
+        )
+        hit_end = False
+        for p_res in pages:
+            if not isinstance(p_res, dict):
+                hit_end = True
+                continue
+            recs = p_res.get("records", [])
+            if not isinstance(recs, list) or len(recs) == 0:
+                hit_end = True
+                continue
             for rec in recs:
                 if isinstance(rec, dict):
                     vid = rec.get("id") or rec.get("voucher_code") or rec.get("code")
                     if vid not in seen_v_ids:
                         seen_v_ids.add(vid)
                         vouchers.append(rec)
+        if hit_end:
+            break
 
     trimmed = []
     for v in vouchers:
