@@ -2713,11 +2713,12 @@ async def dashboard_add_form(request: Request):
 async def dashboard_publish_custom_flow(request: Request):
     """Creates, uploads custom Flow JSON, and publishes a standalone Meta Flow."""
     import json as _json
-    from app.mcp.registry import registry as mcp_registry
     try:
+        from app.mcp.registry import TOOL_DISPATCH_MAP
+        admin_meta_flow = TOOL_DISPATCH_MAP["admin_meta_flow"]
         body = await request.json()
-    except Exception:
-        body = {}
+    except Exception as exc:
+        return {"success": False, "error": f"Init failed: {type(exc).__name__}: {exc}"}
     flow_name = str(body.get("flow_name") or "").strip()
     raw_json = body.get("flow_json")
     if not flow_name:
@@ -2731,16 +2732,16 @@ async def dashboard_publish_custom_flow(request: Request):
         return {"success": False, "error": "flow_json must be a JSON object."}
 
     try:
-        c_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "create", "flow_name": flow_name, "categories": ["OTHER"]})
+        c_res = await admin_meta_flow(action="create", flow_name=flow_name, categories=["OTHER"])
         flow_id = (c_res or {}).get("flow_id") or ((c_res or {}).get("data") or {}).get("id")
         if not flow_id:
             return {"success": False, "error": f"Create failed: {c_res}"}
 
-        u_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "update_json", "flow_id": str(flow_id), "flow_json": _json.dumps(raw_json)})
+        u_res = await admin_meta_flow(action="update_json", flow_id=str(flow_id), flow_json=_json.dumps(raw_json))
         if not (u_res or {}).get("success", True):
             return {"success": False, "error": f"Upload JSON failed: {u_res}"}
 
-        p_res = await mcp_registry.execute_tool("admin_meta_flow", {"action": "publish", "flow_id": str(flow_id)})
+        p_res = await admin_meta_flow(action="publish", flow_id=str(flow_id))
         return {"success": True, "flow_id": str(flow_id), "flow_name": flow_name, "publish": p_res}
     except Exception as exc:
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
