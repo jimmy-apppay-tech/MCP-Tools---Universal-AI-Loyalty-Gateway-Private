@@ -352,7 +352,15 @@ async def execute_redemption(
             subtitle = str(d_camp.get("subtitle") or "").strip()
             img_url = d_camp.get("image") or c.get("image")
             import re as _re, html as _html
-            raw_desc = str(d_camp.get("description") or c.get("description") or "").strip()
+            raw_desc = str(
+                d_camp.get("description")
+                or d_camp.get("content")
+                or d_camp.get("body")
+                or d_camp.get("detail")
+                or c.get("description")
+                or d_camp.get("subtitle")
+                or ""
+            ).strip()
             clean_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_desc))).strip()
             rewards.append({
                 "campaign_id": str(c.get("id")),
