@@ -101,14 +101,30 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
     if not actual_uid:
         return {"status": "not_found", "message": f"Member '{user_id}' not found in CRM."}
 
+    import asyncio
     driver = tenant_manager.get_driver()
-    q_params = {"type": "voucher"}
+    q_base = {"type": "voucher"}
     if status and status != "all":
-        q_params["status"] = status
-    res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params=q_params)
-    vouchers = res.get("records", []) if isinstance(res, dict) else []
-    if not isinstance(vouchers, list):
-        vouchers = []
+        q_base["status"] = status
+    pages = await asyncio.gather(
+        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 1}),
+        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 2}),
+        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params={**q_base, "page": 3}),
+        return_exceptions=True,
+    )
+    vouchers = []
+    seen_v_ids = set()
+    for p_res in pages:
+        if not isinstance(p_res, dict):
+            continue
+        recs = p_res.get("records", [])
+        if isinstance(recs, list):
+            for rec in recs:
+                if isinstance(rec, dict):
+                    vid = rec.get("id") or rec.get("voucher_code") or rec.get("code")
+                    if vid not in seen_v_ids:
+                        seen_v_ids.add(vid)
+                        vouchers.append(rec)
 
     trimmed = []
     for v in vouchers:
