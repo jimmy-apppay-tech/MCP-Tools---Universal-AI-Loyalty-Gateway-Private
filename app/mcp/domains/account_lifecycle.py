@@ -806,27 +806,37 @@ async def execute(
                                 st_subtitle = first_st.get("subtitle") or ""
                                 st_desc = first_st.get("description") or ""
 
-                                # Dynamically resolve campaign details from CRM for true poster and target count
+                                # Dynamically resolve active type='stamp' campaign from CRM
                                 try:
-                                    clean_kw = re.sub(r'\bstamps?\b', '', camp_nm, flags=re.I).strip()
-                                    c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": clean_kw or camp_nm})
+                                    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+                                    _now_myt = (_dt.now(_tz.utc) + _td(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+                                    c_search = await driver.call_endpoint("campaign_search", query_params={"type": "stamp"})
                                     c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
-                                    # Priority: Find paired 'claim' campaign with trigger_value, or matching campaign
-                                    matched_c = next((c for c in c_list if c.get("type") == "claim" and c.get("trigger_value")), None)
-                                    if not matched_c:
-                                        matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
-                                    if not matched_c and c_list:
-                                        matched_c = c_list[0]
+                                    matched_c = next(
+                                        (
+                                            c for c in c_list
+                                            if isinstance(c, dict)
+                                            and str(c.get("status") or "").strip().lower() in ("published", "active", "true", "1")
+                                            and (not str(c.get("expire") or "").strip() or str(c.get("expire")).strip() >= _now_myt)
+                                        ),
+                                        c_list[0] if c_list else None,
+                                    )
 
                                     if matched_c and matched_c.get("id"):
+                                        if matched_c.get("name"):
+                                            camp_nm = str(matched_c["name"]).strip()
                                         cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
                                         cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
+                                        if cd_info.get("name"):
+                                            camp_nm = str(cd_info["name"]).strip()
                                         if cd_info.get("image"):
                                             img_src = cd_info["image"]
                                         if cd_info.get("title"):
                                             st_title = cd_info["title"]
                                         if cd_info.get("subtitle"):
                                             st_subtitle = cd_info["subtitle"]
+                                        if cd_info.get("content") or cd_info.get("description"):
+                                            st_desc = str(cd_info.get("content") or cd_info.get("description") or "").strip()
 
                                         # Only use trigger_value as stamp target if this is NOT a point-redemption campaign
                                         if str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() != "point":
