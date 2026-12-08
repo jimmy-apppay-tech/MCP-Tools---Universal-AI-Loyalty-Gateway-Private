@@ -402,13 +402,27 @@ async def get_visual_stamp_card(
                         reward_text = cd_info["title"]
                     if cd_info.get("subtitle"):
                         reward_subtitle = cd_info["subtitle"]
-                    trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                    trig_val = (
+                        cd_info.get("trigger_value")
+                        or matched_c.get("trigger_value")
+                        or cd_info.get("stamps_required")
+                        or matched_c.get("stamps_required")
+                        or cd_info.get("target_stamps")
+                        or matched_c.get("target_stamps")
+                    )
                     if trig_val is not None:
                         try:
                             if float(trig_val) > 0:
                                 target_stamps = int(float(trig_val))
                         except (ValueError, TypeError):
                             pass
+                    if target_stamps == 10:
+                        for target_cand in [cd_info.get("name", ""), matched_c.get("name", ""), reward_subtitle, reward_text, cd_info.get("content", "")]:
+                            if target_cand:
+                                m_t = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                                if m_t and int(m_t.group(1)) > 0:
+                                    target_stamps = int(m_t.group(1))
+                                    break
                     # Use official campaign image only if stamp icon wasn't already fetched
                     if cd_info.get("image") and not stamp_img_data:
                         try:
