@@ -104,7 +104,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
     import asyncio
     driver = tenant_manager.get_driver()
     q_base = {"type": "voucher"}
-    if status and status != "all":
+    if status and status.lower() not in ("all", "active"):
         q_base["status"] = status
     vouchers = []
     seen_v_ids = set()
@@ -150,8 +150,11 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         if r_type == "stamp":
             continue
 
-        v_status = v.get("status") or "Active"
-        if status != "all" and str(v_status).lower() != status.lower():
+        v_status = str(v.get("status") or "Active").strip().lower()
+        if status.lower() == "active":
+            if v_status in ("used", "redeemed", "expired", "cancelled", "canceled", "void", "inactive", "past"):
+                continue
+        elif status != "all" and v_status != status.lower():
             continue
         v_code = v.get("voucher_code") or v.get("code") or f"VCH-{v.get('id', 101)}"
         rid = v.get("reward_id")
