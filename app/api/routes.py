@@ -377,36 +377,49 @@ async def get_visual_stamp_card(
             elif first_s.get("description"):
                 reward_subtitle = first_s["description"]
 
-            # Dynamically resolve campaign details for target_stamps and reward subtitle
-            camp_nm = first_s.get("campaign_name") or first_s.get("title")
-            if camp_nm:
-                try:
-                    clean_kw = re.sub(r'\bstamps?\b', '', camp_nm, flags=re.I).strip()
-                    c_search = await driver.call_endpoint("campaign_search", query_params={"keyword": clean_kw or camp_nm})
-                    c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
-                    # Priority: Find paired 'claim' campaign with trigger_value, or matching campaign
-                    matched_c = next((c for c in c_list if c.get("type") == "claim" and c.get("trigger_value")), None)
-                    if not matched_c:
-                        matched_c = next((c for c in c_list if c.get("name") == camp_nm or c.get("title") == camp_nm), None)
-                    if not matched_c and c_list:
-                        matched_c = c_list[0]
+            # Dynamically resolve active type='stamp' campaign for target_stamps and reward subtitle
+            try:
+                from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+                _now_myt = (_dt.now(_tz.utc) + _td(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+                c_search = await driver.call_endpoint("campaign_search", query_params={"type": "stamp"})
+                c_list = c_search.get("campaigns", {}).get("data", []) if isinstance(c_search, dict) else []
+                matched_c = next(
+                    (
+                        c for c in c_list
+                        if isinstance(c, dict)
+                        and str(c.get("status") or "").strip().lower() in ("published", "active", "true", "1")
+                        and (not str(c.get("expire") or "").strip() or str(c.get("expire")).strip() >= _now_myt)
+                    ),
+                    c_list[0] if c_list else None,
+                )
 
-                    if matched_c and matched_c.get("id"):
-                        cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
-                        cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
-                        if cd_info.get("title"):
-                            reward_text = cd_info["title"]
-                        if cd_info.get("subtitle"):
-                            reward_subtitle = cd_info["subtitle"]
-                        # Use official campaign image only if stamp icon wasn't already fetched
-                        if cd_info.get("image") and not stamp_img_data:
-                            try:
-                                async with httpx.AsyncClient(timeout=6.0) as client:
-                                    resp_camp = await client.get(cd_info["image"])
-                                    if resp_camp.status_code == 200:
-                                        stamp_img_data = resp_camp.content
-                            except Exception as ex_img:
-                                logger.warning(f"Could not download campaign image for stamp card: {ex_img}")
+                if matched_c and matched_c.get("id"):
+                    cd_res = await driver.call_endpoint("campaign_details", path_params={"campaign_id": matched_c["id"]})
+                    cd_info = cd_res.get("campaign", {}) if isinstance(cd_res, dict) else {}
+                    if cd_info.get("name"):
+                        reward_text = cd_info["name"]
+                    elif cd_info.get("title"):
+                        reward_text = cd_info["title"]
+                    if cd_info.get("subtitle"):
+                        reward_subtitle = cd_info["subtitle"]
+                    trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+                    if trig_val is not None:
+                        try:
+                            if float(trig_val) > 0:
+                                target_stamps = int(float(trig_val))
+                        except (ValueError, TypeError):
+                            pass
+                    # Use official campaign image only if stamp icon wasn't already fetched
+                    if cd_info.get("image") and not stamp_img_data:
+                        try:
+                            async with httpx.AsyncClient(timeout=6.0) as client:
+                                resp_camp = await client.get(cd_info["image"])
+                                if resp_camp.status_code == 200:
+                                    stamp_img_data = resp_camp.content
+                        except Exception as ex_img:
+                            logger.warning(f"Could not download campaign image for stamp card: {ex_img}")
+            except Exception as ex_camp:
+                logger.warning(f"Could not resolve stamp campaign in get_visual_stamp_card: {ex_camp}")
 
                         # Only use trigger_value/regex as stamp target if this is NOT a point-redemption campaign
                         is_point_claim = str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() == "point"
