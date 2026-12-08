@@ -102,7 +102,10 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         return {"status": "not_found", "message": f"Member '{user_id}' not found in CRM."}
 
     driver = tenant_manager.get_driver()
-    res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid})
+    q_params = {"type": "voucher"}
+    if status and status != "all":
+        q_params["status"] = status
+    res = await driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}, query_params=q_params)
     vouchers = res.get("records", []) if isinstance(res, dict) else []
     if not isinstance(vouchers, list):
         vouchers = []
