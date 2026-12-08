@@ -291,7 +291,7 @@ def render_stamp_card(
     """
     if 0 < int(target_stamps or 0) <= 10:
         return _render_compact_4_3_stamp_card(
-            campaign_name=reward_text or brand_name,
+            campaign_name="",
             member_name=member_name,
             current_stamps=int(current_stamps or 0),
             target_stamps=int(target_stamps),
@@ -967,7 +967,7 @@ def render_voucher_ticket_card(
     """
     if 0 < int(target_stamps or 0) <= 10:
         return _render_compact_4_3_stamp_card(
-            campaign_name=reward_text or brand_name,
+            campaign_name="",
             member_name=member_name,
             current_stamps=int(current_stamps or 0),
             target_stamps=int(target_stamps),
