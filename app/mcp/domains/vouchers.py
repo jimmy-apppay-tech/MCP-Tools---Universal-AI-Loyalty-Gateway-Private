@@ -103,7 +103,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
 
     import asyncio
     driver = tenant_manager.get_driver()
-    q_base = {"type": "voucher"}
+    q_base = {"type": "voucher", "per_page": 100, "limit": 100}
     if status and status.lower() not in ("all", "active"):
         q_base["status"] = status
     vouchers = []
