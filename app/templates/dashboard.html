@@ -475,7 +475,14 @@
         statusEl.innerHTML = `<div class="status-box err">Invalid JSON: ${e.message}</div>`;
         return;
       }
-      statusEl.innerHTML = '<div class="status-box">Creating & publishing Flow to Meta...</div>';
+      const btnEl = document.querySelector('#drawerBody button.btn-primary');
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.dataset.origText = btnEl.textContent;
+        btnEl.textContent = 'Publishing...';
+      }
+      statusEl.innerHTML = '<div class="status-box">Creating &amp; publishing Flow to Meta...</div>';
+      statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       try {
         const res = await fetch('/api/v2/dashboard/publish_custom_flow', {
           method: 'POST',
@@ -490,6 +497,12 @@
         }
       } catch (e) {
         statusEl.innerHTML = `<div class="status-box err">${e.message}</div>`;
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = btnEl.dataset.origText || 'Publish Custom JSON';
+        }
+        statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
 
