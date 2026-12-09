@@ -675,7 +675,7 @@ def render_member_info_pass(
     f_brand = get_font(52, bold=True)
     f_tier = get_font(24, bold=True)
     f_name = get_font(64, bold=True)
-    f_meta = get_font(40, bold=True)
+    f_meta = get_font(46, bold=True)
     f_lbl = get_font(28, bold=True)
     f_val = get_font(52, bold=True)
 
@@ -719,7 +719,7 @@ def render_member_info_pass(
         img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
 
     # Divider
-    draw.line([(64, 500), (W - 64, 500)], fill=(226, 232, 240, 255), width=3)
+    draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
 
     # Bottom 3 stat cards (centered text)
     stats = [
@@ -730,7 +730,7 @@ def render_member_info_pass(
     card_w = 270
     gap = 31
     start_x = 64
-    y1, y2 = 570, 860
+    y1, y2 = 620, 910
     for idx, (lbl, val) in enumerate(stats):
         x1 = start_x + idx * (card_w + gap)
         x2 = x1 + card_w
@@ -1239,7 +1239,7 @@ def render_member_info_pass(
     f_brand = get_font(52, bold=True)
     f_tier = get_font(24, bold=True)
     f_name = get_font(64, bold=True)
-    f_meta = get_font(40, bold=True)
+    f_meta = get_font(46, bold=True)
     f_lbl = get_font(28, bold=True)
     f_val = get_font(52, bold=True)
 
@@ -1283,7 +1283,7 @@ def render_member_info_pass(
         img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
 
     # Divider
-    draw.line([(64, 500), (W - 64, 500)], fill=(226, 232, 240, 255), width=3)
+    draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
 
     # Bottom 3 stat cards (centered text)
     stats = [
@@ -1294,7 +1294,7 @@ def render_member_info_pass(
     card_w = 270
     gap = 31
     start_x = 64
-    y1, y2 = 570, 860
+    y1, y2 = 620, 910
     for idx, (lbl, val) in enumerate(stats):
         x1 = start_x + idx * (card_w + gap)
         x2 = x1 + card_w
