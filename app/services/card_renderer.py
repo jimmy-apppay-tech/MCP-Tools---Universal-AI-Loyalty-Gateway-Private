@@ -682,14 +682,39 @@ def render_member_info_pass(
     b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
     draw.text((64, 42), b_txt, font=f_brand, fill=(*txt_rgb, 255))
 
-    # Member details (left)
-    m_txt = (member_name or "Member").strip()[:20]
-    draw.text((64, 210), m_txt, font=f_name, fill=(17, 24, 39, 255))
+    # Member details (left) - wrap name up to 2 lines if wider than 560px (avoids tier badge)
+    raw_name = (member_name or "Member").strip()
+    name_lines = []
+    cur_line = ""
+    for word in raw_name.split():
+        cand = f"{cur_line} {word}".strip() if cur_line else word
+        if draw.textbbox((0, 0), cand, font=f_name)[2] <= 560:
+            cur_line = cand
+        else:
+            if cur_line:
+                name_lines.append(cur_line)
+                cur_line = word
+            else:
+                name_lines.append(cand[:16])
+                cur_line = cand[16:]
+        if len(name_lines) == 2:
+            break
+    if cur_line and len(name_lines) < 2:
+        name_lines.append(cur_line)
+    if not name_lines:
+        name_lines = ["Member"]
 
+    y_cursor = 195 if len(name_lines) > 1 else 210
+    for ln in name_lines[:2]:
+        draw.text((64, y_cursor), ln, font=f_name, fill=(17, 24, 39, 255))
+        y_cursor += 72
+
+    meta_y1 = 365 if len(name_lines) > 1 else 315
+    meta_y2 = meta_y1 + 65
     phone_disp = str(phone or "Not Set").strip()
     bday_disp = _fmt_bday(birthday)
-    draw.text((64, 315), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
-    draw.text((64, 380), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, meta_y1), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, meta_y2), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
     # Tier logo + tier name (right side of member name, tier name below logo, no background)
     tier_logo_img = None
@@ -1246,14 +1271,39 @@ def render_member_info_pass(
     b_txt = (brand_name or "MEMBERSHIP").strip().upper()[:22]
     draw.text((64, 42), b_txt, font=f_brand, fill=(*txt_rgb, 255))
 
-    # Member details (left)
-    m_txt = (member_name or "Member").strip()[:20]
-    draw.text((64, 210), m_txt, font=f_name, fill=(17, 24, 39, 255))
+    # Member details (left) - wrap name up to 2 lines if wider than 560px (avoids tier badge)
+    raw_name = (member_name or "Member").strip()
+    name_lines = []
+    cur_line = ""
+    for word in raw_name.split():
+        cand = f"{cur_line} {word}".strip() if cur_line else word
+        if draw.textbbox((0, 0), cand, font=f_name)[2] <= 560:
+            cur_line = cand
+        else:
+            if cur_line:
+                name_lines.append(cur_line)
+                cur_line = word
+            else:
+                name_lines.append(cand[:16])
+                cur_line = cand[16:]
+        if len(name_lines) == 2:
+            break
+    if cur_line and len(name_lines) < 2:
+        name_lines.append(cur_line)
+    if not name_lines:
+        name_lines = ["Member"]
 
+    y_cursor = 195 if len(name_lines) > 1 else 210
+    for ln in name_lines[:2]:
+        draw.text((64, y_cursor), ln, font=f_name, fill=(17, 24, 39, 255))
+        y_cursor += 72
+
+    meta_y1 = 365 if len(name_lines) > 1 else 315
+    meta_y2 = meta_y1 + 65
     phone_disp = str(phone or "Not Set").strip()
     bday_disp = _fmt_bday(birthday)
-    draw.text((64, 315), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
-    draw.text((64, 380), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, meta_y1), f"Phone:  {phone_disp}", font=f_meta, fill=(55, 65, 81, 255))
+    draw.text((64, meta_y2), f"Birthday:  {bday_disp}", font=f_meta, fill=(55, 65, 81, 255))
 
     # Tier logo + tier name (right side of member name, tier name below logo, no background)
     tier_logo_img = None
