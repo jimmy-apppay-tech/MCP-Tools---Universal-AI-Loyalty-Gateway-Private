@@ -1043,7 +1043,19 @@ async def get_dynamic_voucher_photo(
             rid = top_v.get("reward_id")
             cid = top_v.get("campaign_id")
             try:
-                img_url = await get_voucher_image_url(rid, cid, driver)
+                img_url = None
+                cdn_base = str(driver.get_setting("cdn_image_base") or "").strip().rstrip("/")
+                for k in ("image_url", "image", "thumbnail", "photo", "banner"):
+                    val = top_v.get(k)
+                    if isinstance(val, dict):
+                        val = val.get("src") or val.get("url") or val.get("filename")
+                    if val and str(val).strip():
+                        s_val = str(val).strip()
+                        img_url = s_val if s_val.startswith("http") else (f"{cdn_base}/{s_val.lstrip('/')}" if cdn_base else None)
+                        if img_url:
+                            break
+                if not img_url:
+                    img_url = await get_voucher_image_url(rid, cid, driver)
                 if img_url:
                     async with httpx.AsyncClient(timeout=6.0) as client:
                         resp = await client.get(img_url)
