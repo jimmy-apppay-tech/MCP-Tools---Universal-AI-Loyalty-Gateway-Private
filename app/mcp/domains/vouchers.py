@@ -173,6 +173,19 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
                 r_obj = (r_res.get("reward") or r_res) if isinstance(r_res, dict) else {}
                 if isinstance(r_obj, dict):
                     raw_v_desc = str(r_obj.get("description") or r_obj.get("content") or r_obj.get("terms") or "").strip()
+                    if not raw_v_desc:
+                        pid = r_obj.get("post_id")
+                        if pid:
+                            base_url = driver.get_setting("api_base_url", "").rstrip("/")
+                            headers = driver.get_auth_headers() if hasattr(driver, "get_auth_headers") else {}
+                            if base_url:
+                                import httpx as _httpx
+                                async with _httpx.AsyncClient(timeout=5.0) as _cl:
+                                    r_p = await _cl.get(f"{base_url}/post/details/{pid}", headers=headers)
+                                    if r_p.status_code == 200:
+                                        p_obj = r_p.json().get("post", {})
+                                        if isinstance(p_obj, dict):
+                                            raw_v_desc = str(p_obj.get("content") or p_obj.get("description") or p_obj.get("subtitle") or "").strip()
             except Exception:
                 pass
         if not raw_v_desc:
