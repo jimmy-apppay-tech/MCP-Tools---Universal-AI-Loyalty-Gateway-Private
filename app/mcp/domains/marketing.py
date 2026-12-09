@@ -98,10 +98,25 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
                 "type": c.get("type", "claim"),
                 "trigger_value": c.get("trigger_value"),
                 "expire": c.get("expire") or c.get("expire_at") or "Ongoing",
-                "image_url": c.get("image")
+                "image_url": c.get("image"),
+                "description": clean_html(c.get("description") or c.get("content") or c.get("body") or ""),
             })
             if len(trimmed_c) >= limit:
                 break
+        # Enrich missing campaign descriptions from campaign_details concurrently
+        import asyncio as _asyncio
+        missing_idx = [i for i, item in enumerate(trimmed_c) if not item.get("description") and item.get("id")]
+        if missing_idx:
+            d_res_list = await _asyncio.gather(
+                *[driver.call_and_map("campaign_details", path_params={"campaign_id": str(trimmed_c[i]["id"])}) for i in missing_idx],
+                return_exceptions=True,
+            )
+            for idx_pos, d_res in zip(missing_idx, d_res_list):
+                if isinstance(d_res, dict):
+                    d_camp = d_res.get("campaign", {}) if isinstance(d_res.get("campaign"), dict) else d_res
+                    desc_txt = clean_html(d_camp.get("description") or d_camp.get("content") or d_camp.get("body") or d_camp.get("detail") or "")
+                    if desc_txt:
+                        trimmed_c[idx_pos]["description"] = desc_txt
         result["campaigns"] = trimmed_c
         result["total_campaigns"] = len(trimmed_c)
 
