@@ -168,33 +168,37 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         import re as _re, html as _html
         raw_v_desc = str(v.get("description") or v.get("content") or v.get("terms") or "").strip()
         if not raw_v_desc and rid:
+            pid = None
             try:
                 r_res = await driver.call_and_map("reward_details", path_params={"reward_id": rid})
                 r_obj = (r_res.get("reward") or r_res) if isinstance(r_res, dict) else {}
                 if isinstance(r_obj, dict):
                     raw_v_desc = str(r_obj.get("description") or r_obj.get("content") or r_obj.get("terms") or "").strip()
-                    if not raw_v_desc:
-                        pid = r_obj.get("post_id")
-                        if not pid:
-                            cat = cache_manager.get("voucher_catalog")
-                            if isinstance(cat, list):
-                                for _it in cat:
-                                    if isinstance(_it, dict) and _it.get("id") == rid:
-                                        pid = _it.get("post_id")
-                                        break
-                        if pid:
-                            base_url = driver.get_setting("api_base_url", "").rstrip("/")
-                            headers = driver._build_headers() if hasattr(driver, "_build_headers") else getattr(driver, "headers", {})
-                            if base_url:
-                                import httpx as _httpx
-                                async with _httpx.AsyncClient(timeout=5.0) as _cl:
-                                    r_p = await _cl.get(f"{base_url}/post/details/{pid}", headers=headers)
-                                    if r_p.status_code == 200:
-                                        p_obj = r_p.json().get("post", {})
-                                        if isinstance(p_obj, dict):
-                                            raw_v_desc = str(p_obj.get("content") or p_obj.get("description") or p_obj.get("subtitle") or "").strip()
+                    pid = r_obj.get("post_id")
             except Exception:
                 pass
+            if not raw_v_desc and not pid:
+                cat = cache_manager.get("voucher_catalog")
+                if isinstance(cat, list):
+                    for _it in cat:
+                        if isinstance(_it, dict) and _it.get("id") == rid:
+                            raw_v_desc = str(_it.get("description") or _it.get("content") or _it.get("terms") or "").strip()
+                            pid = _it.get("post_id")
+                            break
+            if not raw_v_desc and pid:
+                try:
+                    base_url = driver.get_setting("api_base_url", "").rstrip("/")
+                    headers = driver._build_headers() if hasattr(driver, "_build_headers") else getattr(driver, "headers", {})
+                    if base_url:
+                        import httpx as _httpx
+                        async with _httpx.AsyncClient(timeout=5.0) as _cl:
+                            r_p = await _cl.get(f"{base_url}/post/details/{pid}", headers=headers)
+                            if r_p.status_code == 200:
+                                p_obj = r_p.json().get("post", {})
+                                if isinstance(p_obj, dict):
+                                    raw_v_desc = str(p_obj.get("content") or p_obj.get("description") or p_obj.get("subtitle") or "").strip()
+                except Exception:
+                    pass
         if not raw_v_desc:
             raw_v_desc = str(v.get("subtitle") or "").strip()
         clean_v_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_v_desc))).strip()
