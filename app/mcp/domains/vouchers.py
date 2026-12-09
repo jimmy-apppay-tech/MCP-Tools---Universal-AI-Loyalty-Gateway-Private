@@ -177,7 +177,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
                         pid = r_obj.get("post_id")
                         if pid:
                             base_url = driver.get_setting("api_base_url", "").rstrip("/")
-                            headers = driver.get_auth_headers() if hasattr(driver, "get_auth_headers") else {}
+                            headers = driver._build_headers() if hasattr(driver, "_build_headers") else getattr(driver, "headers", {})
                             if base_url:
                                 import httpx as _httpx
                                 async with _httpx.AsyncClient(timeout=5.0) as _cl:
