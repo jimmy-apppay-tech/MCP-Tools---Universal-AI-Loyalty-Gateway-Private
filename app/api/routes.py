@@ -950,9 +950,10 @@ async def get_dynamic_voucher_photo(
         driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
         timeout=5.0,
     )
+    from app.mcp.domains.vouchers import execute_list_vouchers
     vouchers_task = asyncio.wait_for(
-        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
-        timeout=5.0,
+        execute_list_vouchers(user_id=str(actual_uid), status="active"),
+        timeout=10.0,
     )
     profile_res, v_res = await asyncio.gather(
         profile_task, vouchers_task, return_exceptions=True
@@ -975,7 +976,7 @@ async def get_dynamic_voucher_photo(
     if isinstance(v_res, Exception):
         logger.warning(f"Error resolving active voucher for {user_id}: {v_res}")
     else:
-        raw_v = v_res.get("records", []) if isinstance(v_res, dict) else []
+        raw_v = (v_res.get("vouchers") or v_res.get("records") or []) if isinstance(v_res, dict) else []
         active_v = [
             v for v in raw_v
             if isinstance(v, dict)
@@ -1181,9 +1182,10 @@ async def get_google_wallet_pass(
         driver.call_and_map("member_profile", path_params={"user_id": actual_uid}),
         timeout=5.0,
     )
+    from app.mcp.domains.vouchers import execute_list_vouchers
     vouchers_task = asyncio.wait_for(
-        driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}),
-        timeout=5.0,
+        execute_list_vouchers(user_id=str(actual_uid), status="active"),
+        timeout=10.0,
     )
     profile_res, v_res = await asyncio.gather(
         profile_task, vouchers_task, return_exceptions=True
