@@ -108,6 +108,8 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         q_base["status"] = status
     vouchers = []
     seen_v_ids = set()
+    page_errors = []
+    raw_keys = []
     for batch_start in (1, 6, 11, 16):
         pages = await asyncio.gather(
             *[
@@ -123,10 +125,12 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         hit_end = False
         for p_res in pages:
             if not isinstance(p_res, dict):
+                page_errors.append(f"{type(p_res).__name__}: {str(p_res)[:200]}")
                 hit_end = True
                 continue
             recs = p_res.get("records", [])
             if not isinstance(recs, list) or len(recs) == 0:
+                raw_keys.append({k: (len(v) if isinstance(v, list) else str(v)[:80]) for k, v in p_res.items()})
                 hit_end = True
                 continue
             for rec in recs:
@@ -177,13 +181,16 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
             "image_url": img_url
         })
 
-    return {
+    res = {
         "status": "success",
         "user_id": str(actual_uid),
         "filter_status": status,
         "count": len(trimmed),
         "vouchers": trimmed
     }
+    if not trimmed:
+        res["debug_info"] = {"errors": page_errors[:2], "raw_keys": raw_keys[:2]}
+    return res
 
 # --- Tool 4 Schema ---
 SCHEMA_MANAGE_REDEMPTION = {
