@@ -192,7 +192,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
             raw_v_desc = str(v.get("subtitle") or "").strip()
         clean_v_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_v_desc))).strip()
 
-        trimmed.append({
+        item_out = {
             "id": v.get("id"),
             "title": v.get("title") or v.get("name") or "Reward Voucher",
             "subtitle": str(v.get("subtitle") or "").strip(),
@@ -202,7 +202,10 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
             "status": v_status,
             "expires_at": v.get("expires_at") or v.get("expire_at") or "2026-12-31",
             "image_url": img_url
-        })
+        }
+        if not clean_v_desc:
+            item_out["debug_desc"] = {"rid": rid, "cid": cid, "v_keys": list(v.keys())}
+        trimmed.append(item_out)
 
     res = {
         "status": "success",
