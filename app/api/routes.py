@@ -796,9 +796,10 @@ async def get_visual_member_info_pass(
             pass
         return {}
 
+    from app.mcp.domains.vouchers import execute_list_vouchers
     profile_res, vouchers_res, points_res, settings_res = await asyncio.gather(
         asyncio.wait_for(driver.call_and_map("member_profile", path_params={"user_id": actual_uid}), timeout=5.0),
-        asyncio.wait_for(driver.call_and_map("user_vouchers", path_params={"user_id": actual_uid}), timeout=5.0),
+        asyncio.wait_for(execute_list_vouchers(user_id=str(actual_uid), status="active"), timeout=10.0),
         asyncio.wait_for(driver.call_and_map("point_history", path_params={"user_id": actual_uid}), timeout=5.0),
         asyncio.wait_for(_fetch_crm_client_settings(), timeout=4.0),
         return_exceptions=True,
@@ -816,13 +817,16 @@ async def get_visual_member_info_pass(
 
     active_vouchers_count = 0
     if isinstance(vouchers_res, dict):
-        raw_v = vouchers_res.get("records", []) or []
-        active_vouchers_count = len([
-            v for v in raw_v
-            if isinstance(v, dict)
-            and str(v.get("status") or "").lower() == "active"
-            and str(v.get("type") or "").strip().lower() != "stamp"
-        ])
+        if "count" in vouchers_res:
+            active_vouchers_count = int(vouchers_res.get("count") or 0)
+        else:
+            raw_v = vouchers_res.get("records", []) or []
+            active_vouchers_count = len([
+                v for v in raw_v
+                if isinstance(v, dict)
+                and str(v.get("status") or "").lower() == "active"
+                and str(v.get("type") or "").strip().lower() != "stamp"
+            ])
 
     points = int((points_res.get("balance") if isinstance(points_res, dict) else None) or profile_data.get("point_balance") or 0)
     currency = str(driver.get_setting("currency", "RM") or "RM").strip()
