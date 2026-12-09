@@ -735,13 +735,13 @@ def render_member_info_pass(
         block_w = max(150, tw)
         block_center_x = right_anchor_x - block_w // 2
         if tier_logo_img:
-            img.paste(tier_logo_img, (block_center_x - 75, 170), tier_logo_img)
-            tier_y = 335
+            img.paste(tier_logo_img, (block_center_x - 75, 200), tier_logo_img)
+            tier_y = 365
         else:
             tier_y = 225
         draw.text((block_center_x - tw // 2, tier_y), t_txt, font=f_tier, fill=(55, 65, 81, 255))
     elif tier_logo_img:
-        img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
+        img.paste(tier_logo_img, (right_anchor_x - 150, 200), tier_logo_img)
 
     # Divider
     draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
@@ -1324,13 +1324,13 @@ def render_member_info_pass(
         block_w = max(150, tw)
         block_center_x = right_anchor_x - block_w // 2
         if tier_logo_img:
-            img.paste(tier_logo_img, (block_center_x - 75, 170), tier_logo_img)
-            tier_y = 335
+            img.paste(tier_logo_img, (block_center_x - 75, 200), tier_logo_img)
+            tier_y = 365
         else:
             tier_y = 225
         draw.text((block_center_x - tw // 2, tier_y), t_txt, font=f_tier, fill=(55, 65, 81, 255))
     elif tier_logo_img:
-        img.paste(tier_logo_img, (right_anchor_x - 150, 170), tier_logo_img)
+        img.paste(tier_logo_img, (right_anchor_x - 150, 200), tier_logo_img)
 
     # Divider
     draw.line([(64, 560), (W - 64, 560)], fill=(226, 232, 240, 255), width=3)
