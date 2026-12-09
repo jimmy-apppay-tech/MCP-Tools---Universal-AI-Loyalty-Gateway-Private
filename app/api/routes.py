@@ -1062,7 +1062,12 @@ async def get_dynamic_voucher_photo(
                 cache_manager.set_bytes(requested_cache_key, voucher_img_data, ttl_seconds=_MEDIA_CACHE_MAX_AGE_SECONDS, tenant_id=tid)
             return Response(content=voucher_img_data, media_type=content_type, headers={"Cache-Control": "public, max-age=30"})
         else:
-            default_brand_logo = "https://oasis.api.app360.my/assets/placeholder/default.png"
+            logo_cand = str(driver.get_setting("default_logo_url") or driver.get_setting("logo_path") or "").strip()
+            if logo_cand.startswith("http"):
+                default_brand_logo = logo_cand
+            else:
+                api_base = str(driver.get_setting("api_base_url") or "").strip().rstrip("/")
+                default_brand_logo = f"{api_base}/assets/placeholder/default.png" if api_base.startswith("http") else "https://oasis.api.app360.my/assets/placeholder/default.png"
             try:
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     resp = await client.get(default_brand_logo)
