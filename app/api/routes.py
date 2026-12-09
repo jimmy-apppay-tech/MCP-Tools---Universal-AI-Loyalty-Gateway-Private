@@ -439,32 +439,30 @@ async def get_visual_stamp_card(
     if target and target > 0:
         target_stamps = int(target)
 
-                        # Only use trigger_value/regex as stamp target if this is NOT a point-redemption campaign
-                        is_point_claim = str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() == "point"
-                        if not is_point_claim:
-                            trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
-                            if trig_val is not None:
-                                try:
-                                    tv_float = float(trig_val)
-                                    if tv_float > 0:
-                                        target_stamps = int(tv_float)
-                                except (ValueError, TypeError):
-                                    pass
+    # Only use trigger_value/regex as stamp target if this is NOT a point-redemption campaign
+    is_point_claim = str(cd_info.get("claim_type") or matched_c.get("claim_type") or "").lower() == "point"
+    if not is_point_claim:
+        trig_val = cd_info.get("trigger_value") or matched_c.get("trigger_value")
+        if trig_val is not None:
+            try:
+                tv_float = float(trig_val)
+                if tv_float > 0:
+                    target_stamps = int(tv_float)
+            except (ValueError, TypeError):
+                pass
 
-                        # 2. Secondary fallback: Regex scan on subtitle / title / content
-                        if not is_point_claim and (not target_stamps or target_stamps == 8):
-                            for target_cand in [reward_subtitle, reward_text, cd_info.get("content", "")]:
-                                if target_cand:
-                                    m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
-                                    if m_t:
-                                        target_stamps = int(m_t.group(1))
-                                        break
-                                    m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
-                                    if m_t2:
-                                        target_stamps = int(m_t2.group(1))
-                                        break
-                except Exception as ex_camp:
-                    logger.warning(f"Could not resolve dynamic campaign target for visual stamp card: {ex_camp}")
+    # 2. Secondary fallback: Regex scan on subtitle / title / content
+    if not is_point_claim and (not target_stamps or target_stamps == 8):
+        for target_cand in [reward_subtitle, reward_text, cd_info.get("content", "")]:
+            if target_cand:
+                m_t = re.search(r'(?:collect|reach|target|of)\s*(\d+)\s*stamp', str(target_cand), re.I)
+                if m_t:
+                    target_stamps = int(m_t.group(1))
+                    break
+                m_t2 = re.search(r'(\d+)\s*stamp', str(target_cand), re.I)
+                if m_t2:
+                    target_stamps = int(m_t2.group(1))
+                    break
 
     img_buffer = await asyncio.to_thread(
         render_stamp_card,
