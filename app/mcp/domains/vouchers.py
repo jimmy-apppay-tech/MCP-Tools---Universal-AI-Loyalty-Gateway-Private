@@ -166,7 +166,17 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
         img_url = await get_voucher_image_url(rid, cid, driver)
 
         import re as _re, html as _html
-        raw_v_desc = str(v.get("description") or v.get("content") or v.get("terms") or v.get("subtitle") or "").strip()
+        raw_v_desc = str(v.get("description") or v.get("content") or v.get("terms") or "").strip()
+        if not raw_v_desc and rid:
+            try:
+                r_res = await driver.call_and_map("reward_details", path_params={"reward_id": rid})
+                r_obj = (r_res.get("reward") or r_res) if isinstance(r_res, dict) else {}
+                if isinstance(r_obj, dict):
+                    raw_v_desc = str(r_obj.get("description") or r_obj.get("content") or r_obj.get("terms") or "").strip()
+            except Exception:
+                pass
+        if not raw_v_desc:
+            raw_v_desc = str(v.get("subtitle") or "").strip()
         clean_v_desc = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", raw_v_desc))).strip()
 
         trimmed.append({
