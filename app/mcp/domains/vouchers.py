@@ -175,6 +175,13 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
                     raw_v_desc = str(r_obj.get("description") or r_obj.get("content") or r_obj.get("terms") or "").strip()
                     if not raw_v_desc:
                         pid = r_obj.get("post_id")
+                        if not pid:
+                            cat = cache_manager.get("voucher_catalog")
+                            if isinstance(cat, list):
+                                for _it in cat:
+                                    if isinstance(_it, dict) and _it.get("id") == rid:
+                                        pid = _it.get("post_id")
+                                        break
                         if pid:
                             base_url = driver.get_setting("api_base_url", "").rstrip("/")
                             headers = driver._build_headers() if hasattr(driver, "_build_headers") else getattr(driver, "headers", {})
