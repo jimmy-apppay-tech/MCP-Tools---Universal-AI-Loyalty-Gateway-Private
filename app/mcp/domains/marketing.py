@@ -117,6 +117,8 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
                     desc_txt = clean_html(d_camp.get("description") or d_camp.get("content") or d_camp.get("body") or d_camp.get("detail") or "")
                     if desc_txt:
                         trimmed_c[idx_pos]["description"] = desc_txt
+                    else:
+                        trimmed_c[idx_pos]["debug_desc"] = list(d_camp.keys()) if isinstance(d_camp, dict) else str(type(d_res))
         result["campaigns"] = trimmed_c
         result["total_campaigns"] = len(trimmed_c)
 
