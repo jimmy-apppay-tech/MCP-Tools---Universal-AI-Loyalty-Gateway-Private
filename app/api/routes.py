@@ -1067,7 +1067,17 @@ async def get_dynamic_voucher_photo(
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     resp = await client.get(default_brand_logo)
                     if resp.status_code == 200:
-                        return Response(content=resp.content, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
+                        def _pad_600x300(raw_b: bytes) -> bytes:
+                            from PIL import Image, ImageOps
+                            import io as _io
+                            im = Image.open(_io.BytesIO(raw_b)).convert("RGBA")
+                            bg_col = im.getpixel((0, 0))
+                            out_im = ImageOps.pad(im, (600, 300), color=bg_col, centering=(0.5, 0.5))
+                            buf = _io.BytesIO()
+                            out_im.convert("RGB").save(buf, format="PNG")
+                            return buf.getvalue()
+                        padded = await asyncio.to_thread(_pad_600x300, resp.content)
+                        return Response(content=padded, media_type="image/png", headers={"Cache-Control": "public, max-age=30"})
             except Exception:
                 pass
 
