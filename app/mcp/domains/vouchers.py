@@ -205,6 +205,7 @@ async def execute_list_vouchers(user_id: Optional[str] = None, status: str = "ac
 
         item_out = {
             "id": v.get("id"),
+            "hash": v.get("hash") or "",
             "title": v.get("title") or v.get("name") or "Reward Voucher",
             "subtitle": str(v.get("subtitle") or "").strip(),
             "description": clean_v_desc,
