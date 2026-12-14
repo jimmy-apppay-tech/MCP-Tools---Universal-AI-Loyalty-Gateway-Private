@@ -254,7 +254,7 @@
         <div class="btn-row" style="justify-content:space-between; align-items:center;">
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button class="btn-primary" id="checkBtn" onclick="checkFlowStatus()">1. Check</button>
-            <button class="btn-secondary" id="publishBtn" onclick="publishNewFlow()" disabled>2. Publish</button>
+            <button class="btn-secondary" id="publishBtn" onclick="previewFlowJson()" disabled>2. Review & Publish</button>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn-primary" style="font-size:0.82rem; display:inline-flex; align-items:center; gap:6px;" onclick="openCreateNewFlowDrawer()">
@@ -650,6 +650,9 @@
             </div>
           </div>`;
         openDrawerHtml(`Flow JSON & Preview (Form ${formId})`, html);
+        const mainFlowName = (document.getElementById('flowName')?.value || '').trim();
+        const customFlowNameEl = document.getElementById('customFlowName');
+        if (customFlowNameEl && mainFlowName) customFlowNameEl.value = mainFlowName;
         document.getElementById('rightDrawer').classList.add('wide');
       } catch (e) {
         openDrawer(`Flow JSON (Form ${formId})`, e.message, 'err');
