@@ -604,14 +604,14 @@
         </div>
         <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:stretch;">
           <div style="display:flex;flex-direction:column;">
-            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
-            <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
-            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
               <input id="customFlowName" type="text" placeholder="Flow Name (e.g. Item View Detail Flow)" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;" />
               <button id="aiAutofixBtn" class="btn-secondary" style="display:none;" onclick="aiAutofixFlowJson()">✨ AI Auto-Fix</button>
               <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
             </div>
-            <div id="customPublishStatus" style="margin-top:8px;"></div>
+            <div id="customPublishStatus" style="margin-bottom:8px;"></div>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Edit Flow JSON</div>
+            <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
           </div>
           <div>
             <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:6px;">Phone Preview</div>
