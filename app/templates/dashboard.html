@@ -517,17 +517,24 @@
       if (!editor || !statusEl) return;
       if (fixBtn) { fixBtn.disabled = true; fixBtn.textContent = 'Fixing...'; }
       try {
+        const beforeText = editor.value;
         const res = await fetch('https://n8n.app360.my/webhook/flow-autofix', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ flow_json: editor.value, validation_errors: statusEl.innerText || '' })
+          body: JSON.stringify({ flow_json: beforeText, validation_errors: statusEl.innerText || '' })
         });
         const data = await res.json();
         if (data.success && data.fixed_json) {
-          editor.value = JSON.stringify(data.fixed_json, null, 2);
+          const afterText = JSON.stringify(data.fixed_json, null, 2);
+          editor.value = afterText;
           updateLiveFlowPreview();
+          const bLines = beforeText.split('\n').map(l => l.trim());
+          const aLines = afterText.split('\n').map(l => l.trim());
+          const removed = bLines.filter(l => l && !aLines.includes(l)).slice(0, 6).map(l => `- ${l}`);
+          const added = aLines.filter(l => l && !bLines.includes(l)).slice(0, 6).map(l => `+ ${l}`);
+          const diffLines = [...removed, ...added].join('\n');
           const summary = (data.changes && data.changes.length) ? data.changes.join('; ') : 'Flow JSON updated';
-          statusEl.innerHTML = `<div class="status-box ok">✨ Auto-fixed: ${summary}. Review and click Publish Custom JSON.</div>`;
+          statusEl.innerHTML = `<div class="status-box ok">✨ Auto-fixed: ${summary}. Review and click Publish Custom JSON.${diffLines ? `<pre style="margin:6px 0 0;font-size:0.72rem;white-space:pre-wrap;">${diffLines.replace(/</g, '&lt;')}</pre>` : ''}</div>`;
         } else {
           statusEl.innerHTML = `<div class="status-box err">${data.error || 'Auto-fix could not resolve this error.'}</div>`;
         }
