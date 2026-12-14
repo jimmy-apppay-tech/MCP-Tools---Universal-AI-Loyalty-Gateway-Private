@@ -494,15 +494,47 @@
           statusEl.innerHTML = `<div class="status-box ok">Published! Flow ID: <strong>${data.flow_id}</strong> (${data.flow_name})</div>`;
         } else {
           statusEl.innerHTML = `<div class="status-box err">${data.error || 'Publish failed'}</div>`;
+          const fixBtn = document.getElementById('aiAutofixBtn');
+          if (fixBtn) fixBtn.style.display = 'inline-flex';
         }
       } catch (e) {
         statusEl.innerHTML = `<div class="status-box err">${e.message}</div>`;
+        const fixBtn = document.getElementById('aiAutofixBtn');
+        if (fixBtn) fixBtn.style.display = 'inline-flex';
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
           btnEl.textContent = btnEl.dataset.origText || 'Publish Custom JSON';
         }
         statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    async function aiAutofixFlowJson() {
+      const editor = document.getElementById('flowJsonEditor');
+      const statusEl = document.getElementById('customPublishStatus');
+      const fixBtn = document.getElementById('aiAutofixBtn');
+      if (!editor || !statusEl) return;
+      if (fixBtn) { fixBtn.disabled = true; fixBtn.textContent = 'Fixing...'; }
+      try {
+        const res = await fetch('https://n8n.app360.my/webhook/flow-autofix', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ flow_json: editor.value, validation_errors: statusEl.innerText || '' })
+        });
+        const data = await res.json();
+        if (data.success && data.fixed_json) {
+          editor.value = JSON.stringify(data.fixed_json, null, 2);
+          updateLiveFlowPreview();
+          const summary = (data.changes && data.changes.length) ? data.changes.join('; ') : 'Flow JSON updated';
+          statusEl.innerHTML = `<div class="status-box ok">✨ Auto-fixed: ${summary}. Review and click Publish Custom JSON.</div>`;
+        } else {
+          statusEl.innerHTML = `<div class="status-box err">${data.error || 'Auto-fix could not resolve this error.'}</div>`;
+        }
+      } catch (e) {
+        statusEl.innerHTML = `<div class="status-box err">Auto-fix failed: ${e.message}</div>`;
+      } finally {
+        if (fixBtn) { fixBtn.disabled = false; fixBtn.textContent = '✨ AI Auto-Fix'; }
       }
     }
 
@@ -569,6 +601,7 @@
             <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
             <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
               <input id="customFlowName" type="text" placeholder="Flow Name (e.g. Item View Detail Flow)" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;" />
+              <button id="aiAutofixBtn" class="btn-secondary" style="display:none;" onclick="aiAutofixFlowJson()">✨ AI Auto-Fix</button>
               <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
             </div>
             <div id="customPublishStatus" style="margin-top:8px;"></div>
@@ -599,7 +632,8 @@
               <textarea id="flowJsonEditor" oninput="updateLiveFlowPreview()" style="width:100%;flex:1;min-height:420px;font-family:'JetBrains Mono',monospace;font-size:0.73rem;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;resize:vertical;">${pretty.replace(/</g, '&lt;')}</textarea>
               <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
                 <input id="customFlowName" type="text" placeholder="Flow Name (e.g. oasis_detail_v1)" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;" />
-                <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
+                <button id="aiAutofixBtn" class="btn-secondary" style="display:none;" onclick="aiAutofixFlowJson()">✨ AI Auto-Fix</button>
+              <button class="btn-primary" onclick="publishCustomJson()">Publish Custom JSON</button>
               </div>
               <div id="customPublishStatus" style="margin-top:8px;"></div>
             </div>
