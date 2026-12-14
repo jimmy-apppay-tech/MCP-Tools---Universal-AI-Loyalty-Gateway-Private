@@ -1276,6 +1276,16 @@ async def execute(
                     clean_s = sender_phone.replace("+", "").replace("-", "").replace(" ", "").strip()
                     cache_manager.set(f"identity_map:{clean_s}", str(new_uid), ttl_seconds=14400)
                     cache_manager.set(f"uid_map:{clean_s}", str(new_uid), ttl_seconds=300)
+
+                u_obj = res.get("user") if isinstance(res.get("user"), dict) else {}
+                reg_secret = res.get("secret") or u_obj.get("secret") or data_obj.get("secret") or res.get("token")
+                if reg_secret:
+                    cache_manager.set(f"member_secret:{new_uid}", str(reg_secret), ttl_seconds=86400 * 30, tenant_id=driver.tenant_id)
+                    try:
+                        security_vault.store_member_secret(str(new_uid), str(reg_secret), phone=reg_payload["contact"])
+                    except Exception as ex:
+                        logger.warning(f"Could not persist member_secret on register for UID {new_uid}: {ex}")
+                cache_manager.set_verified_session(tenant_id=driver.tenant_id, user_id=str(new_uid), sender_phone=sender_phone or reg_payload["contact"], ttl_seconds=600)
             else:
                 cache_manager.delete(f"uid_map:{reg_payload['contact']}")
                 if sender_phone:
