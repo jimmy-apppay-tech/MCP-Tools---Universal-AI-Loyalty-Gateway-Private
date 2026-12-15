@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     def validate_production_secrets(self) -> None:
         if os.getenv("ENVIRONMENT", self.ENVIRONMENT).strip().lower() != "production":
             return
-        if not os.getenv("ADMIN_API_KEY", "").strip():
-            raise RuntimeError("Refusing to start in production without ADMIN_API_KEY.")
+        if not (os.getenv("ADMIN_KEY", "").strip() or os.getenv("ADMIN_API_KEY", "").strip()):
+            raise RuntimeError("Refusing to start in production without ADMIN_KEY.")
         if not self.get_allowed_keys_list():
             raise RuntimeError("Refusing to start in production without ALLOWED_CLIENT_API_KEYS or API_EXT_KEY.")
         if any("client-key-" in k for k in self.get_allowed_keys_list()):

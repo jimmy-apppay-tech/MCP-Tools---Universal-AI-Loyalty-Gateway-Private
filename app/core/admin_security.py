@@ -57,7 +57,7 @@ def require_admin(request: Request) -> str:
     if not _admin_gate_open():
         raise HTTPException(status_code=404, detail="Not found")
 
-    admin_key = os.getenv("ADMIN_API_KEY", "").strip()
+    admin_key = (os.getenv("ADMIN_KEY") or os.getenv("ADMIN_API_KEY") or "").strip()
     if not admin_key:
         raise HTTPException(status_code=403, detail="Admin API key is not configured.")
 
@@ -107,7 +107,7 @@ def build_admin_auth_router():
     async def admin_login(request: Request, response: Response):
         if not _admin_gate_open():
             raise HTTPException(status_code=404, detail="Not found")
-        admin_key = os.getenv("ADMIN_API_KEY", "").strip()
+        admin_key = (os.getenv("ADMIN_KEY") or os.getenv("ADMIN_API_KEY") or "").strip()
         if not admin_key:
             raise HTTPException(status_code=403, detail="Admin API key is not configured.")
         ip = request.client.host if request.client else "unknown"
