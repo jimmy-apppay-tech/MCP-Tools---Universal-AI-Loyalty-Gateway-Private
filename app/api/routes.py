@@ -103,7 +103,9 @@ def _generate_oasis_qr_token(reward_hash: str = "", member_secret: str = "") -> 
         return f"{ts}{sig}"
     return f"{ts}{secrets.token_hex(3)}"
 
+from app.core.admin_security import require_admin, require_media_signature, scrub_password_text, validate_crm_base_url
 router = APIRouter()
+admin_router = APIRouter(dependencies=[Depends(require_admin)])
 
 _QR_CACHE_MAX_AGE_SECONDS = 3600
 _MEDIA_CACHE_MAX_AGE_SECONDS = 120
@@ -231,10 +233,8 @@ async def verify_client_key(request: Request):
 
     allowed = settings.get_allowed_keys_list()
 
-    # Always enforce API key validation whenever client keys are configured (all environments)
     tenant_key_owner = tenant_manager.resolve_tenant_for_api_key(token) if token else None
-    if allowed and (not token or (token not in allowed and not tenant_key_owner)):
-
+    if not token or (token not in allowed and not tenant_key_owner):
         raise HTTPException(status_code=403, detail="Invalid Gateway Client API Key.")
 
     return token
@@ -267,9 +267,9 @@ async def health_check():
 
 # ------------------------------------------------------------------------------
 
-@router.api_route("/api/v2/stamp_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/stamp_card/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/stamp_card/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/stamp_card/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/stamp_card/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 
 async def get_visual_stamp_card(
     user_id: str,
@@ -759,8 +759,8 @@ async def normalize_banner_image(url: str = Query(..., description="Source image
     return StreamingResponse(out, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
 
-@router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/member_pass/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/member_pass/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/member_pass/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 async def get_visual_member_info_pass(
     request: Request,
     user_id: str,
@@ -850,9 +850,9 @@ async def get_visual_member_info_pass(
     return _png_response(img_buffer.getvalue(), max_age=30)
 
 
-@router.api_route("/api/v2/member_qr/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/member_qr/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/member_qr/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/member_qr/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/member_qr/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/member_qr/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 
 async def get_visual_member_qr_badge(
     user_id: str,
@@ -1160,7 +1160,7 @@ async def get_dynamic_voucher_photo(
 
 # ------------------------------------------------------------------------------
 
-@router.get("/api/wallet/google/{user_id}")
+@router.get("/api/wallet/google/{user_id}", dependencies=[Depends(require_media_signature)])
 
 async def get_google_wallet_pass(
     user_id: str,
@@ -2216,7 +2216,7 @@ async def api_verify_password(request: Request, client_key: str = Depends(verify
             uid_str = str(res.get("user_id") or actual_uid)
             member_secret = res.get("secret")
             if member_secret:
-                cache_manager.set(f"member_secret:{uid_str}", str(member_secret), ttl_seconds=86400 * 30, tenant_id=tid)
+                cache_manager.set(f"member_secret:{uid_str}", str(member_secret), ttl_seconds=3600, tenant_id=tid)
                 try:
                     from app.core.security_vault import security_vault
                     security_vault.store_member_secret(uid_str, str(member_secret), phone=clean_phone)
@@ -2255,7 +2255,7 @@ async def api_verify_password(request: Request, client_key: str = Depends(verify
 # -----------------------------------------------------------------------------
 # WhatsApp Message & Reply Trace Logger Endpoint
 # -----------------------------------------------------------------------------
-@router.post("/api/v2/debug/trace_whatsapp")
+@admin_router.post("/api/v2/debug/trace_whatsapp")
 async def trace_whatsapp_interaction(request: Request):
     """
     Records an incoming customer WhatsApp message and the resulting bot reply
@@ -2267,8 +2267,8 @@ async def trace_whatsapp_interaction(request: Request):
         body = {}
 
     phone = str(body.get("phone") or body.get("senderPhone") or "").strip()
-    user_text = str(body.get("user_text") or body.get("userText") or "").strip()
-    reply_text = str(body.get("reply_text") or body.get("reply") or body.get("text") or "").strip()
+    user_text = scrub_password_text(str(body.get("user_text") or body.get("userText") or "").strip())
+    reply_text = scrub_password_text(str(body.get("reply_text") or body.get("reply") or body.get("text") or "").strip())
     source_type = str(body.get("source_type") or "fast_path").strip()
     media_url = body.get("media_url")
     latency_ms = float(body.get("latency_ms") or 0.0)
@@ -2306,7 +2306,7 @@ async def trace_whatsapp_interaction(request: Request):
 # -----------------------------------------------------------------------------
 from fastapi.responses import HTMLResponse
 
-@router.get("/debug", response_class=HTMLResponse)
+@admin_router.get("/debug", response_class=HTMLResponse)
 async def get_debug_dashboard():
     """Lightweight single-page debug dashboard for testing and live inspection."""
     html_content = """<!DOCTYPE html>
@@ -2638,7 +2638,7 @@ async def get_debug_dashboard():
     return HTMLResponse(content=html_content)
 
 
-@router.get("/api/v2/debug/logs")
+@admin_router.get("/api/v2/debug/logs")
 async def get_debug_logs():
     """Returns recent MCP tool execution logs for the debug console."""
     from app.core.audit_ledger import audit_ledger
@@ -2666,7 +2666,7 @@ async def get_default_outlet_asset():
 # -----------------------------------------------------------------------------
 # 1-Click Minimalist CRM Setup & Auto-Discovery Console (/setup)
 # -----------------------------------------------------------------------------
-@router.get("/setup", response_class=HTMLResponse)
+@admin_router.get("/setup", response_class=HTMLResponse)
 async def get_crm_setup_page():
     """Serves the 1-Click Minimalist CRM Auto Setup page."""
     template_path = os.path.join(os.path.dirname(__file__), "..", "templates", "setup.html")
@@ -2676,7 +2676,7 @@ async def get_crm_setup_page():
     return HTMLResponse("<h2>Setup template not found</h2>", status_code=404)
 
 
-@router.get("/dashboard", response_class=HTMLResponse)
+@admin_router.get("/dashboard", response_class=HTMLResponse)
 async def get_maintenance_dashboard_page():
     """Serves the Gateway Maintenance Dashboard page."""
     template_path = os.path.join(os.path.dirname(__file__), "..", "templates", "dashboard.html")
@@ -2686,7 +2686,7 @@ async def get_maintenance_dashboard_page():
     return HTMLResponse("<h2>Dashboard template not found</h2>", status_code=404)
 
 
-@router.post("/api/v2/dashboard/clear_cache")
+@admin_router.post("/api/v2/dashboard/clear_cache")
 async def dashboard_clear_cache(request: Request):
     """Clears cached QR, voucher, or stamp entries for maintenance."""
     try:
@@ -2702,7 +2702,7 @@ async def dashboard_clear_cache(request: Request):
     return {"success": True, "cleared_prefix": prefix}
 
 
-@router.get("/api/v2/dashboard/forms")
+@admin_router.get("/api/v2/dashboard/forms")
 async def dashboard_get_forms(tenant_id: Optional[str] = Query(None)):
     """Returns server-saved custom CRM forms for the tenant."""
     from app.services.flow_registry import get_custom_forms
@@ -2710,7 +2710,7 @@ async def dashboard_get_forms(tenant_id: Optional[str] = Query(None)):
     return {"success": True, "forms": get_custom_forms(tid)}
 
 
-@router.post("/api/v2/dashboard/forms")
+@admin_router.post("/api/v2/dashboard/forms")
 async def dashboard_add_form(request: Request):
     """Saves a custom CRM form to the server registry."""
     from app.services.flow_registry import add_custom_form
@@ -2726,7 +2726,7 @@ async def dashboard_add_form(request: Request):
     return {"success": True, "forms": add_custom_form(tid, form_id, label)}
 
 
-@router.post("/api/v2/dashboard/publish_custom_flow")
+@admin_router.post("/api/v2/dashboard/publish_custom_flow")
 async def dashboard_publish_custom_flow(request: Request):
     """Creates, uploads custom Flow JSON, and publishes a standalone Meta Flow."""
     import json as _json
@@ -2748,10 +2748,10 @@ async def dashboard_publish_custom_flow(request: Request):
     if not isinstance(raw_json, dict):
         return {"success": False, "error": "flow_json must be a JSON object."}
 
-    waba_id = os.getenv("WABA_ID", "").strip()
-    token = os.getenv("META_ACCESS_TOKEN", "").strip()
+    tid = str(body.get("tenant_id") or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    waba_id, token = tenant_manager.get_meta_credentials(tid)
     if not waba_id or not token:
-        return {"success": False, "error": "WABA_ID and META_ACCESS_TOKEN must be configured in .env."}
+        return {"success": False, "error": f"WhatsApp credentials (WABA_ID, META_ACCESS_TOKEN) are not configured for tenant '{tid}'."}
 
     headers = {"Authorization": f"Bearer {token}"}
     try:
@@ -2791,7 +2791,54 @@ async def dashboard_publish_custom_flow(request: Request):
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
-@router.get("/api/v2/dashboard/tools_status")
+_AUTOFIX_TIMESTAMPS: list[float] = []
+
+
+@admin_router.post("/api/v2/dashboard/autofix_flow")
+async def dashboard_autofix_flow(request: Request):
+    """Server-side proxy for AI Flow Auto-Fix with size limit, rate limit, and secret header."""
+    import time
+    import httpx
+
+    raw = await request.body()
+    if len(raw) > 65536:
+        raise HTTPException(status_code=413, detail="Payload too large (max 64KB).")
+
+    now = time.time()
+    _AUTOFIX_TIMESTAMPS[:] = [t for t in _AUTOFIX_TIMESTAMPS if now - t < 60]
+    if len(_AUTOFIX_TIMESTAMPS) >= 10:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded for autofix.")
+    _AUTOFIX_TIMESTAMPS.append(now)
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    webhook_url = os.getenv("FLOW_AUTOFIX_WEBHOOK_URL", "https://n8n.app360.my/webhook/flow-autofix").strip()
+    secret = os.getenv("FLOW_AUTOFIX_SECRET", "").strip()
+    if not secret:
+        return {"success": False, "error": "FLOW_AUTOFIX_SECRET is not configured on the server."}
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.post(
+            webhook_url,
+            headers={"Content-Type": "application/json", "X-Autofix-Secret": secret},
+            json={
+                "flow_json": str(body.get("flow_json") or ""),
+                "validation_errors": str(body.get("validation_errors") or ""),
+            },
+        )
+        return resp.json()
+
+
+@admin_router.get("/api/v2/dashboard/tenants")
+async def dashboard_list_tenants():
+    """Returns configured tenant IDs for the admin tenant switcher."""
+    return {"success": True, "tenants": tenant_manager.list_tenants()}
+
+
+@admin_router.get("/api/v2/dashboard/tools_status")
 async def dashboard_tools_status():
     """Returns all 15 canonical MCP tools from registry.py and their HTTP-style status."""
     try:
@@ -2807,7 +2854,7 @@ async def dashboard_tools_status():
         return {"success": False, "error": str(e)}
 
 
-@router.get("/api/v2/dashboard/active_flow")
+@admin_router.get("/api/v2/dashboard/active_flow")
 async def dashboard_active_flow(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
     """Returns the currently active Meta Flow ID for a tenant & form."""
     from app.services.flow_registry import get_flow_record
@@ -2816,7 +2863,7 @@ async def dashboard_active_flow(tenant_id: Optional[str] = Query(None), form_id:
     return {"success": True, "tenant_id": tid, "form_id": form_id, "active_flow_id": rec.get("active_flow_id", "")}
 
 
-@router.get("/api/v2/dashboard/flow_status")
+@admin_router.get("/api/v2/dashboard/flow_status")
 async def dashboard_flow_status(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
     """Compares live CRM form schema against the last-synced schema and returns diff + history."""
     from app.services.flow_registry import get_flow_record, diff_schemas
@@ -2845,7 +2892,7 @@ async def dashboard_flow_status(tenant_id: Optional[str] = Query(None), form_id:
     }
 
 
-@router.post("/api/v2/dashboard/publish_new_flow")
+@admin_router.post("/api/v2/dashboard/publish_new_flow")
 async def dashboard_publish_new_flow(request: Request):
     """Creates a new Meta WhatsApp Flow, uploads compiled CRM Form JSON, publishes it, and saves Active Flow ID."""
     import httpx
@@ -2861,10 +2908,9 @@ async def dashboard_publish_new_flow(request: Request):
     form_id = int(body.get("form_id") or 1)
     raw_name = str(body.get("flow_name") or f"{tid}_form_{form_id}").strip().replace(" ", "_")
 
-    waba_id = os.getenv("WABA_ID", "").strip()
-    token = (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
+    waba_id, token = tenant_manager.get_meta_credentials(tid)
     if not waba_id or not token:
-        return {"success": False, "error": "WABA_ID and META_ACCESS_TOKEN must be configured in .env."}
+        return {"success": False, "error": f"WhatsApp credentials (WABA_ID, META_ACCESS_TOKEN) are not configured for tenant '{tid}'."}
 
     try:
         with tenant_manager.tenant_context(tid):
@@ -2935,7 +2981,7 @@ async def dashboard_publish_new_flow(request: Request):
     }
 
 
-@router.post("/api/v2/dashboard/manage_flow")
+@admin_router.post("/api/v2/dashboard/manage_flow")
 async def dashboard_manage_flow(request: Request):
     """Deletes a DRAFT Meta Flow or deprecates a PUBLISHED Meta Flow."""
     import httpx
@@ -2945,9 +2991,10 @@ async def dashboard_manage_flow(request: Request):
         body = {}
     flow_id = str(body.get("flow_id") or "").strip()
     status = str(body.get("status") or "").strip().upper()
-    token = (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
+    tid = str(body.get("tenant_id") or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    _, token = tenant_manager.get_meta_credentials(tid)
     if not flow_id or not token:
-        return {"success": False, "error": "Missing flow_id or META_ACCESS_TOKEN."}
+        return {"success": False, "error": f"Missing flow_id or Meta token for tenant '{tid}'."}
 
     headers = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(timeout=15.0) as client:
@@ -2961,7 +3008,7 @@ async def dashboard_manage_flow(request: Request):
     return {"success": True, "flow_id": flow_id, "result": data}
 
 
-@router.post("/api/v2/setup/probe")
+@admin_router.post("/api/v2/setup/probe")
 async def probe_crm_setup(request: Request):
     """Probes CRM connectivity and auto-discovers forms."""
     from app.services.crm_setup_service import probe_crm_connection
@@ -2978,6 +3025,11 @@ async def probe_crm_setup(request: Request):
     if not base_url or not api_key:
         return {"connected": False, "error": "Missing base_url or api_key"}
 
+    try:
+        base_url = validate_crm_base_url(base_url)
+    except ValueError as exc:
+        return {"connected": False, "error": str(exc)}
+
     results = await probe_crm_connection(
         base_url=base_url,
         api_key=api_key,
@@ -2987,7 +3039,7 @@ async def probe_crm_setup(request: Request):
     return results
 
 
-@router.post("/api/v2/setup/form_preview")
+@admin_router.post("/api/v2/setup/form_preview")
 async def preview_crm_form_endpoint(request: Request):
     """Fetches a single CRM form's fields for live preview in /setup."""
     from app.services.crm_setup_service import preview_crm_form
@@ -3019,7 +3071,7 @@ async def preview_crm_form_endpoint(request: Request):
     )
 
 
-@router.post("/api/v2/setup/sync_meta_flow")
+@admin_router.post("/api/v2/setup/sync_meta_flow")
 async def sync_meta_flow_setup_endpoint(request: Request):
     """Compiles/syncs a CRM form to Meta WhatsApp Flow from /setup."""
     from app.mcp.domains.account_lifecycle import manage_member_account
@@ -3055,15 +3107,26 @@ async def sync_meta_flow_setup_endpoint(request: Request):
         return {"success": False, "error": str(e)}
 
 
-@router.get("/api/v2/setup/meta_flows")
-async def list_meta_flows_endpoint():
-    """Lists Meta WhatsApp Flows for the configured WABA_ID & META_ACCESS_TOKEN."""
+@admin_router.get("/api/v2/setup/whatsapp_status")
+async def whatsapp_status_endpoint(tenant_id: Optional[str] = Query(None)):
+    """Reports whether a tenant has WhatsApp credentials. Never returns the values."""
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    try:
+        waba_id, token = tenant_manager.get_meta_credentials(tid)
+    except Exception:
+        return {"success": False, "configured": False, "tenant_id": tid}
+    return {"success": True, "tenant_id": tid, "configured": bool(waba_id and token)}
+
+
+@admin_router.get("/api/v2/setup/meta_flows")
+async def list_meta_flows_endpoint(tenant_id: Optional[str] = Query(None)):
+    """Lists Meta WhatsApp Flows for the selected tenant's WABA."""
     import os
     import httpx
-    waba_id = os.getenv("WABA_ID") or os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID") or ""
-    token = os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or ""
+    tid = str(tenant_id or tenant_manager.get_current_tenant_id() or "oasis").strip()
+    waba_id, token = tenant_manager.get_meta_credentials(tid)
     if not waba_id or not token:
-        return {"success": False, "error": "WABA_ID or META_ACCESS_TOKEN not configured in environment."}
+        return {"success": False, "error": f"WhatsApp credentials not configured for tenant '{tid}'."}
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.get(
@@ -3080,7 +3143,7 @@ async def list_meta_flows_endpoint():
         return {"success": False, "error": str(e)}
 
 
-@router.post("/api/v2/setup/generate_yaml")
+@admin_router.post("/api/v2/setup/generate_yaml")
 async def generate_crm_yaml_endpoint(request: Request):
     """Generates the CRM YAML configuration."""
     from app.services.crm_setup_service import generate_crm_yaml_content
@@ -3119,9 +3182,11 @@ async def generate_crm_yaml_endpoint(request: Request):
     return {"success": True, "yaml": yaml_str}
 
 
-@router.post("/api/v2/setup/activate")
+@admin_router.post("/api/v2/setup/activate")
 async def activate_crm_endpoint(request: Request):
     """Saves and activates the CRM YAML adapter without server restart."""
+    from urllib.parse import urlparse
+    import yaml
     from app.services.crm_setup_service import save_and_activate_crm
     try:
         body = await request.json()
@@ -3134,11 +3199,34 @@ async def activate_crm_endpoint(request: Request):
     if not tenant_id or not yaml_content:
         return {"success": False, "error": "Missing tenant_id or yaml_content"}
 
+    try:
+        parsed_yaml = yaml.safe_load(yaml_content) or {}
+        new_base_url = str((parsed_yaml.get("provider") or {}).get("base_url") or "").strip()
+        if new_base_url:
+            validate_crm_base_url(new_base_url)
+    except Exception as exc:
+        return {"success": False, "error": f"Invalid YAML or base_url: {exc}"}
+
+    existing_tenants = set(tenant_manager.list_tenants())
+    if tenant_id.lower() in existing_tenants:
+        if not body.get("confirm_overwrite"):
+            return {"success": False, "error": "Tenant already exists. Explicit confirmation required (confirm_overwrite=true)."}
+        try:
+            existing_path = tenant_manager.resolve_config_path(tenant_id)
+            with open(existing_path, "r", encoding="utf-8") as ef:
+                existing_yaml = yaml.safe_load(ef) or {}
+            old_host = urlparse(str((existing_yaml.get("provider") or {}).get("base_url") or "")).hostname
+            new_host = urlparse(new_base_url).hostname
+            if old_host and new_host and old_host != new_host and not body.get("confirm_host_change"):
+                return {"success": False, "error": "Changing CRM host for an existing tenant requires confirm_host_change=true."}
+        except Exception:
+            pass
+
     res = save_and_activate_crm(tenant_id=tenant_id, yaml_text=yaml_content)
     return res
 
 
-@router.get("/api/v2/flow/compiled_json")
+@admin_router.get("/api/v2/flow/compiled_json")
 async def get_compiled_whatsapp_flow(tenant_id: Optional[str] = Query(None), form_id: int = Query(1)):
     """
     Dynamically compiles App360 CRM registration form (Form 1) into official Meta WhatsApp Flow v3.1 schema.
@@ -3159,8 +3247,8 @@ async def get_compiled_whatsapp_flow(tenant_id: Optional[str] = Query(None), for
             return {"error": str(e), "status": "failed"}
 
 
-@router.api_route("/api/v2/statement/{user_id}_{version}.pdf", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/statement/{user_id}.pdf", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/statement/{user_id}_{version}.pdf", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/statement/{user_id}.pdf", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 async def get_member_statement_pdf(user_id: str, request: Request, version: Optional[str] = None, period: str = Query("all")):
     """Generates a multi-page PDF E-Statement of member wallet transactions (period=all|this_month|last_month)."""
     from fastapi.responses import Response
@@ -3314,8 +3402,8 @@ async def get_member_statement_pdf(user_id: str, request: Request, version: Opti
         )
 
 
-@router.api_route("/api/v2/transactions/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/transactions/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/transactions/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/transactions/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 async def get_member_transactions_png(user_id: str, request: Request, version: Optional[str] = None, filter: str = Query("all")):
     """Generates a branded minimalist PNG card of the latest 6 member transactions (supports filter=all|topup|spend|points)."""
     from fastapi.responses import Response

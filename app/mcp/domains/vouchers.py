@@ -77,19 +77,7 @@ async def get_voucher_image_url(rid: Optional[int], cid: Optional[int], driver) 
         except Exception as e:
             pass
 
-    # 2. Secondary fallback: Check campaign_details
-    if cid:
-        try:
-            c_res = await driver.call_and_map("campaign_details", path_params={"campaign_id": cid})
-            camp = c_res.get("campaign", {}) if isinstance(c_res, dict) else {}
-            c_img = camp.get("image")
-            if c_img:
-                if str(c_img).startswith("http"):
-                    return str(c_img)
-                cdn_base = driver.get_setting("cdn_image_base", "").rstrip("/")
-                return f"{cdn_base}/{c_img}" if cdn_base else str(c_img)
-        except Exception:
-            pass
+    # 2. Secondary fallback removed from list path (resolved in show_pass only)
 
     return None
 
@@ -425,20 +413,13 @@ async def execute_redemption(
                 pts_cost = 0
             candidates.append((c, pts_cost))
 
-        # Fetch campaign_details concurrently to get rich display title/subtitle/image (matches app)
-        detail_tasks = [
-            driver.call_and_map("campaign_details", path_params={"campaign_id": str(c.get("id"))})
-            for c, _ in candidates[:10]
-        ]
-        detail_results = await asyncio.gather(*detail_tasks, return_exceptions=True) if detail_tasks else []
-
+        # Build rewards directly from campaign_search rows (no per-campaign campaign_details fan-out)
         rewards = []
         for idx, (c, pts_cost) in enumerate(candidates[:10]):
-            d_res = detail_results[idx] if idx < len(detail_results) else None
-            d_camp = d_res.get("campaign", {}) if isinstance(d_res, dict) else {}
-            title = str(d_camp.get("title") or c.get("title") or c.get("name") or f"Reward #{c.get('id')}").strip()
-            subtitle = str(d_camp.get("subtitle") or "").strip()
-            img_url = d_camp.get("image") or c.get("image")
+            d_camp = {}
+            title = str(c.get("title") or c.get("name") or f"Reward #{c.get('id')}").strip()
+            subtitle = str(c.get("subtitle") or "").strip()
+            img_url = c.get("image")
             import re as _re, html as _html
             raw_desc = str(
                 d_camp.get("description")

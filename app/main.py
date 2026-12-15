@@ -7,7 +7,8 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.routes import router as mcp_router
+from app.api.routes import router as mcp_router, admin_router
+from app.core.admin_security import build_admin_auth_router
 from app.core.config import settings
 from app.services.tenant_manager import (
     InvalidTenantError,
@@ -109,7 +110,9 @@ app.add_middleware(
 )
 
 # Include MCP & API Routes
+app.include_router(build_admin_auth_router())
 app.include_router(mcp_router)
+app.include_router(admin_router)
 
 @app.get("/")
 async def root():

@@ -497,7 +497,7 @@ SCHEMA = {
 
                 "type": "string",
 
-                "enum": ["check_availability", "get_form", "compile_meta_flow", "sync_meta_flow", "register", "update_profile", "topup"],
+                "enum": ["check_availability", "get_form", "compile_meta_flow", "sync_meta_flow", "register", "update_profile"],
 
                 "description": (
 
@@ -1525,6 +1525,7 @@ async def execute(
     # Action 5: Wallet Topup Request
 
     elif action == "topup":
+        return {"status": "error", "message": "Unknown tool/action: topup has been removed."}
 
         if not user_id:
 

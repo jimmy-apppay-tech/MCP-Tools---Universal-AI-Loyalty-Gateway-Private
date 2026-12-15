@@ -172,12 +172,17 @@ async def fetch_dynamic_crm_outlets(driver) -> List[Dict[str, Any]]:
             cats_res = await driver.call_and_map("outlet_categories")
             raw_cats = cats_res.get("categories", []) if isinstance(cats_res, dict) else []
             if isinstance(raw_cats, list) and raw_cats:
-                for cat in raw_cats:
-                    if isinstance(cat, dict) and "id" in cat:
-                        cat_id = cat["id"]
-                        det_res = await driver.call_and_map("outlet_category_details", path_params={"category_id": cat_id})
-                        raw_cat_outlets = det_res.get("outlets", []) if isinstance(det_res, dict) else []
-                        if isinstance(raw_cat_outlets, list):
+                import asyncio as _asyncio
+                cat_ids = [cat["id"] for cat in raw_cats if isinstance(cat, dict) and "id" in cat]
+                det_results = await _asyncio.gather(
+                    *[driver.call_and_map("outlet_category_details", path_params={"category_id": cid}) for cid in cat_ids],
+                    return_exceptions=True,
+                )
+                for det_res in det_results:
+                    if isinstance(det_res, Exception):
+                        continue
+                    raw_cat_outlets = det_res.get("outlets", []) if isinstance(det_res, dict) else []
+                    if isinstance(raw_cat_outlets, list):
                             for o in raw_cat_outlets:
                                 if not isinstance(o, dict):
                                     continue

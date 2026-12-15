@@ -183,6 +183,7 @@ TOOL_DISPATCH_MAP = {
     "outlet_list": outlets.execute,
     "marketing_info": marketing.execute,
     "admin_meta_flow": _exec_admin_meta_flow,
+    "member_read_profile": member_profile.execute_read_profile,
 
     # Backward Compatibility Aliases
     "member_get_profile": member_profile.execute,
@@ -201,7 +202,7 @@ TOOL_DISPATCH_MAP = {
     "lookup_outlets": outlets.execute,
     "marketing_get_promos_and_faq": marketing.execute,
     "explore_offers_and_faq": marketing.execute,
-    "marketing_send_notification": marketing.execute_send_notification,
+
     "support_submit_ticket_or_feedback": support.execute,
     "submit_feedback": support.execute,
     "agent_get_skill_guide": skill_loader.execute,

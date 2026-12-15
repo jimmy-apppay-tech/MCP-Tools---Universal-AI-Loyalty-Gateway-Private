@@ -42,8 +42,10 @@ class TenantAccessError(PermissionError):
 class TenantCRMManager:
     def __init__(self, config_dir: Optional[str] = None):
         self.config_dir = config_dir or DEFAULT_CONFIG_DIR
+        self.tenants_dir = os.getenv("TENANTS_DIR", "tenants")
         self._drivers: Dict[str, UniversalCRMDriver] = {}
         self._api_key_cache: Optional[tuple] = None
+        self._env_cache: Dict[str, tuple] = {}
         self._lock = threading.RLock()
         self.default_tenant = (os.getenv("DEFAULT_TENANT_ID", "oasis") or "oasis").strip().lower()
 
@@ -57,6 +59,68 @@ class TenantCRMManager:
         if tid in RESERVED_TENANT_IDS or not TENANT_ID_PATTERN.match(tid):
             raise InvalidTenantError(f"Invalid tenant identifier: '{tenant_id}'.")
         return tid
+
+    def resolve_tenant_env_path(self, tenant_id: Optional[str] = None) -> str:
+        """Resolve and verify tenants/<tid>/.env path inside tenants_dir."""
+        tid = self.normalize_tenant_id(tenant_id)
+        base_real = os.path.realpath(self.tenants_dir)
+        candidate = os.path.realpath(os.path.join(base_real, tid, ".env"))
+        if not candidate.startswith(base_real + os.sep):
+            raise InvalidTenantError(f"Invalid tenant env path for '{tid}'.")
+        return candidate
+
+    def _load_tenant_env(self, tid: str) -> Dict[str, str]:
+        env_path = self.resolve_tenant_env_path(tid)
+        if not os.path.isfile(env_path):
+            return {}
+        st = os.stat(env_path)
+        sig = (st.st_mtime_ns, st.st_size)
+        with self._lock:
+            cached = self._env_cache.get(tid)
+            if cached and cached[0] == sig:
+                return dict(cached[1])
+            parsed: Dict[str, str] = {}
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or s.startswith("#") or "=" not in s:
+                        continue
+                    k, v = s.split("=", 1)
+                    parsed[k.strip()] = v.strip().strip('"').strip("'")
+            self._env_cache[tid] = (sig, parsed)
+            return dict(parsed)
+
+    def get_env(self, key: str, tenant_id: Optional[str] = None, required: bool = True) -> Optional[str]:
+        """Read a tenant-scoped secret from tenants/<tid>/.env (no global .env fallback)."""
+        tid = self.normalize_tenant_id(tenant_id if tenant_id is not None else self.get_current_tenant_id())
+        env_map = self._load_tenant_env(tid)
+        val = env_map.get(key)
+        if val is None or val == "":
+            if required:
+                raise KeyError(f"Missing tenant secret '{key}' for tenant '{tid}'.")
+            return None
+        return val
+
+    def write_tenant_env(self, tenant_id: str, updates: Dict[str, str]) -> str:
+        """Atomically update tenants/<tid>/.env under a lock."""
+        tid = self.normalize_tenant_id(tenant_id)
+        env_path = self.resolve_tenant_env_path(tid)
+        os.makedirs(os.path.dirname(env_path), exist_ok=True)
+        with self._lock:
+            current = self._load_tenant_env(tid)
+            for k, v in updates.items():
+                current[str(k).strip()] = str(v)
+            tmp_path = f"{env_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                for k in sorted(current.keys()):
+                    f.write(f"{k}={current[k]}\n")
+            os.replace(tmp_path, env_path)
+            try:
+                os.chmod(env_path, 0o600)
+            except Exception:
+                pass
+            self._env_cache.pop(tid, None)
+        return env_path
 
     def get_current_tenant_id(self) -> str:
         """Return the active request's tenant ID, or default_tenant outside a request context."""
@@ -159,9 +223,148 @@ class TenantCRMManager:
             expected = os.getenv(env_name, "").strip()
             if expected and clean == expected:
                 return tid
-            gw_key_env = yaml_key_envs.get(tid)
-            if gw_key_env and os.getenv(gw_key_env, "").strip() == clean:
-                return tid
+
+    def resolve_tenant_env_path(self, tenant_id: Optional[str] = None) -> str:
+        """Resolve and verify tenants/<tid>/.env path inside tenants_dir."""
+        tid = self.normalize_tenant_id(tenant_id)
+        base_real = os.path.realpath(self.tenants_dir)
+        candidate = os.path.realpath(os.path.join(base_real, tid, ".env"))
+        if not candidate.startswith(base_real + os.sep):
+            raise InvalidTenantError(f"Invalid tenant env path for '{tid}'.")
+        return candidate
+
+    def _load_tenant_env(self, tid: str) -> Dict[str, str]:
+        env_path = self.resolve_tenant_env_path(tid)
+        if not os.path.isfile(env_path):
+            return {}
+        st = os.stat(env_path)
+        sig = (st.st_mtime_ns, st.st_size)
+        with self._lock:
+            cached = self._env_cache.get(tid)
+            if cached and cached[0] == sig:
+                return dict(cached[1])
+            parsed: Dict[str, str] = {}
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or s.startswith("#") or "=" not in s:
+                        continue
+                    k, v = s.split("=", 1)
+                    parsed[k.strip()] = v.strip().strip('"').strip("'")
+            self._env_cache[tid] = (sig, parsed)
+            return dict(parsed)
+
+    def get_env(self, key: str, tenant_id: Optional[str] = None, required: bool = True) -> Optional[str]:
+        """Read a tenant-scoped secret from tenants/<tid>/.env (no global .env fallback)."""
+        tid = self.normalize_tenant_id(tenant_id if tenant_id is not None else self.get_current_tenant_id())
+        env_map = self._load_tenant_env(tid)
+        val = env_map.get(key)
+        if val is None or val == "":
+            if required:
+                raise KeyError(f"Missing tenant secret '{key}' for tenant '{tid}'.")
+            return None
+        return val
+
+    def write_tenant_env(self, tenant_id: str, updates: Dict[str, str]) -> str:
+        """Atomically update tenants/<tid>/.env under a lock."""
+        tid = self.normalize_tenant_id(tenant_id)
+        env_path = self.resolve_tenant_env_path(tid)
+        os.makedirs(os.path.dirname(env_path), exist_ok=True)
+        with self._lock:
+            current = self._load_tenant_env(tid)
+            for k, v in updates.items():
+                current[str(k).strip()] = str(v)
+            tmp_path = f"{env_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                for k in sorted(current.keys()):
+                    f.write(f"{k}={current[k]}\n")
+            os.replace(tmp_path, env_path)
+            try:
+                os.chmod(env_path, 0o600)
+            except Exception:
+                pass
+            self._env_cache.pop(tid, None)
+        return env_path
+
+    def get_meta_credentials(self, tenant_id: Optional[str] = None) -> tuple:
+        """Return (waba_id, meta_token) for a tenant from tenants/<tid>/.env.
+
+        Never falls back to another tenant's values. Temporary migration fallback to the
+        global .env applies ONLY to the default 'oasis' tenant.
+        """
+        tid = self.normalize_tenant_id(tenant_id if tenant_id is not None else self.get_current_tenant_id())
+        waba = self.get_env("WABA_ID", tenant_id=tid, required=False) or ""
+        token = (
+            self.get_env("META_ACCESS_TOKEN", tenant_id=tid, required=False)
+            or self.get_env("WHATSAPP_ACCESS_TOKEN", tenant_id=tid, required=False)
+            or ""
+        )
+        if tid == "oasis" and (not waba or not token):
+            waba = waba or os.getenv("WABA_ID", "").strip()
+            token = token or (os.getenv("META_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WA_ACCESS_TOKEN") or "").strip()
+        return waba.strip(), token.strip()
+
+    def resolve_tenant_env_path(self, tenant_id: Optional[str] = None) -> str:
+        """Resolve and verify tenants/<tid>/.env path inside tenants_dir."""
+        tid = self.normalize_tenant_id(tenant_id)
+        base_real = os.path.realpath(self.tenants_dir)
+        candidate = os.path.realpath(os.path.join(base_real, tid, ".env"))
+        if not candidate.startswith(base_real + os.sep):
+            raise InvalidTenantError(f"Invalid tenant env path for '{tid}'.")
+        return candidate
+
+    def _load_tenant_env(self, tid: str) -> Dict[str, str]:
+        env_path = self.resolve_tenant_env_path(tid)
+        if not os.path.isfile(env_path):
+            return {}
+        st = os.stat(env_path)
+        sig = (st.st_mtime_ns, st.st_size)
+        with self._lock:
+            cached = self._env_cache.get(tid)
+            if cached and cached[0] == sig:
+                return dict(cached[1])
+            parsed: Dict[str, str] = {}
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or s.startswith("#") or "=" not in s:
+                        continue
+                    k, v = s.split("=", 1)
+                    parsed[k.strip()] = v.strip().strip('"').strip("'")
+            self._env_cache[tid] = (sig, parsed)
+            return dict(parsed)
+
+    def get_env(self, key: str, tenant_id: Optional[str] = None, required: bool = True) -> Optional[str]:
+        """Read a tenant-scoped secret from tenants/<tid>/.env (no global .env fallback)."""
+        tid = self.normalize_tenant_id(tenant_id if tenant_id is not None else self.get_current_tenant_id())
+        env_map = self._load_tenant_env(tid)
+        val = env_map.get(key)
+        if val is None or val == "":
+            if required:
+                raise KeyError(f"Missing tenant secret '{key}' for tenant '{tid}'.")
+            return None
+        return val
+
+    def write_tenant_env(self, tenant_id: str, updates: Dict[str, str]) -> str:
+        """Atomically update tenants/<tid>/.env under a lock."""
+        tid = self.normalize_tenant_id(tenant_id)
+        env_path = self.resolve_tenant_env_path(tid)
+        os.makedirs(os.path.dirname(env_path), exist_ok=True)
+        with self._lock:
+            current = self._load_tenant_env(tid)
+            for k, v in updates.items():
+                current[str(k).strip()] = str(v)
+            tmp_path = f"{env_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                for k in sorted(current.keys()):
+                    f.write(f"{k}={current[k]}\n")
+            os.replace(tmp_path, env_path)
+            try:
+                os.chmod(env_path, 0o600)
+            except Exception:
+                pass
+            self._env_cache.pop(tid, None)
+        return env_path
         return None
 
     def resolve_tenant_from_host(self, host: Optional[str]) -> Optional[str]:
@@ -209,6 +412,68 @@ class TenantCRMManager:
         # Verify tenant configuration actually exists (never silently leak Oasis)
         self.resolve_config_path(tid)
         return tid
+
+    def resolve_tenant_env_path(self, tenant_id: Optional[str] = None) -> str:
+        """Resolve and verify tenants/<tid>/.env path inside tenants_dir."""
+        tid = self.normalize_tenant_id(tenant_id)
+        base_real = os.path.realpath(self.tenants_dir)
+        candidate = os.path.realpath(os.path.join(base_real, tid, ".env"))
+        if not candidate.startswith(base_real + os.sep):
+            raise InvalidTenantError(f"Invalid tenant env path for '{tid}'.")
+        return candidate
+
+    def _load_tenant_env(self, tid: str) -> Dict[str, str]:
+        env_path = self.resolve_tenant_env_path(tid)
+        if not os.path.isfile(env_path):
+            return {}
+        st = os.stat(env_path)
+        sig = (st.st_mtime_ns, st.st_size)
+        with self._lock:
+            cached = self._env_cache.get(tid)
+            if cached and cached[0] == sig:
+                return dict(cached[1])
+            parsed: Dict[str, str] = {}
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or s.startswith("#") or "=" not in s:
+                        continue
+                    k, v = s.split("=", 1)
+                    parsed[k.strip()] = v.strip().strip('"').strip("'")
+            self._env_cache[tid] = (sig, parsed)
+            return dict(parsed)
+
+    def get_env(self, key: str, tenant_id: Optional[str] = None, required: bool = True) -> Optional[str]:
+        """Read a tenant-scoped secret from tenants/<tid>/.env (no global .env fallback)."""
+        tid = self.normalize_tenant_id(tenant_id if tenant_id is not None else self.get_current_tenant_id())
+        env_map = self._load_tenant_env(tid)
+        val = env_map.get(key)
+        if val is None or val == "":
+            if required:
+                raise KeyError(f"Missing tenant secret '{key}' for tenant '{tid}'.")
+            return None
+        return val
+
+    def write_tenant_env(self, tenant_id: str, updates: Dict[str, str]) -> str:
+        """Atomically update tenants/<tid>/.env under a lock."""
+        tid = self.normalize_tenant_id(tenant_id)
+        env_path = self.resolve_tenant_env_path(tid)
+        os.makedirs(os.path.dirname(env_path), exist_ok=True)
+        with self._lock:
+            current = self._load_tenant_env(tid)
+            for k, v in updates.items():
+                current[str(k).strip()] = str(v)
+            tmp_path = f"{env_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                for k in sorted(current.keys()):
+                    f.write(f"{k}={current[k]}\n")
+            os.replace(tmp_path, env_path)
+            try:
+                os.chmod(env_path, 0o600)
+            except Exception:
+                pass
+            self._env_cache.pop(tid, None)
+        return env_path
 
     def get_driver(self, tenant_id: Optional[str] = None) -> UniversalCRMDriver:
         """Retrieve or instantiate a CRM driver for the requested or current context tenant."""

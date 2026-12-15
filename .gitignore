@@ -1,5 +1,6 @@
 # Environment secrets
 .env
+tenants/*/.env
 
 # Python cache & virtual environments
 __pycache__/

@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
 
-    ALLOWED_CLIENT_API_KEYS: str = "client-key-whatsapp-bot"
+    ALLOWED_CLIENT_API_KEYS: str = ""
 
     # Redis & Multi-Tenant Configuration
     REDIS_URL: str = ""
@@ -29,6 +29,18 @@ class Settings(BaseSettings):
 
     def get_allowed_origins_list(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+
+    def validate_production_secrets(self) -> None:
+        if os.getenv("ENVIRONMENT", self.ENVIRONMENT).strip().lower() != "production":
+            return
+        if not os.getenv("ADMIN_API_KEY", "").strip():
+            raise RuntimeError("Refusing to start in production without ADMIN_API_KEY.")
+        if not self.get_allowed_keys_list():
+            raise RuntimeError("Refusing to start in production without ALLOWED_CLIENT_API_KEYS or API_EXT_KEY.")
+        if any("client-key-" in k for k in self.get_allowed_keys_list()):
+            raise RuntimeError("Refusing to start in production with placeholder client-key-*.")
+        if not (os.getenv("CRM_API_KEY", "").strip() or os.getenv("API_INT_KEY", "").strip()):
+            raise RuntimeError("Refusing to start in production without CRM_API_KEY.")
 
     class Config:
         env_file = ".env"

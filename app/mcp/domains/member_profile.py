@@ -128,7 +128,7 @@ async def execute(user_id: Optional[str] = None, fields: Optional[List[str]] = N
                     active_vouchers.append({
                         "id": v.get("id"),
                         "title": v.get("title") or v.get("name") or "Reward Voucher",
-                        "code": v.get("code") or f"VCH-{v.get('id')}",
+                        "code": v.get("code") or None,
                         "expires_at": v.get("expires_at") or v.get("expire_at")
                     })
         result["vouchers_count"] = len(active_vouchers)
@@ -170,3 +170,104 @@ async def execute(user_id: Optional[str] = None, fields: Optional[List[str]] = N
         result["stamp_card_url"] = f"/api/stamp_card/{actual_uid}.png"
 
     return result
+
+
+async def execute_read_profile(user_id: str, fields: Optional[List[str]] = None, **kwargs) -> Dict[str, Any]:
+    """Narrowed member profile reader: fetches only the requested field groups in parallel."""
+    import asyncio
+    from app.core.admin_security import sign_media_params
+
+    raw_uid = str(user_id or "").strip()
+    if not raw_uid:
+        return {"status": "error", "message": "user_id is required."}
+    if raw_uid.upper().startswith("REF"):
+        return {"status": "error", "message": "Referral codes are not accepted as user_id."}
+
+    uid = await resolve_user_id(raw_uid)
+    if not uid:
+        return {"status": "error", "message": f"Member '{raw_uid}' not found in CRM."}
+
+    requested = [str(f).strip().lower() for f in (fields or ["basic"]) if str(f).strip()]
+    if not requested:
+        requested = ["basic"]
+    req_set = set(requested)
+
+    driver = tenant_manager.get_driver()
+    tasks: Dict[str, Any] = {}
+    if req_set & {"basic", "tier", "wallet", "referral"}:
+        tasks["profile"] = driver.call_and_map("member_profile", path_params={"user_id": uid})
+    if "points" in req_set:
+        tasks["points"] = driver.call_and_map("point_history", path_params={"user_id": uid})
+    if "vouchers" in req_set:
+        tasks["vouchers"] = driver.call_and_map("user_vouchers", path_params={"user_id": uid})
+    if "card" in req_set:
+        tasks["card"] = driver.call_and_map("member_card", path_params={"user_id": uid})
+
+    keys = list(tasks.keys())
+    results = await asyncio.gather(*tasks.values(), return_exceptions=True) if keys else []
+    data_map = dict(zip(keys, results))
+
+    out: Dict[str, Any] = {"status": "success", "user_id": uid}
+    degraded = False
+
+    if "profile" in data_map:
+        p_res = data_map["profile"]
+        if isinstance(p_res, Exception) or not isinstance(p_res, dict) or p_res.get("status") == "error":
+            degraded = True
+            p_res = {}
+        if "basic" in req_set:
+            out.update({
+                "fullname": p_res.get("fullname"),
+                "contact": p_res.get("contact"),
+                "state": p_res.get("state"),
+                "birthday": p_res.get("birthday"),
+                "account_status": p_res.get("account_status"),
+                "registered_date": p_res.get("registered_date"),
+            })
+        if "tier" in req_set:
+            out["membership_tier"] = p_res.get("membership_tier")
+        if "wallet" in req_set:
+            out["wallet_stored_cash"] = p_res.get("wallet_stored_cash")
+        if "referral" in req_set:
+            out["referral_code"] = p_res.get("referral_code")
+
+    if "points" in req_set:
+        pt_res = data_map.get("points")
+        if isinstance(pt_res, Exception) or not isinstance(pt_res, dict) or pt_res.get("status") == "error":
+            degraded = True
+            out["point_balance"] = None
+        else:
+            out["point_balance"] = pt_res.get("point_balance")
+
+    if "vouchers" in req_set:
+        v_res = data_map.get("vouchers")
+        if isinstance(v_res, Exception) or not isinstance(v_res, dict) or v_res.get("status") == "error":
+            degraded = True
+            out["vouchers_count"] = None
+            out["active_vouchers"] = None
+        else:
+            vlist = v_res.get("vouchers") or []
+            out["vouchers_count"] = len(vlist)
+            out["active_vouchers"] = vlist
+
+    if "card" in req_set:
+        c_res = data_map.get("card")
+        if isinstance(c_res, Exception) or not isinstance(c_res, dict) or c_res.get("status") == "error":
+            degraded = True
+            out["has_physical_card"] = None
+        else:
+            out.update({
+                "has_physical_card": bool(c_res.get("card_number")),
+                "card_number": c_res.get("card_number"),
+                "card_status": c_res.get("card_status"),
+                "card_expiry": c_res.get("card_expiry"),
+                "membership_validity": c_res.get("membership_validity"),
+            })
+
+    if "qr" in req_set:
+        sig_params = sign_media_params(str(uid))
+        out["qr_url"] = f"/api/member_qr/{uid}.png?exp={sig_params['exp']}&sig={sig_params['sig']}"
+
+    if degraded:
+        out["degraded"] = True
+    return out

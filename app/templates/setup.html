@@ -996,7 +996,8 @@
       if (!sel) return;
       sel.innerHTML = '<option value="">Loading Meta Flows...</option>';
       try {
-        const res = await fetch('/api/v2/setup/meta_flows');
+        const _tid = (document.getElementById('tenantId')?.value || '').trim();
+        const res = await fetch('/api/v2/setup/meta_flows' + (_tid ? `?tenant_id=${encodeURIComponent(_tid)}` : ''));
         const data = await res.json();
         sel.innerHTML = '<option value="">-- Compile only (no Flow ID) --</option>';
         if (data.success && Array.isArray(data.flows)) {
@@ -1070,24 +1071,55 @@
       showStatus(status, 'loading', 'Deploying configuration to gateway...');
 
       try {
-        const res = await fetch('/api/v2/setup/activate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tenant_id: tenantId,
-            yaml_content: _generatedYaml
-          })
-        });
+        const payload = { tenant_id: tenantId, yaml_content: _generatedYaml };
+        let data;
+        // Server refuses overwrites / CRM host changes unless explicitly confirmed.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const res = await fetch('/api/v2/setup/activate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          data = await res.json();
+          const err = String(data.error || '');
+          if (!data.success && err.includes('confirm_overwrite') && !payload.confirm_overwrite) {
+            if (!window.confirm(`Tenant '${tenantId}' already exists. Overwrite its CRM configuration?`)) {
+              showStatus(status, 'error', svgError() + 'Cancelled. Existing tenant was not changed.');
+              return;
+            }
+            payload.confirm_overwrite = true;
+            continue;
+          }
+          if (!data.success && err.includes('confirm_host_change') && !payload.confirm_host_change) {
+            if (!window.confirm(`WARNING: this changes the CRM host for existing tenant '${tenantId}'. Continue only if you are sure.`)) {
+              showStatus(status, 'error', svgError() + 'Cancelled. CRM host was not changed.');
+              return;
+            }
+            payload.confirm_host_change = true;
+            continue;
+          }
+          break;
+        }
 
-        const data = await res.json();
         if (data.success) {
           document.getElementById('indicatorStep3').className = 'step-item completed';
           document.getElementById('circleStep3').innerHTML = svgMiniCheck();
-          showStatus(status, 'success', svgSuccess() + `Active. Tenant '${data.tenant_id}' is live and connected.`);
+          const finalId = data.tenant_id || tenantId;
+          let waNote = '';
+          let waOk = true;
+          try {
+            const wr = await fetch(`/api/v2/setup/whatsapp_status?tenant_id=${encodeURIComponent(finalId)}`);
+            const wd = await wr.json();
+            waOk = !!wd.configured;
+            waNote = waOk
+              ? ' WhatsApp: credentials configured.'
+              : ` WhatsApp: NOT configured. Add WABA_ID and META_ACCESS_TOKEN to tenants/${finalId}/.env before publishing Flows.`;
+          } catch (_) {}
+          showStatus(status, 'success', svgSuccess() + `Active. Tenant '${finalId}' is live and connected.${waNote}`);
           btn.style.display = 'none';
           setTimeout(() => {
-            window.location.href = `/dashboard?tenant=${encodeURIComponent(data.tenant_id || tenantId)}`;
-          }, 800);
+            window.location.href = `/dashboard?tenant=${encodeURIComponent(finalId)}`;
+          }, waOk ? 800 : 4500);
         } else {
           showStatus(status, 'error', svgError() + `Deployment error: ${data.error}`);
         }

@@ -1,0 +1,56 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$GATEWAY_DOMAIN:gateway.example.com} {
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	log {
+		output file /var/log/caddy/gateway_access.log {
+			roll_size 50mb
+			roll_keep 7
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace REDACTED
+				}
+			}
+		}
+	}
+
+	# Public: health check
+	@health path /health
+	handle @health {
+		reverse_proxy gateway:8000
+	}
+
+	# Public: signed media URLs only
+	@signed_media path /api/v2/member_qr/* /api/v2/member_pass/* /api/v2/stamp_card/* /api/v2/voucher_* /api/v2/statement/* /api/v2/transactions/* /api/wallet/google/*
+	handle @signed_media {
+		reverse_proxy gateway:8000
+	}
+
+	# Admin stopgap: basic auth (generate hash with: caddy hash-password)
+	@admin path /admin/* /setup /dashboard /debug /api/v2/setup/* /api/v2/dashboard/* /api/v2/debug/* /api/v2/flow/compiled_json
+	handle @admin {
+		basic_auth {
+			{$CADDY_ADMIN_USER:admin} {$CADDY_ADMIN_PASS_HASH}
+		}
+		reverse_proxy gateway:8000
+	}
+
+	# Block everything else from the public internet
+	handle {
+		respond 404
+	}
+}

@@ -220,7 +220,10 @@
           <div class="brand-badge hide-collapsed" style="margin-bottom:0;"><span class="brand-dot"></span> Console</div>
           <button class="collapse-btn" onclick="toggleSidebar()" title="Toggle sidebar">&#9776;</button>
         </div>
-        <div class="tenant-pill hide-collapsed" id="tenantBadge">Tenant: oasis</div>
+        <div class="tenant-pill hide-collapsed" id="tenantBadge">
+          Tenant:
+          <select id="tenantSelect" onchange="switchTenant(this.value)" style="margin-left:6px;padding:2px 6px;border-radius:4px;border:1px solid #ccc;font-size:0.85rem;"></select>
+        </div>
         <div class="nav-group hide-collapsed">
           <button class="nav-btn active" onclick="switchTab('flows', this)">Flow Sync</button>
           <button class="nav-btn" onclick="switchTab('health', this)">Health</button>
@@ -323,7 +326,25 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const tenantId = params.get('tenant') || 'oasis';
-    document.getElementById('tenantBadge').textContent = `Tenant: ${tenantId}`;
+    function switchTenant(nextTenant) {
+      if (!nextTenant || nextTenant === tenantId) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('tenant', nextTenant);
+      window.location.href = url.toString();
+    }
+    (async function loadTenants() {
+      const sel = document.getElementById('tenantSelect');
+      if (!sel) return;
+      try {
+        const res = await fetch('/api/v2/dashboard/tenants');
+        const data = await res.json();
+        const list = (data && data.tenants && data.tenants.length) ? data.tenants : [tenantId];
+        if (!list.includes(tenantId)) list.unshift(tenantId);
+        sel.innerHTML = list.map(t => `<option value="${t}" ${t === tenantId ? 'selected' : ''}>${t}</option>`).join('');
+      } catch (_) {
+        sel.innerHTML = `<option value="${tenantId}" selected>${tenantId}</option>`;
+      }
+    })();
 
     function toggleSidebar() {
       document.getElementById('leftSidebar').classList.toggle('collapsed');
@@ -487,7 +508,7 @@
         const res = await fetch('/api/v2/dashboard/publish_custom_flow', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ flow_name: flowName, flow_json: parsed }),
+          body: JSON.stringify({ tenant_id: tenantId, flow_name: flowName, flow_json: parsed }),
         });
         const data = await res.json();
         if (data.success) {
@@ -518,7 +539,7 @@
       if (fixBtn) { fixBtn.disabled = true; fixBtn.textContent = 'Fixing...'; }
       try {
         const beforeText = editor.value;
-        const res = await fetch('https://n8n.app360.my/webhook/flow-autofix', {
+        const res = await fetch('/api/v2/dashboard/autofix_flow', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ flow_json: beforeText, validation_errors: statusEl.innerText || '' })
@@ -662,7 +683,7 @@
     async function loadFlows() {
       openDrawer('Existing Meta Flows', 'Loading Meta Flows...');
       try {
-        const res = await fetch('/api/v2/setup/meta_flows');
+        const res = await fetch(`/api/v2/setup/meta_flows?tenant_id=${encodeURIComponent(tenantId)}`);
         const txt = await res.text();
         if (!txt) throw new Error(`HTTP ${res.status} (empty response)`);
         const data = JSON.parse(txt);
@@ -705,7 +726,7 @@
         const res = await fetch('/api/v2/dashboard/manage_flow', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ flow_id: flowId, status })
+          body: JSON.stringify({ tenant_id: tenantId, flow_id: flowId, status })
         });
         const data = await res.json();
         if (data.success) loadFlows();

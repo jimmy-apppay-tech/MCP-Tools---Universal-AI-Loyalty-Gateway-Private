@@ -13,7 +13,21 @@ import urllib.parse
 import yaml
 import httpx
 import logging
-from typing import Dict, Any, Optional, List, Union
+from contextvars import ContextVar
+from typing import Dict, Any, Optional, List
+
+_crm_call_counter: ContextVar[Optional[Dict[str, int]]] = ContextVar("crm_call_counter", default=None)
+
+
+def reset_crm_call_counter() -> None:
+    """Initialize a fresh per-request CRM call counter."""
+    _crm_call_counter.set({})
+
+
+def get_crm_call_counts() -> Dict[str, int]:
+    """Return a copy of the current request's CRM call counts by endpoint."""
+    counts = _crm_call_counter.get()
+    return dict(counts) if counts is not None else {}
 
 logger = logging.getLogger("universal_crm_driver")
 
@@ -365,6 +379,9 @@ class UniversalCRMDriver:
         custom_headers: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """One-shot helper: Executes endpoint and returns mapped fields."""
+        counts = _crm_call_counter.get()
+        if counts is not None:
+            counts[endpoint_key] = counts.get(endpoint_key, 0) + 1
         raw = await self.call_endpoint(
             endpoint_key,
             path_params=path_params,
