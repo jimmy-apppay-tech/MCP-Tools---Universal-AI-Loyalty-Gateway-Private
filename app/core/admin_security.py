@@ -188,31 +188,44 @@ def _get_media_secret() -> bytes:
     return secret.encode("utf-8")
 
 
-def sign_media_params(user_id: str, ttl_seconds: int = 600) -> Dict[str, str]:
-    """Generate short-lived HMAC query params (exp, sig) for a media URL."""
+def sign_media_params(
+    user_id: str,
+    ttl_seconds: int = 600,
+    tenant_id: str = "",
+    media_path: str = "",
+) -> Dict[str, str]:
+    """Generate short-lived HMAC query params (exp, sig) bound to tenant, path, user, and expiry."""
     exp = int(time.time()) + ttl_seconds
-    msg = f"{user_id}:{exp}".encode("utf-8")
+    msg = f"{tenant_id}:{media_path}:{user_id}:{exp}".encode("utf-8")
     sig = hmac.new(_get_media_secret(), msg, hashlib.sha256).hexdigest()
     return {"exp": str(exp), "sig": sig}
 
 
-def verify_media_signature(user_id: str, exp: Optional[int], sig: Optional[str]) -> None:
+def verify_media_signature(
+    user_id: str,
+    exp: Optional[int],
+    sig: Optional[str],
+    tenant_id: str = "",
+    media_path: str = "",
+) -> None:
     """Verify HMAC signature and expiry for a media URL, raising 403 on failure."""
     if exp is None or not sig:
         raise HTTPException(status_code=403, detail="Missing media signature.")
     if exp < int(time.time()):
         raise HTTPException(status_code=403, detail="Media signature expired.")
-    msg = f"{user_id}:{exp}".encode("utf-8")
+    msg = f"{tenant_id}:{media_path}:{user_id}:{exp}".encode("utf-8")
     expected = hmac.new(_get_media_secret(), msg, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         raise HTTPException(status_code=403, detail="Invalid media signature.")
 
 
 def require_media_signature(
+    request: Request,
     user_id: str,
     exp: Optional[int] = Query(None),
     sig: Optional[str] = Query(None),
 ) -> None:
-    """FastAPI dependency to enforce signed media URLs."""
-    verify_media_signature(user_id, exp, sig)
+    """FastAPI dependency to enforce signed media URLs bound to tenant and path."""
+    tenant_id = (request.headers.get("x-tenant-id") or request.query_params.get("tenant_id") or "").strip()
+    verify_media_signature(user_id, exp, sig, tenant_id=tenant_id, media_path=request.url.path)
 
