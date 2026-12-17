@@ -226,6 +226,11 @@ def require_media_signature(
     sig: Optional[str] = Query(None),
 ) -> None:
     """FastAPI dependency to enforce signed media URLs bound to tenant and path."""
-    tenant_id = (request.headers.get("x-tenant-id") or request.query_params.get("tenant_id") or "").strip()
+    tenant_id = str(
+        getattr(request.state, "tenant_id", None)
+        or request.headers.get("x-tenant-id")
+        or request.query_params.get("tenant_id")
+        or ""
+    ).strip()
     verify_media_signature(user_id, exp, sig, tenant_id=tenant_id, media_path=request.url.path)
 

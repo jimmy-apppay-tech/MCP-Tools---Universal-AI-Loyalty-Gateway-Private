@@ -265,8 +265,9 @@ async def execute_read_profile(user_id: str, fields: Optional[List[str]] = None,
             })
 
     if "qr" in req_set:
-        sig_params = sign_media_params(str(uid))
-        out["qr_url"] = f"/api/member_qr/{uid}.png?exp={sig_params['exp']}&sig={sig_params['sig']}"
+        qr_path = f"/api/member_qr/{uid}.png"
+        sig_params = sign_media_params(str(uid), tenant_id=driver.tenant_id, media_path=qr_path)
+        out["qr_url"] = f"{qr_path}?exp={sig_params['exp']}&sig={sig_params['sig']}"
 
     if degraded:
         out["degraded"] = True
