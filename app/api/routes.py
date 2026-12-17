@@ -885,12 +885,12 @@ async def get_visual_member_qr_badge(
 @router.api_route("/api/v2/voucher_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/v2/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
 @router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_photo/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/voucher_photo/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.jpg", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
-@router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_photo/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/voucher_photo/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_photo/{user_id}_{version}.jpg", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/voucher_photo/{user_id}.jpg", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 
 async def get_dynamic_voucher_photo(
     request: Request,
