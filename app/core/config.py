@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
     TENANT_API_KEYS_JSON: str = ""
     ALLOWED_ORIGINS: str = "https://n8n.app360.my"
-    IMAGE_BASE_URL: str = "http://app360-mcp:8000"
+    IMAGE_BASE_URL: str = "https://mcp.app360.my"
 
     def get_allowed_keys_list(self) -> List[str]:
         keys = [k.strip() for k in self.ALLOWED_CLIENT_API_KEYS.split(",") if k.strip()]
