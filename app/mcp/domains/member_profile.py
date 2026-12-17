@@ -165,9 +165,14 @@ async def execute(user_id: Optional[str] = None, fields: Optional[List[str]] = N
             })
 
     if want_all or "qr" in requested:
+        from app.core.admin_security import sign_media_params
+        qr_path = f"/api/v2/member_qr/{actual_uid}.png"
+        sc_path = f"/api/v2/stamp_card/{actual_uid}.png"
+        qr_sig = sign_media_params(str(actual_uid), tenant_id=driver.tenant_id, media_path=qr_path)
+        sc_sig = sign_media_params(str(actual_uid), tenant_id=driver.tenant_id, media_path=sc_path)
         result["crm_raw_qr_url"] = profile_data.get("qr_code")
-        result["qr_scanner_token"] = f"/api/member_qr/{actual_uid}.png"
-        result["stamp_card_url"] = f"/api/stamp_card/{actual_uid}.png"
+        result["qr_scanner_token"] = f"{qr_path}?exp={qr_sig['exp']}&sig={qr_sig['sig']}"
+        result["stamp_card_url"] = f"{sc_path}?exp={sc_sig['exp']}&sig={sc_sig['sig']}"
 
     return result
 
@@ -265,7 +270,7 @@ async def execute_read_profile(user_id: str, fields: Optional[List[str]] = None,
             })
 
     if "qr" in req_set:
-        qr_path = f"/api/member_qr/{uid}.png"
+        qr_path = f"/api/v2/member_qr/{uid}.png"
         sig_params = sign_media_params(str(uid), tenant_id=driver.tenant_id, media_path=qr_path)
         out["qr_url"] = f"{qr_path}?exp={sig_params['exp']}&sig={sig_params['sig']}"
 

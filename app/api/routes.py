@@ -673,13 +673,15 @@ async def prefetch_member_qr_badge(
     raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
     suffix = f"_{version}" if version else ""
+    media_path = f"/api/v2/member_qr/{user_id}{suffix}.png"
+    sig_params = sign_media_params(str(user_id), tenant_id=tid, media_path=media_path)
     return {
         "status": "success",
         "tenant_id": tid,
         "user_id": user_id,
         "bytes": len(raw_bytes),
         "cache_hit": cache_hit,
-        "media_url": f"/api/v2/member_qr/{user_id}{suffix}.png",
+        "media_url": f"{media_path}?exp={sig_params['exp']}&sig={sig_params['sig']}",
     }
 
 
@@ -879,12 +881,12 @@ async def get_visual_member_qr_badge(
 
 # ------------------------------------------------------------------------------
 
-@router.api_route("/api/v2/voucher_pass/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_pass/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/voucher_pass/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_card/{user_id}_{version}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/v2/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
-@router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"])
+@router.api_route("/api/v2/voucher_pass/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_pass/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/voucher_pass/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_card/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/v2/voucher_card/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
+@router.api_route("/api/voucher_card/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 @router.api_route("/api/v2/voucher_photo/{user_id}_{version}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 @router.api_route("/api/v2/voucher_photo/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])
 @router.api_route("/api/voucher_photo/{user_id}.png", methods=["GET", "HEAD"], dependencies=[Depends(require_media_signature)])

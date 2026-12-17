@@ -54,13 +54,17 @@ async def execute(user_id: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         display_stamps = stamp_count if stamp_count > 0 else 4
         target_stamps = 10
 
+        from app.core.admin_security import sign_media_params
+        sc_uid = str(actual_uid or user_id)
+        sc_path = f"/api/v2/stamp_card/{sc_uid}.png"
+        sc_sig = sign_media_params(sc_uid, tenant_id=driver.tenant_id, media_path=sc_path)
         result["stamp_card"] = {
-            "user_id": str(actual_uid or user_id),
+            "user_id": sc_uid,
             "title": f"{driver.get_setting('program_name', 'Brand')} Stamp Card",
             "current_stamps": display_stamps,
             "target_stamps": target_stamps,
             "reward_at_target": "Free Signature Reward Voucher",
-            "stamp_card_image_url": f"/api/stamp_card/{actual_uid or user_id}.png"
+            "stamp_card_image_url": f"{sc_path}?exp={sc_sig['exp']}&sig={sc_sig['sig']}"
         }
 
     return result
