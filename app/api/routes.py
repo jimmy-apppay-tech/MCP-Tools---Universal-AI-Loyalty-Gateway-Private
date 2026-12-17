@@ -1272,14 +1272,16 @@ ADMIN_TOOL_NAMES = {"admin_meta_flow"}
 
 
 def verify_admin_key(request: Request, client_key: str = Depends(verify_client_key)) -> str:
+    import hmac
     admin_key = os.getenv("ADMIN_API_KEY", "").strip()
-    if admin_key:
-        auth_header = request.headers.get("Authorization", "")
-        token = request.headers.get("X-API-Key", "").strip()
-        if auth_header.startswith("Bearer "):
-            token = auth_header.split("Bearer ", 1)[1].strip()
-        if token != admin_key:
-            raise HTTPException(status_code=403, detail="Invalid Admin API Key.")
+    if not admin_key:
+        raise HTTPException(status_code=403, detail="Admin API Key not configured.")
+    auth_header = request.headers.get("Authorization", "")
+    token = request.headers.get("X-API-Key", "").strip()
+    if auth_header.startswith("Bearer "):
+        token = auth_header.split("Bearer ", 1)[1].strip()
+    if not token or not hmac.compare_digest(token, admin_key):
+        raise HTTPException(status_code=403, detail="Invalid Admin API Key.")
     return client_key
 
 
@@ -1736,7 +1738,9 @@ async def mcp_runner(
 
     name: Optional[str] = None,
 
-    action: Optional[str] = None
+    action: Optional[str] = None,
+
+    client_key: str = Depends(verify_client_key),
 
 ):
 
