@@ -226,7 +226,7 @@ def require_media_signature(
     sig: Optional[str] = Query(None),
 ) -> None:
     """FastAPI dependency to enforce signed media URLs bound to tenant and path."""
-    from app.core.tenant_manager import tenant_manager
+    from app.services.tenant_manager import tenant_manager
     tenant_id = str(
         tenant_manager.get_current_tenant_id()
         or request.headers.get("x-tenant-id")

@@ -672,6 +672,7 @@ async def prefetch_member_qr_badge(
     """Pre-warm L1/L2 cache for member QR badge PNG so WhatsApp fetches hit instantly."""
     raw_bytes, cache_hit = await _render_and_cache_qr_badge(user_id, version)
     tid = tenant_manager.get_current_tenant_id()
+    from app.core.admin_security import sign_media_params
     suffix = f"_{version}" if version else ""
     media_path = f"/api/v2/member_qr/{user_id}{suffix}.png"
     sig_params = sign_media_params(str(user_id), tenant_id=tid, media_path=media_path)
