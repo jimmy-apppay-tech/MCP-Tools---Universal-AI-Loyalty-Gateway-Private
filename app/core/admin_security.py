@@ -226,6 +226,14 @@ def require_media_signature(
     sig: Optional[str] = Query(None),
 ) -> None:
     """FastAPI dependency to enforce signed media URLs bound to tenant and path."""
+    auth_header = request.headers.get("Authorization", "")
+    token = request.headers.get("X-API-Key", "").strip()
+    if auth_header.startswith("Bearer "):
+        token = auth_header.split("Bearer ", 1)[1].strip()
+    if token:
+        from app.core.config import settings
+        if any(hmac.compare_digest(token, k) for k in settings.get_allowed_keys_list()):
+            return
     from app.services.tenant_manager import tenant_manager
     tenant_id = str(
         tenant_manager.get_current_tenant_id()
