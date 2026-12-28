@@ -49,12 +49,20 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
     driver = tenant_manager.get_driver()
     result = {"status": "success", "user_id": str(actual_uid), "history_type": type}
 
-    # Points Ledger
+    # Points Ledger (paginate CRM pages so total/offset go beyond page 1's 20 items)
     if type in ("all", "points"):
-        res_pt = await driver.call_and_map("point_history", path_params={"user_id": actual_uid})
-        records = res_pt.get("records", []) if isinstance(res_pt, dict) else []
-        if not isinstance(records, list):
-            records = []
+        records = []
+        last_pt_res = {}
+        for _pg in range(1, 6):
+            res_pt = await driver.call_and_map("point_history", path_params={"user_id": actual_uid}, query_params={"page": _pg})
+            if isinstance(res_pt, dict):
+                last_pt_res = res_pt
+            pg_recs = res_pt.get("records", []) if isinstance(res_pt, dict) else []
+            if not isinstance(pg_recs, list) or not pg_recs:
+                break
+            records.extend(pg_recs)
+            if len(pg_recs) < 20:
+                break
         
         trimmed_points = []
         for r in records[offset : offset + limit]:
@@ -72,15 +80,20 @@ async def execute(user_id: Optional[str] = None, type: str = "all", limit: int =
         result["point_history"] = trimmed_points
         result["point_total"] = len(records)
         result["point_has_more"] = (offset + limit) < len(records)
-        result["point_balance"] = int(res_pt.get("balance") or 0) if isinstance(res_pt, dict) else 0
+        result["point_balance"] = int(last_pt_res.get("balance") or 0) if isinstance(last_pt_res, dict) else 0
         result["balance"] = result["point_balance"]
 
-    # Purchase Receipts / Invoices
+    # Purchase Receipts / Invoices (paginate CRM pages)
     if type in ("all", "spend"):
-        res_tx = await driver.call_and_map("spend_history", path_params={"user_id": actual_uid})
-        txs = res_tx.get("records", []) if isinstance(res_tx, dict) else []
-        if not isinstance(txs, list):
-            txs = []
+        txs = []
+        for _pg in range(1, 6):
+            res_tx = await driver.call_and_map("spend_history", path_params={"user_id": actual_uid}, query_params={"page": _pg})
+            pg_txs = res_tx.get("records", []) if isinstance(res_tx, dict) else []
+            if not isinstance(pg_txs, list) or not pg_txs:
+                break
+            txs.extend(pg_txs)
+            if len(pg_txs) < 20:
+                break
 
         trimmed_spend = []
         for t in txs[offset : offset + limit]:
