@@ -12,7 +12,7 @@ from typing import Dict, Any, Optional
 from app.services.tenant_manager import tenant_manager
 from app.mcp.utils.resolver import resolve_user_id
 from app.core.cache import cache_manager
-from app.services.crm_ticket_service import verify_member_password
+from app.services.crm_ticket_service import verify_member_password, verify_member_password_with_secret
 
 # --- Tool 3 Schema ---
 SCHEMA_LIST_VOUCHERS = {
@@ -493,22 +493,30 @@ async def execute_redemption(
                 "message": "Please enter your account password to confirm this reward redemption."
             }
 
+        fresh_secret = ""
         if pwd != "__CAMPAIGN_CLAIM__":
             prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
             contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
-            ver = verify_member_password(contact_num, pwd)
+            ver, fresh_secret = verify_member_password_with_secret(contact_num, pwd)
             if not ver:
                 return {
                     "status": "invalid_password",
-                "valid": False,
-                "message": "❌ Incorrect password. Please try again."
-            }
+                    "valid": False,
+                    "message": "❌ Incorrect password. Please try again."
+                }
+            if fresh_secret:
+                cache_manager.set(f"member_secret:{actual_uid}", fresh_secret, tenant_id=tid, ttl=86400 * 30)
+                try:
+                    from app.core.security_vault import security_vault
+                    security_vault.store_member_secret(str(actual_uid), str(fresh_secret), phone=contact_num)
+                except Exception:
+                    pass
 
         # Proceed directly with CRM Points Burning via member API (no /client prefix)
         import os, httpx
         from app.services.crm_ticket_service import generate_crm_token
         api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
-        secret = cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
+        secret = fresh_secret or cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
         if not secret:
             try:
                 from app.core.security_vault import security_vault
@@ -576,7 +584,7 @@ async def execute_redemption(
             }
         prof_res = await driver.call_and_map("member_profile", path_params={"user_id": actual_uid})
         contact_num = str((prof_res.get("contact") if isinstance(prof_res, dict) else None) or user_id).strip()
-        from app.services.crm_ticket_service import verify_member_password_with_secret
+        from app.services.crm_ticket_service import verify_member_password, verify_member_password_with_secret_with_secret
         ver, new_secret = verify_member_password_with_secret(contact_num, pwd)
         if not ver:
             return {
