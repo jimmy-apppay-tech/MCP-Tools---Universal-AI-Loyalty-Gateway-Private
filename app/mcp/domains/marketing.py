@@ -82,15 +82,53 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
 
     # 2. Active Campaigns (https://oasis.member.app360.my/tabs/campaign?label=Campaigns)
     if category in ("all", "campaigns"):
-        raw_c = await driver.call_and_map("campaign_search")
-        c_data = raw_c.get("campaigns", []) if isinstance(raw_c, dict) else []
-        if not isinstance(c_data, list):
+        c_data = []
+        try:
+            import os, httpx
+            from app.services.crm_ticket_service import generate_crm_token
+            api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+            c_path = "user/home/campaigns"
+            api_tok = generate_crm_token(c_path, api_key)
+            c_hdrs = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "license_key": api_key,
+                "apikey": api_tok,
+                "token": api_tok,
+                "platform": "android",
+                "App-Version": "4.4.23",
+                "User-Agent": "Mozilla/5.0",
+            }
+            if kwargs.get("user_id"):
+                from app.mcp.utils.identity import resolve_user_id
+                resolved_uid = await resolve_user_id(str(kwargs["user_id"]))
+                if resolved_uid:
+                    c_hdrs["userid"] = str(resolved_uid)
+            api_root = str(driver.base_url or "https://oasis.api.app360.my").rstrip("/")
+            if api_root.endswith("/client"):
+                api_root = api_root[:-7]
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(f"{api_root}/{c_path}", headers=c_hdrs)
+            if resp.status_code == 200:
+                rj = resp.json()
+                raw_list = rj.get("campaigns") or rj.get("data") or []
+                if isinstance(raw_list, dict):
+                    raw_list = raw_list.get("data") or []
+                if isinstance(raw_list, list):
+                    c_data = raw_list
+        except Exception:
             c_data = []
+
+        if not c_data:
+            raw_c = await driver.call_and_map("campaign_search")
+            c_data = raw_c.get("campaigns", []) if isinstance(raw_c, dict) else []
+            if not isinstance(c_data, list):
+                c_data = []
         trimmed_c = []
         for c in c_data:
             if not isinstance(c, dict):
                 continue
-            if str(c.get("is_public", "")).lower() not in ("1", "true"):
+            if "is_public" in c and str(c.get("is_public", "")).lower() not in ("1", "true"):
                 continue
             trimmed_c.append({
                 "id": c.get("id"),
