@@ -92,7 +92,7 @@ endpoints:
       campaign: campaign|data|{}
   voucher_claim:
     method: POST
-    path: /reward/claim
+    path: /user/reward/claim/{campaign_id}
     response_mapping:
       result: data
   campaign_search:

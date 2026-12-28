@@ -506,7 +506,7 @@ async def execute_redemption(
 
         # Proceed directly with CRM Points Burning
         data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
-        claim_res = await driver.call_endpoint("voucher_claim", json_body=data)
+        claim_res = await driver.call_endpoint("voucher_claim", path_params={"campaign_id": voucher_or_campaign_id}, json_body=data)
 
         if not isinstance(claim_res, dict) or claim_res.get("status") == "error" or (claim_res.get("code") and str(claim_res.get("code")) != "000"):
             err_msg = (claim_res.get("message") if isinstance(claim_res, dict) else None) or "Failed to claim reward in CRM."
