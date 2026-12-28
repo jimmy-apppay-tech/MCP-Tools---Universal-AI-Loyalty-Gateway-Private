@@ -508,6 +508,17 @@ async def execute_redemption(
         data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
         claim_res = await driver.call_endpoint("voucher_claim", json_body=data)
 
+        if not isinstance(claim_res, dict) or claim_res.get("status") == "error" or (claim_res.get("code") and str(claim_res.get("code")) != "000"):
+            err_msg = (claim_res.get("message") if isinstance(claim_res, dict) else None) or "Failed to claim reward in CRM."
+            return {
+                "status": "error",
+                "action": "claim",
+                "user_id": str(actual_uid),
+                "campaign_id": str(voucher_or_campaign_id),
+                "message": err_msg,
+                "crm_response": claim_res,
+            }
+
         # Invalidate member snapshot and media caches immediately upon points burn / reward claim
         cache_manager.delete_prefix(f"qr:{actual_uid}:")
         cache_manager.delete_prefix(f"voucher:{actual_uid}:")
