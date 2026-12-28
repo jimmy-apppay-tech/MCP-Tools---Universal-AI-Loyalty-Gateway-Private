@@ -504,12 +504,43 @@ async def execute_redemption(
                 "message": "❌ Incorrect password. Please try again."
             }
 
-        # Proceed directly with CRM Points Burning
-        data = {"user_id": actual_uid, "campaign_id": voucher_or_campaign_id, "amount": reward_amount}
-        claim_res = await driver.call_endpoint("voucher_claim", path_params={"campaign_id": voucher_or_campaign_id}, json_body=data)
+        # Proceed directly with CRM Points Burning via member API (no /client prefix)
+        import os, httpx
+        from app.services.crm_ticket_service import generate_crm_token
+        api_key = os.getenv("API_INT_KEY") or os.getenv("CRM_MOBILE_API_KEY") or os.getenv("CRM_API_KEY", "")
+        secret = cache_manager.get(f"member_secret:{actual_uid}", tenant_id=tid) or ""
+        if not secret:
+            try:
+                from app.core.security_vault import security_vault
+                secret = security_vault.get_member_secret(str(actual_uid)) or ""
+            except Exception:
+                secret = ""
+        c_path = f"user/reward/claim/{voucher_or_campaign_id}"
+        api_tok = generate_crm_token(c_path, api_key)
+        usr_tok = generate_crm_token(c_path, secret or api_key)
+        c_hdrs = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "license_key": api_key,
+            "apikey": api_tok,
+            "token": usr_tok,
+            "userid": str(actual_uid),
+            "platform": "android",
+            "App-Version": "4.4.23",
+            "User-Agent": "Mozilla/5.0",
+        }
+        api_root = str(driver.base_url or "https://oasis.api.app360.my").rstrip("/")
+        if api_root.endswith("/client"):
+            api_root = api_root[:-7]
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            c_resp = await client.post(f"{api_root}/{c_path}", headers=c_hdrs, json={})
+        try:
+            claim_res = c_resp.json()
+        except Exception:
+            claim_res = {"status": "error", "message": f"HTTP {c_resp.status_code}"}
 
-        if not isinstance(claim_res, dict) or claim_res.get("status") == "error" or (claim_res.get("code") and str(claim_res.get("code")) != "000"):
-            err_msg = (claim_res.get("message") if isinstance(claim_res, dict) else None) or "Failed to claim reward in CRM."
+        if c_resp.status_code >= 400 or not isinstance(claim_res, dict) or claim_res.get("status") == "error" or (claim_res.get("code") and str(claim_res.get("code")) not in ("000", "200", "0")):
+            err_msg = (claim_res.get("message") if isinstance(claim_res, dict) else None) or f"HTTP {c_resp.status_code}"
             return {
                 "status": "error",
                 "action": "claim",
