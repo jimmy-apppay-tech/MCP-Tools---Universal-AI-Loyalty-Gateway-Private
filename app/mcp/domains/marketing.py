@@ -104,6 +104,16 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
                 resolved_uid = await resolve_user_id(str(kwargs["user_id"]))
                 if resolved_uid:
                     c_hdrs["userid"] = str(resolved_uid)
+                    from app.core.cache import cache_manager
+                    m_secret = cache_manager.get(f"member_secret:{resolved_uid}", tenant_id=driver.tenant_id) or ""
+                    if not m_secret:
+                        try:
+                            from app.core.security_vault import security_vault
+                            m_secret = security_vault.get_member_secret(str(resolved_uid)) or ""
+                        except Exception:
+                            m_secret = ""
+                    if m_secret:
+                        c_hdrs["token"] = generate_crm_token(c_path, str(m_secret))
             api_root = str(driver.base_url or "https://oasis.api.app360.my").rstrip("/")
             if api_root.endswith("/client"):
                 api_root = api_root[:-7]
@@ -119,7 +129,9 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
         except Exception:
             c_data = []
 
+        used_fallback = False
         if not c_data:
+            used_fallback = True
             raw_c = await driver.call_and_map("campaign_search")
             c_data = raw_c.get("campaigns", []) if isinstance(raw_c, dict) else []
             if not isinstance(c_data, list):
@@ -128,7 +140,7 @@ async def execute(category: str = "all", campaign_id: Optional[str] = None, limi
         for c in c_data:
             if not isinstance(c, dict):
                 continue
-            if "is_public" in c and str(c.get("is_public", "")).lower() not in ("1", "true"):
+            if used_fallback and "is_public" in c and str(c.get("is_public", "")).lower() not in ("1", "true"):
                 continue
             trimmed_c.append({
                 "id": c.get("id"),
